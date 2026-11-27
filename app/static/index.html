@@ -411,36 +411,55 @@
       font-size: 12px;
     }
     .dev-quick-row:hover { border-color: #38bdf8; }
+    #toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid #38bdf8;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 12px;
+      color: #e0f2fe;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
+  <div id="toast"></div>
+
   <!-- Login Screen -->
   <div id="loginScreen">
     <div class="login-card">
       <div>
-        <div class="login-title">3d-ngx 数字孪生大屏平台</div>
-        <div class="login-sub">租户管理员登录后进入大屏设计台；客户登录后直接进入租户为其设定的默认展示大屏（只读观看，可操作设备启停）。</div>
+        <div class="login-title">3d-ngx 智慧能源 3D 大屏</div>
+        <div class="login-sub">租户登录后通过 AI WebCoding 定制实例大屏；客户登录后直接进入默认展示大屏并可启停设备。</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <input id="loginUser" class="login-input" placeholder="用户名（zh / kh）" value="zh" />
         <input id="loginPass" class="login-input" type="password" placeholder="密码（123456）" value="123456" />
-        <button id="btnDoLogin" class="login-btn">登录系统</button>
+        <button id="btnDoLogin" class="login-btn">登录</button>
         <div id="loginErr" class="login-err"></div>
       </div>
       <div style="border-top:1px solid #1e293b;padding-top:12px;">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">快捷登录账号（密码均为 123456）：</div>
         <div class="quick-accounts">
           <button class="quick-acct" data-u="zh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#4ade80;">租户管理员（设计大屏）</div>
-              <div style="font-size:11px;color:#94a3b8;">完整设计台：派生实例、3D跳转配置、AI改屏、设定客户默认大屏</div>
+              <div style="font-weight:600;color:#4ade80;">租户管理员（AI 改屏设计）</div>
+              <div style="font-size:11px;color:#94a3b8;">统一 AI WebCoding 定制大屏 · 设定客户默认首页</div>
             </div>
             <span class="badge">zh / 123456</span>
           </button>
           <button class="quick-acct" data-u="kh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#38bdf8;">客户账号（仅看大屏 + 设备启停）</div>
-              <div style="font-size:11px;color:#94a3b8;">直接进入租户为其设定的默认大屏，点击 3D 设备弹出启停抽屉</div>
+              <div style="font-weight:600;color:#38bdf8;">客户账号（运行大屏 + 设备控制）</div>
+              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 点击设备启停调温</div>
             </div>
             <span class="badge">kh / 123456</span>
           </button>
@@ -449,32 +468,21 @@
     </div>
   </div>
 
+  <!-- Minimalist Header -->
   <header>
-    <span class="brand" id="brandTitle">3d-ngx 租户设计台</span>
-    <span class="badge" id="roleModeBadge" style="color:#4ade80;border-color:#16a34a;">租户 · 设计态</span>
-    <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回一级资产大屏</button>
-    <select id="dashboardSelect" title="当前可视化大屏"></select>
-    <button class="btn-primary tenant-only" id="btnToggleStudio">⚙ 设计工具箱</button>
-    <button class="btn-primary tenant-only" id="btnClone">派生客户实例</button>
-    <button class="btn-amber tenant-only" id="btnSetDefaultDash" title="将当前客户大屏设为该客户登录后的默认首页">设为该客户默认大屏</button>
-    <button id="btnInteractionMode" class="btn-green tenant-only" title="切换点击 3D 建筑时的行为">点击3D：运行跳转态</button>
-    <button id="btnModeReal" class="tenant-only">Real 实时</button>
-    <button id="btnModeDemo" class="tenant-only">Demo 快照</button>
-    <button id="btnAlarm" class="tenant-only">触发告警</button>
-    <button class="btn-purple tenant-only" id="btnMirror">脱敏发布</button>
-    <span class="badge" id="userDisplayBadge" style="margin-left:auto;color:#e2e8f0;">未登录</span>
-    <a href="/docs" target="_blank" class="tenant-only" style="color:#7dd3fc;font-size:12px;text-decoration:none;">Swagger ↗</a>
-    <button id="btnLogout" style="background:#334155;">退出登录</button>
+    <span class="brand" id="brandTitle">3d-ngx 租户工作台</span>
+    <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回上级</button>
+    <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
+    <select id="dashboardSelect" class="tenant-only" title="切换大屏实例"></select>
+    <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生可编辑实例</button>
+    <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
+    <button class="btn-purple tenant-only" id="btnToggleStudio" style="margin-left:auto;">✨ AI 改屏 / WebCoding</button>
+    <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;">--</span>
+    <button id="btnLogout" style="background:#334155;">退出</button>
   </header>
 
-  <div class="status-bar">
-    <span id="statusText">正在连接 3d-api (127.0.0.1:8080)...</span>
-    <span id="selectionBadge">左键拖拽 360° 旋转 · 滚轮缩放 · 点击 🏢 楼宇下钻子资产 · 点击 ⚡ 设备弹出底部启停抽屉</span>
-  </div>
-
-  <!-- Full-Bleed 3D Viewport with Floating Translucent Glass Side Panels -->
+  <!-- Full-Bleed 3D Viewport with Clean Translucent Glass Columns -->
   <div class="workspace" id="mainWorkspace">
-    <!-- Full-Screen 3D Canvas Layer -->
     <div class="viewport-wrap" id="viewportFull">
       <canvas id="glCanvas"></canvas>
       <canvas id="hudCanvas"></canvas>
@@ -485,53 +493,40 @@
         <span class="badge" id="splatInfoBadge">3D: --</span>
       </div>
 
-      <!-- Bottom Slide-Up Device Start/Stop & Modbus Control Drawer -->
+      <!-- Bottom Slide-Up Device Control Drawer -->
       <div id="deviceDrawer" style="left:308px;right:308px;">
         <div class="drawer-header">
           <div style="display:flex;align-items:center;gap:10px;">
-            <strong id="drawerDevName" style="font-size:15px;color:#38bdf8;">⚡ 设备控制抽屉</strong>
-            <span id="drawerDevId" class="badge">--</span>
+            <strong id="drawerDevName" style="font-size:15px;color:#38bdf8;">⚡ 设备控制</strong>
             <span id="drawerStatusPill" class="badge" style="color:#4ade80;border-color:#16a34a;">● 运行中</span>
           </div>
-          <button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕ 关闭</button>
+          <button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕</button>
         </div>
         <div class="drawer-metrics" id="drawerMetrics"></div>
         <div class="drawer-actions" style="flex-wrap:wrap;">
           <button id="btnDevStart" class="btn-green" style="padding:6px 16px;font-weight:600;">▶ 启动</button>
           <button id="btnDevStop" class="btn-red" style="padding:6px 16px;font-weight:600;">■ 停止</button>
           <span id="chillerExtraControls" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button id="btnModeCool" class="btn-primary" style="padding:6px 10px;">❄ 制冷 (40052)</button>
-            <button id="btnModeHeat" class="btn-amber" style="padding:6px 10px;">☀ 制热 (40052)</button>
-            <button id="btnSpDown" style="padding:6px 9px;">设定 -0.5°C</button>
-            <button id="btnSpUp" style="padding:6px 9px;">设定 +0.5°C</button>
-            <button id="btnResetFault" style="padding:6px 10px;background:#7c3aed;">↺ 报警复位 (40057)</button>
+            <button id="btnModeCool" class="btn-primary" style="padding:6px 10px;">❄ 制冷</button>
+            <button id="btnModeHeat" class="btn-amber" style="padding:6px 10px;">☀ 制热</button>
+            <button id="btnSpDown" style="padding:6px 9px;">-0.5°C</button>
+            <button id="btnSpUp" style="padding:6px 9px;">+0.5°C</button>
+            <button id="btnResetFault" style="padding:6px 10px;background:#7c3aed;">↺ 复位</button>
           </span>
           <span id="drawerRpcFeedback" style="font-size:12px;color:#94a3b8;margin-left:6px;"></span>
         </div>
       </div>
     </div>
 
-    <!-- Left Floating Translucent Statistics Column: 电能质量分析仪 Power Quality & Electricity -->
+    <!-- Left Translucent Column: Power Quality & Consumption -->
     <div class="glass-col glass-left" id="leftGlassCol">
       <div class="card">
-        <div class="card-title"><span>电能质量与用电总览</span><span id="modePill" class="badge">Class A</span></div>
+        <div class="card-title"><span>电能质量与用电总览</span><span id="wsBadge" class="badge">连接中</span></div>
         <div class="kpi-grid">
-          <div class="kpi-box">
-            <div class="kpi-label">总有功功率</div>
-            <div class="kpi-val" style="color:#38bdf8" id="kpiLoad">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">空调总耗电</div>
-            <div class="kpi-val" style="color:#4ade80" id="kpiHvacPower">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">频率 / 功率因数</div>
-            <div class="kpi-val" style="color:#c084fc;font-size:14px;" id="kpiPf">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">累计有功电能</div>
-            <div class="kpi-val" style="color:#fbbf24;font-size:15px;" id="kpiTotalKwh">--</div>
-          </div>
+          <div class="kpi-box"><div class="kpi-label">总有功功率</div><div class="kpi-val" style="color:#38bdf8" id="kpiLoad">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">空调总耗电</div><div class="kpi-val" style="color:#4ade80" id="kpiHvacPower">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">频率 / 功率因数</div><div class="kpi-val" style="color:#c084fc;font-size:14px;" id="kpiPf">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">累计有功电能</div><div class="kpi-val" style="color:#fbbf24;font-size:15px;" id="kpiTotalKwh">--</div></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11px;">
           <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">电压不平衡(&lt;2%)</span><div style="font-weight:700;margin-top:2px;" id="kpiVUnbal">-- %</div></div>
@@ -542,179 +537,88 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>总有功 vs 空调耗电曲线</span><span id="wsBadge" class="badge">WS 连接中</span></div>
-        <svg id="trendSvg" width="100%" height="110" viewBox="0 0 260 110" preserveAspectRatio="none"></svg>
+        <div class="card-title"><span>总有功 vs 空调耗电趋势</span></div>
+        <svg id="trendSvg" width="100%" height="106" viewBox="0 0 260 106" preserveAspectRatio="none"></svg>
       </div>
 
-      <div class="card" style="flex:1;">
-        <div class="card-title"><span>分项用电功率分布</span><span id="widgetCountBadge" class="badge">实时 kW</span></div>
-        <svg id="barChartSvg" width="100%" height="114" viewBox="0 0 260 114"></svg>
-        <div id="aiLeftWidgets" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
+      <div class="card" style="flex:1;overflow-y:auto;">
+        <div class="card-title"><span>分项用电分布</span></div>
+        <svg id="barChartSvg" width="100%" height="112" viewBox="0 0 260 112" style="flex-shrink:0;"></svg>
         <div id="codeOverrideLeft" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
-        <div class="scroll-box" id="selectedDetailBox" style="margin-top:4px;"></div>
       </div>
     </div>
 
-    <!-- Right Floating Translucent Statistics Column: 风冷热泵 + IoT Alarms -->
+    <!-- Right Translucent Column: HVAC Heat Pumps & Alarms -->
     <div class="glass-col glass-right" id="rightGlassCol">
       <div class="card">
-        <div class="card-title"><span>风冷热泵指标</span><span class="badge">HVAC</span></div>
+        <div class="card-title"><span>风冷热泵指标</span><span class="badge" id="chillerModeBadge">制冷 · 7.0°C</span></div>
         <div class="kpi-grid">
-          <div class="kpi-box">
-            <div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div>
-            <div class="kpi-val" style="color:#38bdf8" id="kpiCoolLoad">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">机组综合 COP</div>
-            <div class="kpi-val" style="color:#4ade80" id="kpiCop">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">系统出水温度</div>
-            <div class="kpi-val" style="color:#60a5fa" id="kpiChilledTemp">--</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">系统进水温度</div>
-            <div class="kpi-val" style="color:#fb923c" id="kpiHotTemp">--</div>
-          </div>
+          <div class="kpi-box"><div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div><div class="kpi-val" style="color:#38bdf8" id="kpiCoolLoad">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">机组综合 COP</div><div class="kpi-val" style="color:#4ade80" id="kpiCop">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">系统出水温度</div><div class="kpi-val" style="color:#60a5fa" id="kpiChilledTemp">--</div></div>
+          <div class="kpi-box"><div class="kpi-label">系统进水温度</div><div class="kpi-val" style="color:#fb923c" id="kpiHotTemp">--</div></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-title"><span>机组负载率与排气温度</span><span class="badge" id="chillerModeBadge">制冷 · 7.0°C</span></div>
+        <div class="card-title"><span>负载率与排气温度</span></div>
         <div style="display:flex;align-items:center;gap:10px;">
-          <svg id="socGaugeSvg" width="82" height="82" viewBox="0 0 100 100" style="flex-shrink:0;"></svg>
+          <svg id="socGaugeSvg" width="80" height="80" viewBox="0 0 100 100" style="flex-shrink:0;"></svg>
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
             <div style="font-size:11px;color:#94a3b8;">1# 压缩机排气温度</div>
             <div style="font-size:15px;font-weight:700;color:#f8fafc;" id="invTempVal">-- °C</div>
-            <div style="font-size:11px;font-weight:600;" id="alarmStatusVal">● 机组运行正常</div>
+            <div style="font-size:11px;font-weight:600;" id="alarmStatusVal">● 运行正常</div>
           </div>
         </div>
       </div>
 
-      <div class="card" style="flex:1;min-height:130px;">
-        <div class="card-title">
-          <span>IoT 实时告警</span>
-          <span style="display:flex;gap:4px;">
-            <button class="tenant-only" id="btnSimSw754" style="padding:2px 6px;font-size:10px;background:#b91c1c;" title="模拟风冷热泵 SW754 高压开关故障">+SW754</button>
-            <button class="tenant-only" id="btnSimPqUnbal" style="padding:2px 6px;font-size:10px;background:#b45309;" title="模拟三相电压不平衡超2%">+不平衡</button>
-          </span>
-        </div>
+      <div class="card" style="flex:1;min-height:110px;">
+        <div class="card-title"><span>设备实时告警</span></div>
         <div class="scroll-box" id="tbAlarmList" style="gap:6px;"></div>
       </div>
 
-      <div class="card" style="max-height:165px;">
-        <div class="card-title"><span>受控设备（点击启停/设温）</span><span class="badge">Modbus</span></div>
-        <div id="aiRightWidgets" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
+      <div class="card" style="max-height:185px;overflow-y:auto;">
+        <div class="card-title"><span>受控设备（点击控台）</span></div>
         <div id="codeOverrideRight" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
         <div class="scroll-box" id="deviceQuickList" style="gap:5px;"></div>
       </div>
     </div>
 
-    <!-- Tenant-Only Slide-Over Design Studio Drawer (Toggled via 「⚙ 设计工具箱」) -->
+    <!-- Unified Tenant AI WebCoding Drawer (Zero Cluttered Tabs!) -->
     <div class="col tenant-only" id="studioRightCol">
-      <div class="card" style="flex:1;background:rgba(10,18,34,0.92);border-color:#0284c7;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <strong style="font-size:13px;color:#38bdf8;">⚙ 租户大屏设计工具箱</strong>
-          <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">收起 ✕</button>
+      <div class="card" style="flex:1;background:rgba(10,18,34,0.94);border-color:#7c3aed;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:14px;color:#c084fc;">✨ AI 改屏 · WebCoding</strong>
+          <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">✕</button>
         </div>
-        <div class="tabs">
-          <button class="active" data-tab="jump">3D 跳转</button>
-          <button data-tab="ai">AI 配置</button>
-          <button data-tab="webcoding">💻 代码覆写</button>
-          <button data-tab="vfs">VFS</button>
-          <button data-tab="revisions" id="tabRevBtn">回滚(0)</button>
-        </div>
+        <div class="scroll-box" style="gap:9px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比" style="font-size:11px;padding:4px 8px;">💰 峰谷电费卡</button>
+            <button class="wc-tpl-btn" data-slot="right" data-prompt="写一个冷热源能效诊断与节能率卡片，对比基准COP算节电功率并加按钮打开1#热泵控台" style="font-size:11px;padding:4px 8px;">⚡ 能效节能卡</button>
+            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个电能质量健康综合评分卡片，结合不平衡度、谐波和功率因数打0-100分" style="font-size:11px;padding:4px 8px;">🛡 电能评分卡</button>
+          </div>
+          <textarea id="wcPrompt" rows="3" placeholder="用自然语言描述你想给当前大屏定制的卡片或业务逻辑...">写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比</textarea>
+          <button class="btn-purple" id="btnWcPropose" style="padding:8px;font-weight:600;">✨ AI 生成并实时预览</button>
+          <div id="wcProposalContainer"></div>
 
-        <!-- Tab 0: Configurable 3D Proxy Jump Targets -->
-        <div id="panel-jump" class="scroll-box">
-          <div class="form-group">
-            <div class="form-row">
-              <label>选择当前 3D 场景中的楼宇 / 房间 / 设备（Spatial Proxy）</label>
-              <select id="jumpProxySelect"></select>
-            </div>
-            <div class="form-row">
-              <label>点击后触发动作（纯声明式 onClickAction）</label>
-              <select id="jumpActionType">
-                <option value="navigate_dashboard">跳转到指定二级子资产大屏 (navigate_dashboard)</option>
-                <option value="switch_scene">仅切换 3D 子场景 (switch_scene)</option>
-                <option value="focus_only">仅镜头聚焦并展示详情 (focus_only)</option>
-                <option value="none">无交互动作 (none)</option>
-              </select>
-            </div>
-            <div class="form-row" id="rowTargetDash">
-              <label>目标二级资产大屏 (targetDashboardId)</label>
-              <select id="jumpTargetDash"></select>
-            </div>
-            <div class="form-row" id="rowTargetScene">
-              <label>目标 3DGS 场景（可选，targetSceneId）</label>
-              <select id="jumpTargetScene"></select>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:8px;">
-              <button class="btn-primary" style="flex:1;" id="btnSaveJumpConfig">保存跳转配置（RFC 6902 入栈）</button>
-              <button class="btn-green" id="btnTestJump">立即测试跳转</button>
-            </div>
-          </div>
-          <div style="font-size:11px;color:#94a3b8;line-height:1.5;">
-            所有楼宇/场站下钻目标均声明式保存在 <code style="color:#7dd3fc">scene3d.json → spatialProxies[].onClickAction</code>，修改后走 RFC 6902 Patch 校验并入版本回滚栈。
-          </div>
-        </div>
-
-        <!-- Tab 1: AI Chat & RFC 6902 Gate -->
-        <div id="panel-ai" class="scroll-box" style="display:none;">
-          <textarea id="aiPrompt" rows="3" placeholder="输入改屏指令，例如：切换到风冷热泵机房场景，并新增一个谐波监控卡片">切换到风冷热泵机房场景，并新增一个谐波监控卡片</textarea>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-primary" style="flex:1;" id="btnPropose">生成 RFC 6902 Patch 提案</button>
-            <button id="btnQuickDemo" title="示例指令">切换演示态</button>
-          </div>
-          <div id="proposalContainer"></div>
-        </div>
-
-        <!-- Tab 1.5: Plan A Instance-Level WebCoding Code Override -->
-        <div id="panel-webcoding" class="scroll-box" style="display:none;">
-          <div style="font-size:11px;color:#94a3b8;line-height:1.45;">
-            <strong>方案 A · 实例级业务代码覆写</strong>（写时复制 + 静态安检 + 浏览器 ESM 沙箱热预览 + ErrorBoundary 熔断）
-          </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比" style="font-size:10px;padding:3px 7px;">💰 峰谷电费卡</button>
-            <button class="wc-tpl-btn" data-slot="right" data-prompt="写一个冷热源能效诊断与节能率卡片，对比基准COP算节电功率并加按钮打开1#热泵控台" style="font-size:10px;padding:3px 7px;">⚡ 能效节能卡</button>
-            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个电能质量健康综合评分卡片，结合不平衡度、谐波和功率因数打0-100分" style="font-size:10px;padding:3px 7px;">🛡 电能评分卡</button>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select id="wcSlot" style="width:92px;">
-              <option value="left">左侧玻璃栏</option>
-              <option value="right">右侧玻璃栏</option>
-            </select>
-            <input id="wcFilePath" placeholder="文件路径（留空自动命名）" style="flex:1;" />
-          </div>
-          <textarea id="wcPrompt" rows="3" placeholder="描述想定制的业务组件，例如：写一个峰谷电价与实时电费折算卡片">写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比</textarea>
           <details style="font-size:11px;color:#94a3b8;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px 8px;">
-            <summary style="cursor:pointer;color:#7dd3fc;">可选：接入外部大模型 API（DeepSeek / Qwen / OpenAI，留空走内置引擎）</summary>
+            <summary style="cursor:pointer;color:#7dd3fc;">模型 API 配置（可选，留空用内置引擎）</summary>
             <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px;">
-              <input id="wcBaseUrl" placeholder="Base URL（默认 https://api.deepseek.com/v1）" />
-              <input id="wcApiKey" type="password" placeholder="API Key（sk-...，留空则离线生成）" />
-              <input id="wcModel" placeholder="Model（默认 deepseek-chat）" />
+              <input id="wcBaseUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）" />
+              <input id="wcApiKey" type="password" placeholder="API Key（sk-...）" />
+              <input id="wcModel" placeholder="Model（如 deepseek-chat）" />
             </div>
           </details>
-          <button class="btn-purple" id="btnWcPropose">✨ 生成实例业务代码并实时沙箱预览</button>
-          <div id="wcProposalContainer"></div>
+
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已发布的代码覆写：</div>
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已发布组件</div>
             <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">代码版本回滚栈：</div>
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">版本回滚</div>
             <div id="wcRevList" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
         </div>
-
-        <!-- Tab 2: VFS Explorer -->
-        <div id="panel-vfs" class="scroll-box" style="display:none;">
-          <div id="vfsTreeContainer" style="font-size:12px;"></div>
-          <pre id="vfsFilePreview" style="flex:1;">点击上方 VFS 文件查看声明式 JSON 分片</pre>
-        </div>
-
-        <!-- Tab 3: Revision Rollback Stack -->
-        <div id="panel-revisions" class="scroll-box" style="display:none;"></div>
       </div>
     </div>
   </div>
@@ -1505,20 +1409,17 @@
       customerId: null,
       dashboardId: "dash-inst-hospital-001",
       navStack: [],
-      interactionMode: "run",
       dashboards: [],
       config: null,
-      pendingProposal: null,
       activeSceneId: "scene-hospital-001",
       activeModelType: "splat",
-      selectedProxyId: null,
-      selectedEntityId: null,
-      dataMode: "real",
       telemetry: {},
       trendHistory: [],
       ws: null,
       cmdMap: {},
-      alarmForced: false,
+      codeOverrides: [],
+      codeRevisions: [],
+      pendingCodeProposal: null,
       cam: { yaw: 0.48, pitch: 0.42, dist: 6.9, targetYaw: 0.48, targetPitch: 0.42, targetDist: 6.9, tx: 0, ty: 0, tz: 0, ttx: 0, tty: 0, ttz: 0 },
       dragging: false,
       dragMoved: false,
@@ -1529,6 +1430,19 @@
     const glCanvasEl = document.getElementById("glCanvas");
     const splatRenderer = new WebGLSplatRenderer(glCanvasEl);
     const glbRenderer = new WebGLGlbRenderer(splatRenderer.gl, glCanvasEl);
+    const _compiledModCache = new Map();
+    let _toastTimer = null;
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "#ef4444" : "#38bdf8";
+      el.style.color = isErr ? "#fecaca" : "#e0f2fe";
+      el.classList.add("show");
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
 
     function authHeaders() {
       const h = {
@@ -1547,38 +1461,21 @@
       return res.json();
     }
 
-    function setStatus(msg) {
-      document.getElementById("statusText").textContent = msg;
-    }
-
-    function activeConfig() {
-      return state.pendingProposal?.preview_config || state.config;
-    }
-
     function getCurrentScene() {
-      const cfg = activeConfig();
-      return cfg?.scene3d?.scenes?.find((s) => s.id === state.activeSceneId) || cfg?.scene3d?.scenes?.[0] || null;
+      return state.config?.scene3d?.scenes?.find((s) => s.id === state.activeSceneId) || state.config?.scene3d?.scenes?.[0] || null;
     }
 
-    // Map declarative scene proxy coordinates into normalized [-2.6, 2.6] 3D model space
     function proxyToModelSpace(p) {
-      if (state.activeSceneId.includes("hospital")) {
-        return [p.position[0] * 0.25, p.position[1] * 0.25, p.position[2] * 0.25];
-      }
-      if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) {
-        return [p.position[0] * 0.48, p.position[1] * 0.35 - 0.35, p.position[2] * 0.48];
-      }
-      if (state.activeSceneId.includes("glb")) {
-        return [p.position[0] * 0.22, p.position[1] * 0.22, p.position[2] * 0.22];
-      }
+      if (state.activeSceneId.includes("hospital")) return [p.position[0] * 0.25, p.position[1] * 0.25, p.position[2] * 0.25];
+      if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) return [p.position[0] * 0.48, p.position[1] * 0.35 - 0.35, p.position[2] * 0.48];
+      if (state.activeSceneId.includes("glb")) return [p.position[0] * 0.22, p.position[1] * 0.22, p.position[2] * 0.22];
       return [p.position[0] * 0.14, (p.position[1] - 3.5) * 0.14, p.position[2] * 0.14];
     }
 
     async function loadActiveSceneSplat() {
-      const cfg = activeConfig();
       const scene = getCurrentScene();
       if (!scene) return;
-      const maxLru = cfg?.scene3d?.lruMaxScenes || 3;
+      const maxLru = state.config?.scene3d?.lruMaxScenes || 3;
       splatRenderer.setMaxLru(maxLru);
       glbRenderer.setMaxLru(maxLru);
 
@@ -1588,16 +1485,10 @@
 
       if (isGlb) {
         const entry = await glbRenderer.loadGlb(url);
-        if (entry) {
-          document.getElementById("splatInfoBadge").textContent =
-            `GLB: ${url.split("/").pop()} (${entry.meshCount} 网格 · ${(entry.totalTris / 1000).toFixed(0)}k 三角面 · LRU ${glbRenderer.lruCache.size}/${glbRenderer.maxLru})`;
-        }
+        if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(0)}k 面`;
       } else {
         const entry = await splatRenderer.loadSplat(url);
-        if (entry) {
-          document.getElementById("splatInfoBadge").textContent =
-            `3DGS: ${url.split("/").pop()} (${(entry.totalRaw / 1000).toFixed(0)}k 高斯点 · LRU ${splatRenderer.lruCache.size}/${splatRenderer.maxLru})`;
-        }
+        if (entry) document.getElementById("splatInfoBadge").textContent = `3DGS · ${(entry.totalRaw / 1000).toFixed(0)}k 点`;
       }
       renderSceneControls();
     }
@@ -1611,14 +1502,8 @@
         }
         el.style.display = isTenant ? "" : "none";
       });
-      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户设计台" : "3d-ngx 客户运行大屏";
-      const badge = document.getElementById("roleModeBadge");
-      badge.textContent = isTenant ? "租户 · 设计态" : "客户 · 只读观看";
-      badge.style.color = isTenant ? "#4ade80" : "#38bdf8";
-      badge.style.borderColor = isTenant ? "#16a34a" : "#0284c7";
-      if (!isTenant) {
-        state.interactionMode = "run";
-      }
+      document.getElementById("customerDashTitle").style.display = isTenant ? "none" : "inline-block";
+      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户工作台" : "3d-ngx 智慧能源大屏";
     }
 
     async function loadDashboard(id, { pushHistory = false, overrideSceneId = null } = {}) {
@@ -1626,16 +1511,10 @@
         applyRoleView();
         const isTenant = state.role === "TENANT_ADMIN";
         const list = await api("/api/dashboards");
-        // Customer view-only safety: filter strictly to own instances in case backend is hot-reloading
         const visibleList = isTenant ? list : list.filter((d) => d.kind === "instance" && d.customer_id === state.customerId);
         state.dashboards = visibleList;
-
         if (!visibleList.length) {
-          state.config = null;
-          renderDashboardSelector();
-          document.getElementById("selectedDetailBox").innerHTML =
-            `<div style="font-size:12px;color:#fbbf24;line-height:1.6;">当前客户（${state.customerId}）暂无已分配的可视化大屏。<br/>请切换回「租户管理员（设计大屏）」为其派生并发布大屏实例。</div>`;
-          setStatus(`客户 ${state.customerId} 暂无归属大屏实例（只读观看侧）`);
+          showToast("当前客户暂无分配的大屏实例", true);
           return;
         }
 
@@ -1645,156 +1524,47 @@
         }
 
         const detail = await api(`/api/dashboard/${encodeURIComponent(resolvedId)}`);
-        let vfs = null, revs = [];
-        if (isTenant) {
-          [vfs, revs] = await Promise.all([
-            api(`/api/ai-studio/dashboards/${encodeURIComponent(resolvedId)}/vfs/tree`),
-            api(`/api/ai-studio/dashboards/${encodeURIComponent(resolvedId)}/revisions`),
-          ]);
-        }
-
         state.dashboardId = detail.id;
         state.config = detail.configuration;
-        state.pendingProposal = null;
         state.activeSceneId = overrideSceneId || detail.configuration.runtime.activeSceneId;
-        state.dataMode = detail.configuration.runtime.dataMode;
-        state.selectedProxyId = null;
-        state.selectedEntityId = null;
         state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
         state.cam.targetDist = state.activeSceneId.includes("substation") ? 6.2 : 7.4;
 
         document.getElementById("btnBackNav").style.display = state.navStack.length ? "inline-block" : "none";
+        document.getElementById("customerDashTitle").textContent = detail.title;
         renderDashboardSelector();
-        if (isTenant && vfs) {
-          renderVfsTree(vfs);
-          renderRevisions(revs);
-          renderProposal();
-          renderJumpConfigPanel();
-        }
-        renderSelectedDetail();
-        updateModeButtons();
+
+        // Highlight "派生实例" only when viewing a readonly baseline template
+        const cloneBtn = document.getElementById("btnClone");
+        if (cloneBtn) cloneBtn.style.display = isTenant && detail.readonly ? "" : "none";
+
         await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadCodeOverrides()]);
-        setStatus(
-          isTenant
-            ? `[租户设计态] 已加载 ${detail.title} (${detail.kind}${detail.readonly ? "·只读" : ""} v${detail.revision})`
-            : `[客户观看态] 正在浏览 ${detail.title}（只读运行，点击 3D 楼宇可下钻子资产大屏）`
-        );
       } catch (err) {
-        setStatus(`错误: ${err.message}`);
+        showToast(`加载失败：${err.message}`, true);
       }
     }
 
     function renderDashboardSelector() {
       const sel = document.getElementById("dashboardSelect");
+      if (!sel) return;
       sel.innerHTML = state.dashboards
-        .map((d) => `<option value="${d.id}" ${d.id === state.dashboardId ? "selected" : ""}>[${d.kind}${d.readonly ? "·只读" : ""}] ${d.title} (v${d.revision})</option>`)
+        .map((d) => `<option value="${d.id}" ${d.id === state.dashboardId ? "selected" : ""}>${d.readonly ? "[模板] " : ""}${d.title}</option>`)
         .join("");
-      const cfg = activeConfig();
-      if (cfg) {
-        document.getElementById("widgetCountBadge").textContent = `${cfg.widgets.length} 组件`;
-      }
-    }
-
-    function renderSelectedDetail() {
-      const box = document.getElementById("selectedDetailBox");
-      const scene = getCurrentScene();
-      const proxy = scene?.spatialProxies?.find((p) => p.id === state.selectedProxyId);
-      if (!proxy) {
-        box.innerHTML = `
-          <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
-            当前大屏居中渲染真实 3DGS 高斯泼溅实景模型（无冗余资产拓扑树）。<br/>
-            • <strong>一级资产 → 二级子资产下钻</strong>：直接点击 3D 模型中的楼宇代理块（带 ↗ 标记），自动跳转进入对应二级房间/场站专属大屏。<br/>
-            • <strong>跳转目标可配置</strong>：切到「配置选中态」或直接在右侧修改任意楼宇的跳转目标。
-          </div>`;
-        return;
-      }
-      const action = proxy.onClickAction || { type: "focus_only" };
-      const targetDash = state.dashboards.find((d) => d.id === action.targetDashboardId);
-      const kv = state.telemetry[proxy.entityId] || {};
-      const kvHtml = Object.entries(kv).length
-        ? Object.entries(kv).map(([k, v]) => `<div class="kv-row"><span style="color:#94a3b8">${k}</span><strong>${v}</strong></div>`).join("")
-        : `<div style="font-size:12px;color:#64748b;margin-top:6px;">该节点为二级子资产空间（${proxy.entityId}），点击下方按钮进入其专项大屏。</div>`;
-
-      box.innerHTML = `
-        <div style="font-weight:700;font-size:14px;color:#38bdf8;margin-bottom:4px;">${proxy.label}</div>
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">${proxy.entityType} · ${proxy.entityId}</div>
-        <div class="rev-item" style="margin-bottom:8px;">
-          <div style="color:#94a3b8;font-size:11px;">已配置点击动作</div>
-          <div style="margin-top:3px;font-weight:600;color:#fbbf24;">${action.type}</div>
-          ${targetDash ? `<div style="margin-top:3px;color:#cbd5e1;">目标子资产大屏：${targetDash.title}</div>` : ""}
-          ${action.type === "navigate_dashboard" && action.targetDashboardId ? `<button class="btn-green" style="margin-top:8px;width:100%;" id="btnDetailJump">进入「${targetDash ? targetDash.title : action.targetDashboardId}」→</button>` : ""}
-        </div>
-        ${kvHtml}
-      `;
-      const btn = document.getElementById("btnDetailJump");
-      if (btn) {
-        btn.onclick = () => loadDashboard(action.targetDashboardId, { pushHistory: true, overrideSceneId: action.targetSceneId || null });
-      }
-    }
-
-    function renderJumpConfigPanel() {
-      const scene = getCurrentScene();
-      const proxySel = document.getElementById("jumpProxySelect");
-      const dashSel = document.getElementById("jumpTargetDash");
-      const sceneSel = document.getElementById("jumpTargetScene");
-      if (!scene) return;
-
-      const proxies = scene.spatialProxies || [];
-      if (!state.selectedProxyId && proxies.length) {
-        state.selectedProxyId = proxies[0].id;
-      }
-      proxySel.innerHTML = proxies
-        .map((p) => `<option value="${p.id}" ${p.id === state.selectedProxyId ? "selected" : ""}>${p.label} (${p.entityId})</option>`)
-        .join("");
-
-      dashSel.innerHTML = `<option value="">（不指定）</option>` + state.dashboards
-        .map((d) => `<option value="${d.id}">[${d.kind}] ${d.title} (${d.id})</option>`)
-        .join("");
-
-      const allScenes = activeConfig()?.scene3d?.scenes || [];
-      sceneSel.innerHTML = `<option value="">（跟随目标大屏默认场景）</option>` + allScenes
-        .map((s) => `<option value="${s.id}">${s.name} (${s.id})</option>`)
-        .join("");
-
-      syncJumpFormFromProxy();
-    }
-
-    function syncJumpFormFromProxy() {
-      const scene = getCurrentScene();
-      const proxyId = document.getElementById("jumpProxySelect").value;
-      const proxy = scene?.spatialProxies?.find((p) => p.id === proxyId);
-      if (!proxy) return;
-      state.selectedProxyId = proxy.id;
-      state.selectedEntityId = proxy.entityId;
-      const act = proxy.onClickAction || { type: "focus_only", targetDashboardId: "", targetSceneId: "" };
-      document.getElementById("jumpActionType").value = act.type || "focus_only";
-      document.getElementById("jumpTargetDash").value = act.targetDashboardId || "";
-      document.getElementById("jumpTargetScene").value = act.targetSceneId || "";
-      toggleJumpFormRows();
-      renderSelectedDetail();
-    }
-
-    function toggleJumpFormRows() {
-      const t = document.getElementById("jumpActionType").value;
-      document.getElementById("rowTargetDash").style.display = t === "navigate_dashboard" ? "flex" : "none";
-      document.getElementById("rowTargetScene").style.display = (t === "navigate_dashboard" || t === "switch_scene") ? "flex" : "none";
     }
 
     function renderSceneControls() {
-      const cfg = activeConfig();
+      const cfg = state.config;
       if (!cfg) return;
       const bar = document.getElementById("sceneSwitcher");
-      const btns = cfg.scene3d.scenes.map((s) =>
-        `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${s.id}">${s.name}</button>`
-      ).join("");
-      bar.innerHTML = `${btns}<span class="badge">3DGS LRU 显存缓存 (${splatRenderer.lruCache.size}/${cfg.scene3d.lruMaxScenes})</span>`;
+      if (cfg.scene3d.scenes.length <= 1) { bar.innerHTML = ""; return; }
+      bar.innerHTML = cfg.scene3d.scenes
+        .map((s) => `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${s.id}">${s.name}</button>`)
+        .join("");
       bar.querySelectorAll("button").forEach((b) => {
         b.onclick = async () => {
           state.activeSceneId = b.dataset.scene;
-          state.selectedProxyId = null;
           state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
           await loadActiveSceneSplat();
-          renderJumpConfigPanel();
         };
       });
       renderOverlays();
@@ -1807,42 +1577,20 @@
       bar.innerHTML = scene.overlays.map((ov) => {
         const val = state.telemetry[ov.entityId]?.[ov.telemetryKey];
         const alarm = state.telemetry[ov.entityId]?.alarm_active === true;
-        return `<div class="overlay-chip ${alarm ? "alarm" : ""}">${ov.label}：<strong>${val !== undefined ? val + " " + ov.unit : "--"}</strong>${alarm ? " ⚠告警" : ""}</div>`;
+        return `<div class="overlay-chip ${alarm ? "alarm" : ""}">${ov.label}：<strong>${val !== undefined ? val + " " + ov.unit : "--"}</strong></div>`;
       }).join("");
-    }
-
-    function updateModeButtons() {
-      document.getElementById("btnModeReal").className = state.dataMode === "real" ? "btn-green" : "";
-      document.getElementById("btnModeDemo").className = state.dataMode === "demo" ? "btn-amber" : "";
-      document.getElementById("modePill").textContent = state.dataMode.toUpperCase();
     }
 
     async function connectDataBus() {
       if (state.ws) { state.ws.close(); state.ws = null; }
-      const cfg = activeConfig();
-      if (!cfg) return;
-
-      if (state.dataMode === "demo") {
-        document.getElementById("wsBadge").textContent = "DEMO 离线快照";
-        const snap = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/snapshot`);
-        state.telemetry = {};
-        for (const [eid, ent] of Object.entries(snap.payload.entities || {})) {
-          state.telemetry[eid] = {};
-          for (const [k, pts] of Object.entries(ent.latest || {})) {
-            if (pts.length) state.telemetry[eid][k] = pts[0].value;
-          }
-        }
-        updateTelemetryUI();
-        return;
-      }
-
+      if (!state.config) return;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/api/ws/plugins/telemetry`);
       state.ws = ws;
       ws.onopen = () => {
-        document.getElementById("wsBadge").textContent = "WS 实时仿真 ●";
+        document.getElementById("wsBadge").textContent = "实时 ●";
         state.cmdMap = {};
-        const tsSubCmds = cfg.dataSources.realBindings.map((b, i) => {
+        const tsSubCmds = state.config.dataSources.realBindings.map((b, i) => {
           const cmdId = i + 1;
           state.cmdMap[cmdId] = b.entityId;
           return { entityType: b.entityType, entityId: b.entityId, scope: "LATEST_TELEMETRY", cmdId, keys: b.keys.join(",") };
@@ -1859,28 +1607,24 @@
         }
         updateTelemetryUI();
       };
-      ws.onclose = () => { document.getElementById("wsBadge").textContent = "WS 已断开"; };
+      ws.onclose = () => { document.getElementById("wsBadge").textContent = "离线"; };
     }
 
     const CONTROLLED_DEVICES = [
-      { id: "dev-chiller-001", name: "1# 风冷热泵机组", type: "风冷热泵" },
-      { id: "dev-chiller-002", name: "2# 风冷热泵机组", type: "风冷热泵" },
-      { id: "dev-meter-001", name: "总进线电能质量分析仪", type: "Class A 电能分析仪" },
-      { id: "dev-inv-001", name: "冷冻水循环泵 #1", type: "空调水泵" },
-      { id: "dev-bms-001", name: "末端新风/排风机 #1", type: "空调末端" },
+      { id: "dev-chiller-001", name: "1# 风冷热泵机组" },
+      { id: "dev-chiller-002", name: "2# 风冷热泵机组" },
+      { id: "dev-meter-001", name: "总进线电能质量分析仪" },
+      { id: "dev-inv-001", name: "冷冻水循环泵 #1" },
+      { id: "dev-bms-001", name: "末端新风/排风机 #1" },
     ];
 
     let activeDrawerDeviceId = null;
-    let activeDrawerDeviceName = "";
 
     function openDeviceDrawer(deviceId, label) {
       activeDrawerDeviceId = deviceId;
-      activeDrawerDeviceName = label || deviceId;
-      document.getElementById("drawerDevName").textContent = `⚡ ${activeDrawerDeviceName}`;
-      document.getElementById("drawerDevId").textContent = deviceId;
+      document.getElementById("drawerDevName").textContent = `⚡ ${label || deviceId}`;
       document.getElementById("drawerRpcFeedback").textContent = "";
-      const extra = document.getElementById("chillerExtraControls");
-      if (extra) extra.style.display = deviceId.startsWith("dev-chiller") ? "inline-flex" : "none";
+      document.getElementById("chillerExtraControls").style.display = deviceId.startsWith("dev-chiller") ? "inline-flex" : "none";
       renderDeviceDrawerContent();
       document.getElementById("deviceDrawer").classList.add("open");
     }
@@ -1900,35 +1644,19 @@
       pill.style.borderColor = isRunning ? "#16a34a" : "#475569";
 
       const labels = {
-        cooling_load_kw: ["制冷量", "kW"],
-        heating_load_kw: ["制热量", "kW"],
-        system_power_kw: ["压缩机功率", "kW"],
-        cop: ["能效 COP", ""],
-        inlet_water_temp_c: ["进水温度", "°C"],
-        outlet_water_temp_c: ["出水温度", "°C"],
-        cool_setpoint_c: ["出水设定点", "°C"],
-        discharge_temp_c: ["排气温度", "°C"],
-        alarm_code: ["故障代码", ""],
-        active_power_kw: ["总有功功率", "kW"],
-        reactive_power_kvar: ["无功功率", "kvar"],
-        apparent_power_kva: ["视在功率", "kVA"],
-        power_factor: ["功率因数", ""],
-        frequency_hz: ["电网频率", "Hz"],
-        ua_v: ["A相电压 Ua", "V"],
-        ub_v: ["B相电压 Ub", "V"],
-        uc_v: ["C相电压 Uc", "V"],
-        ia_a: ["A相电流 Ia", "A"],
-        ib_a: ["B相电流 Ib", "A"],
-        ic_a: ["C相电流 Ic", "A"],
-        voltage_unbalance_pct: ["电压不平衡度", "%"],
-        voltage_thd_pct: ["电压谐波 THDu", "%"],
-        realtime_demand_kw: ["实时需量", "kW"],
-        active_energy_kwh: ["有功电能", "kWh"],
-        voltage_sag_count: ["电压暂降", "次"],
-        pv_power_kw: ["水泵运行功率", "kW"],
-        inverter_temp_c: ["电机温度", "°C"],
-        ess_soc_pct: ["风机频率开度", "%"],
-        ess_power_kw: ["风机功率", "kW"],
+        cooling_load_kw: ["制冷量", "kW"], heating_load_kw: ["制热量", "kW"],
+        system_power_kw: ["压缩机功率", "kW"], cop: ["能效 COP", ""],
+        inlet_water_temp_c: ["进水温度", "°C"], outlet_water_temp_c: ["出水温度", "°C"],
+        cool_setpoint_c: ["出水设定点", "°C"], discharge_temp_c: ["排气温度", "°C"],
+        alarm_code: ["故障代码", ""], active_power_kw: ["总有功功率", "kW"],
+        reactive_power_kvar: ["无功功率", "kvar"], apparent_power_kva: ["视在功率", "kVA"],
+        power_factor: ["功率因数", ""], frequency_hz: ["电网频率", "Hz"],
+        ua_v: ["Ua", "V"], ub_v: ["Ub", "V"], uc_v: ["Uc", "V"],
+        ia_a: ["Ia", "A"], ib_a: ["Ib", "A"], ic_a: ["Ic", "A"],
+        voltage_unbalance_pct: ["电压不平衡度", "%"], voltage_thd_pct: ["电压谐波 THDu", "%"],
+        realtime_demand_kw: ["实时需量", "kW"], active_energy_kwh: ["有功电能", "kWh"],
+        voltage_sag_count: ["电压暂降", "次"], pv_power_kw: ["水泵功率", "kW"],
+        inverter_temp_c: ["电机温度", "°C"], ess_soc_pct: ["风机开度", "%"], ess_power_kw: ["风机功率", "kW"],
       };
       const skip = new Set(["running", "alarm_active", "power_kw", "load_power_kw", "total_energy_kwh", "chilled_supply_temp_c", "chilled_return_temp_c", "hot_supply_temp_c", "unit_status", "system_fault", "system_mode", "current_unbalance_pct", "current_thd_pct"]);
       const chips = Object.entries(kv)
@@ -1936,38 +1664,33 @@
         .map(([k, v]) => {
           const [zh, unit] = labels[k] || [k, ""];
           return `<div class="drawer-chip"><div class="lbl">${zh}</div><div class="val">${v} <span style="font-size:11px;color:#94a3b8;">${unit}</span></div></div>`;
-        })
-        .join("");
-      document.getElementById("drawerMetrics").innerHTML = chips || `<div style="font-size:12px;color:#94a3b8;">等待设备实时遥测...</div>`;
+        }).join("");
+      document.getElementById("drawerMetrics").innerHTML = chips || `<div style="font-size:12px;color:#94a3b8;">等待遥测...</div>`;
     }
 
     async function sendDeviceRpc(method, params = {}) {
       if (!activeDrawerDeviceId) return;
       const fb = document.getElementById("drawerRpcFeedback");
-      fb.textContent = `正在下发 Modbus RPC (${method})...`;
+      fb.textContent = "下发中...";
       try {
         const res = await api(`/api/plugins/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
           method: "POST",
           body: JSON.stringify({ method, params }),
         });
-        state.telemetry[activeDrawerDeviceId] = {
-          ...(state.telemetry[activeDrawerDeviceId] || {}),
-          ...(res.latest || {}),
-          running: res.running,
-        };
+        state.telemetry[activeDrawerDeviceId] = { ...(state.telemetry[activeDrawerDeviceId] || {}), ...(res.latest || {}), running: res.running };
         const msgMap = {
-          start: "✓ 已启动机组，负载与功率正在恢复",
-          stop: "✓ 已停止机组，压缩机功率已归零",
-          setMode: params.mode === 1 ? "✓ 已切换至制热模式 (Modbus 40052=1，默认 45.0°C)" : "✓ 已切换至制冷模式 (Modbus 40052=0，默认 7.0°C)",
-          setSetpoint: `✓ 出水设定温度已更新为 ${params.setpoint_c} °C (Modbus 40062/40063)`,
-          resetAlarm: "✓ 已下发外机报警复位指令 (Modbus 40057) 并清除 TB 告警",
+          start: "✓ 已启动",
+          stop: "✓ 已停机",
+          setMode: params.mode === 1 ? "✓ 已切至制热 (45.0°C)" : "✓ 已切至制冷 (7.0°C)",
+          setSetpoint: `✓ 出水设定已调至 ${params.setpoint_c}°C`,
+          resetAlarm: "✓ 已复位故障",
         };
-        fb.textContent = msgMap[method] || "✓ 指令执行成功";
+        fb.textContent = msgMap[method] || "✓ 执行成功";
         fb.style.color = method === "stop" ? "#fbbf24" : "#4ade80";
         updateTelemetryUI();
         if (method === "resetAlarm") await refreshAlarms();
       } catch (err) {
-        fb.textContent = `指令失败：${err.message}`;
+        fb.textContent = `失败：${err.message}`;
         fb.style.color = "#f87171";
       }
     }
@@ -1976,28 +1699,26 @@
       const box = document.getElementById("tbAlarmList");
       if (!box) return;
       try {
-        const alarms = await api("/api/alarms?limit=10");
-        if (!alarms.length) {
-          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃 IoT 告警</div>`;
+        const alarms = await api("/api/alarms?limit=8");
+        const active = alarms.filter((a) => a.status.startsWith("ACTIVE"));
+        if (!active.length) {
+          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃设备告警</div>`;
           return;
         }
         const sevColor = { CRITICAL: "#ef4444", MAJOR: "#f97316", WARNING: "#eab308", MINOR: "#38bdf8" };
-        box.innerHTML = alarms.map((a) => {
-          const isActive = a.status.startsWith("ACTIVE");
-          const col = isActive ? (sevColor[a.severity] || "#f87171") : "#64748b";
+        box.innerHTML = active.map((a) => {
+          const col = sevColor[a.severity] || "#f87171";
           const msg = a.details?.message || a.type;
           return `
-            <div style="background:rgba(15,23,42,0.68);border:1px solid ${isActive ? col : "#1e293b"};border-radius:7px;padding:6px 8px;font-size:11px;">
+            <div style="background:rgba(15,23,42,0.68);border:1px solid ${col};border-radius:7px;padding:6px 8px;font-size:11px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                 <strong style="color:${col};">[${a.type}] ${a.originatorName}</strong>
-                <span style="font-size:10px;color:${isActive ? "#fca5a5" : "#64748b"};">${a.status}</span>
               </div>
               <div style="color:#cbd5e1;margin:3px 0;line-height:1.35;">${msg}</div>
-              ${isActive ? `
-                <div style="display:flex;gap:6px;margin-top:4px;">
-                  ${a.status === "ACTIVE_UNACK" ? `<button data-ack="${a.id}" style="padding:2px 7px;font-size:10px;background:#0284c7;">确认 ACK</button>` : ""}
-                  <button data-clr="${a.id}" style="padding:2px 7px;font-size:10px;background:#16a34a;">复位 CLEAR</button>
-                </div>` : ""}
+              <div style="display:flex;gap:6px;margin-top:4px;">
+                ${a.status === "ACTIVE_UNACK" ? `<button data-ack="${a.id}" style="padding:2px 7px;font-size:10px;background:#0284c7;">确认</button>` : ""}
+                <button data-clr="${a.id}" style="padding:2px 7px;font-size:10px;background:#16a34a;">复位</button>
+              </div>
             </div>`;
         }).join("");
         box.querySelectorAll("button[data-ack]").forEach((b) => {
@@ -2006,15 +1727,7 @@
         box.querySelectorAll("button[data-clr]").forEach((b) => {
           b.onclick = async () => { await api(`/api/alarm/${b.dataset.clr}/clear`, { method: "POST" }); await refreshAlarms(); };
         });
-      } catch (e) {
-        box.innerHTML = `<div style="font-size:11px;color:#94a3b8;">告警加载中...</div>`;
-      }
-    }
-
-    async function simulateAlarm(code) {
-      const res = await api(`/api/alarm/simulate?code=${encodeURIComponent(code)}`, { method: "POST" });
-      setStatus(`已触发真实设备告警 [${res.code}]：${res.message}`);
-      await refreshAlarms();
+      } catch {}
     }
 
     function updateTelemetryUI() {
@@ -2046,7 +1759,6 @@
       const inTemp = c1.inlet_water_temp_c ?? c1.chilled_return_temp_c;
       const disTemp = c1.discharge_temp_c;
       const sp = c1.cool_setpoint_c ?? (mode1 === 1 ? 45.0 : 7.0);
-      // Rated total capacity = 300kW (风冷热泵机组) + 130kW (风冷热泵机组) = 430kW
       const hvacLoadRate = Math.min(100, (totalThermal / 430.0) * 100.0);
       const alarm = c1.alarm_active === true || c2.alarm_active === true || m.alarm_active === true;
 
@@ -2056,26 +1768,24 @@
       document.getElementById("kpiPf").textContent = (freq !== undefined && pf !== undefined) ? `${freq}Hz / ${pf}` : (pf ?? "--");
 
       const vEl = document.getElementById("kpiVUnbal");
-      if (vEl) { vEl.textContent = vUnbal !== undefined ? `${vUnbal} %` : "-- %"; vEl.style.color = vUnbal > 2.0 ? "#f87171" : "#4ade80"; }
+      vEl.textContent = vUnbal !== undefined ? `${vUnbal} %` : "-- %";
+      vEl.style.color = vUnbal > 2.0 ? "#f87171" : "#4ade80";
       const thdEl = document.getElementById("kpiThdu");
-      if (thdEl) { thdEl.textContent = thdu !== undefined ? `${thdu} %` : "-- %"; thdEl.style.color = thdu > 5.0 ? "#f87171" : "#4ade80"; }
-      const dEl = document.getElementById("kpiDemand");
-      if (dEl) dEl.textContent = demand !== undefined ? `${demand} kW` : "-- kW";
-      const sEl = document.getElementById("kpiSag");
-      if (sEl) sEl.textContent = sag !== undefined ? `${sag} 次` : "-- 次";
+      thdEl.textContent = thdu !== undefined ? `${thdu} %` : "-- %";
+      thdEl.style.color = thdu > 5.0 ? "#f87171" : "#4ade80";
+      document.getElementById("kpiDemand").textContent = demand !== undefined ? `${demand} kW` : "-- kW";
+      document.getElementById("kpiSag").textContent = sag !== undefined ? `${sag} 次` : "-- 次";
 
-      const lbl = document.getElementById("kpiLoadTypeLabel");
-      if (lbl) lbl.textContent = mode1 === 1 ? "机组总制热量" : "机组总制冷量";
+      document.getElementById("kpiLoadTypeLabel").textContent = mode1 === 1 ? "机组总制热量" : "机组总制冷量";
       document.getElementById("kpiCoolLoad").textContent = `${totalThermal.toFixed(1)} kW`;
       document.getElementById("kpiCop").textContent = cop !== undefined ? `${cop}` : "--";
       document.getElementById("kpiChilledTemp").textContent = outTemp !== undefined ? `${outTemp} °C` : "--";
       document.getElementById("kpiHotTemp").textContent = inTemp !== undefined ? `${inTemp} °C` : "--";
 
-      const mb = document.getElementById("chillerModeBadge");
-      if (mb) mb.textContent = `${mode1 === 1 ? "制热" : "制冷"} · 设定 ${sp}°C`;
+      document.getElementById("chillerModeBadge").textContent = `${mode1 === 1 ? "制热" : "制冷"} · 设定 ${sp}°C`;
       document.getElementById("invTempVal").textContent = disTemp !== undefined ? `${disTemp} °C` : "-- °C";
       const alarmEl = document.getElementById("alarmStatusVal");
-      alarmEl.textContent = alarm ? `⚠ 告警激活 (${c1.alarm_code && c1.alarm_code !== "NONE" ? c1.alarm_code : "PQ"})` : "● 热泵与电能质量 正常";
+      alarmEl.textContent = alarm ? `⚠ 告警激活` : "● 机组与配电正常";
       alarmEl.style.color = alarm ? "#f87171" : "#4ade80";
 
       renderSocGauge(hvacLoadRate);
@@ -2088,61 +1798,24 @@
         renderTrendChart();
       }
       renderOverlays();
-      renderDynamicAiWidgets();
       renderCodeOverrides();
       renderDeviceDrawerContent();
-      if (state.selectedProxyId) renderSelectedDetail();
-    }
-
-    function renderDynamicAiWidgets() {
-      const cfg = activeConfig();
-      const leftBox = document.getElementById("aiLeftWidgets");
-      const rightBox = document.getElementById("aiRightWidgets");
-      if (!cfg || !leftBox || !rightBox) return;
-      const aiWidgets = (cfg.widgets || []).filter((w) => String(w.id || "").startsWith("w-ai-"));
-      const renderCard = (w) => {
-        const p = w.props || {};
-        const eid = p.entityId || (w.dataSourceIds?.[0] || "").replace(/^ds-/, "dev-");
-        const val = state.telemetry[eid]?.[p.metricKey];
-        const col = p.accentColor || "#38bdf8";
-        return `
-          <div class="kpi-box" style="border-color:${col};background:rgba(14,165,233,0.14);">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="kpi-label" style="color:#e2e8f0;">✨ ${w.title}</span>
-              <span style="font-size:10px;color:${col};">AI 卡片</span>
-            </div>
-            <div class="kpi-val" style="color:${col};font-size:16px;margin-top:2px;">${val !== undefined ? val : "--"} <span style="font-size:11px;color:#94a3b8;">${p.unit || ""}</span></div>
-          </div>`;
-      };
-      leftBox.innerHTML = aiWidgets.filter((w) => (w.props?.slot || "left") === "left").map(renderCard).join("");
-      rightBox.innerHTML = aiWidgets.filter((w) => w.props?.slot === "right").map(renderCard).join("");
     }
 
     function renderSocGauge(pctVal) {
       const svg = document.getElementById("socGaugeSvg");
-      if (!svg) return;
       const pct = Math.min(100, Math.max(0, pctVal));
-      const r = 38, circ = 2 * Math.PI * r;
-      const dash = (pct / 100) * circ;
+      const r = 38, circ = 2 * Math.PI * r, dash = (pct / 100) * circ;
       svg.innerHTML = `
-        <defs>
-          <linearGradient id="socGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#38bdf8" />
-            <stop offset="100%" stop-color="#4ade80" />
-          </linearGradient>
-        </defs>
+        <defs><linearGradient id="socGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#4ade80" /></linearGradient></defs>
         <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="8" />
-        <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#socGrad)" stroke-width="8"
-          stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"
-          transform="rotate(-90 50 50)" />
+        <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#socGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)" />
         <text x="50" y="48" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">${pct.toFixed(0)}%</text>
-        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">热泵负载率</text>
-      `;
+        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">热泵负载率</text>`;
     }
 
     function renderBarChart(totalLoad, ch1, ch2, other) {
       const svg = document.getElementById("barChartSvg");
-      if (!svg) return;
       const items = [
         { label: "总有功", val: totalLoad, c2: "#38bdf8" },
         { label: "1#热泵", val: ch1, c2: "#4ade80" },
@@ -2157,25 +1830,19 @@
           <text x="2" y="${y + 13}" fill="#cbd5e1" font-size="11">${it.label}</text>
           <rect x="50" y="${y + 3}" width="140" height="12" rx="6" fill="rgba(148,163,184,0.14)" />
           <rect x="50" y="${y + 3}" width="${barW.toFixed(1)}" height="12" rx="6" fill="${it.c2}" />
-          <text x="196" y="${y + 13}" fill="#f8fafc" font-size="11" font-weight="600">${it.val.toFixed(0)} kW</text>
-        `;
+          <text x="196" y="${y + 13}" fill="#f8fafc" font-size="11" font-weight="600">${it.val.toFixed(0)} kW</text>`;
       }).join("");
     }
 
     function renderDeviceQuickList() {
       const el = document.getElementById("deviceQuickList");
-      if (!el) return;
       el.innerHTML = CONTROLLED_DEVICES.map((d) => {
-        const kv = state.telemetry[d.id] || {};
-        const run = kv.running !== false;
+        const run = (state.telemetry[d.id] || {}).running !== false;
         const dotColor = run ? "#4ade80" : "#64748b";
         return `
           <div class="dev-quick-row" data-dev="${d.id}" data-name="${d.name}">
-            <div>
-              <span class="status-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></span>
-              <span style="color:#f8fafc;font-weight:500;">${d.name}</span>
-            </div>
-            <span style="font-size:11px;color:${run ? "#4ade80" : "#94a3b8"};">${run ? "运行中" : "已停机"} ⚙</span>
+            <div><span class="status-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></span><span style="color:#f8fafc;">${d.name}</span></div>
+            <span style="font-size:11px;color:${run ? "#4ade80" : "#94a3b8"};">${run ? "运行" : "停机"} ⚙</span>
           </div>`;
       }).join("");
       el.querySelectorAll(".dev-quick-row").forEach((row) => {
@@ -2187,488 +1854,32 @@
       const svg = document.getElementById("trendSvg");
       const pts = state.trendHistory;
       if (pts.length < 2) return;
-      const maxVal = Math.max(600, ...pts.map((p) => Math.max(p.load, p.hvac)));
-      const coords = (key) => pts.map((p, i) => [
-        (i / (pts.length - 1)) * 246 + 7,
-        112 - (p[key] / maxVal) * 86,
-      ]);
+      const maxVal = Math.max(500, ...pts.map((p) => Math.max(p.load, p.hvac)));
+      const coords = (key) => pts.map((p, i) => [(i / (pts.length - 1)) * 246 + 7, 98 - (p[key] / maxVal) * 76]);
       const toLine = (arr) => arr.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
-      const toArea = (arr) => `${toLine(arr)} L${arr[arr.length - 1][0].toFixed(1)},116 L${arr[0][0].toFixed(1)},116 Z`;
+      const toArea = (arr) => `${toLine(arr)} L${arr[arr.length - 1][0].toFixed(1)},104 L${arr[0][0].toFixed(1)},104 Z`;
       const loadC = coords("load"), hvacC = coords("hvac");
       svg.innerHTML = `
         <defs>
-          <linearGradient id="gLoad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.42" />
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" />
-          </linearGradient>
-          <linearGradient id="gHvac" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#4ade80" stop-opacity="0.40" />
-            <stop offset="100%" stop-color="#4ade80" stop-opacity="0.02" />
-          </linearGradient>
+          <linearGradient id="gLoad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.4" /><stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" /></linearGradient>
+          <linearGradient id="gHvac" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4ade80" stop-opacity="0.38" /><stop offset="100%" stop-color="#4ade80" stop-opacity="0.02" /></linearGradient>
         </defs>
-        <line x1="6" y1="36" x2="254" y2="36" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
-        <line x1="6" y1="76" x2="254" y2="76" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
-        <path d="${toArea(loadC)}" fill="url(#gLoad)" />
-        <path d="${toLine(loadC)}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
-        <path d="${toArea(hvacC)}" fill="url(#gHvac)" />
-        <path d="${toLine(hvacC)}" fill="none" stroke="#4ade80" stroke-width="2.2" />
-        <text x="8" y="14" fill="#38bdf8" font-size="10">━ 总用电负荷</text>
-        <text x="86" y="14" fill="#4ade80" font-size="10">━ 空调系统耗电</text>
-      `;
-    }
-
-    function renderVfsTree(node) {
-      const el = document.getElementById("vfsTreeContainer");
-      function walk(n, depth = 0) {
-        if (n.kind === "file") {
-          return `<div style="padding-left:${depth * 14}px"><button class="vfs-link" data-path="${n.path}">📄 ${n.name}</button></div>`;
-        }
-        return `<div style="padding-left:${depth * 14}px;color:#cbd5e1;font-weight:600;margin-top:4px;">📁 ${n.name}/</div>` +
-          (n.children || []).map((c) => walk(c, depth + 1)).join("");
-      }
-      el.innerHTML = walk(node);
-      el.querySelectorAll(".vfs-link").forEach((btn) => {
-        btn.onclick = async () => {
-          const prefix = `vfs://dashboards/${state.dashboardId}/`;
-          const rel = btn.dataset.path.replace(prefix, "");
-          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/vfs/file?path=${encodeURIComponent(rel)}`);
-          document.getElementById("vfsFilePreview").textContent = JSON.stringify(res.content, null, 2);
-        };
-      });
-    }
-
-    function renderRevisions(revs) {
-      document.getElementById("tabRevBtn").textContent = `回滚栈(${revs.length})`;
-      const el = document.getElementById("panel-revisions");
-      if (!revs.length) {
-        el.innerHTML = `<div style="font-size:12px;color:#94a3b8;">暂无历史版本记录，保存跳转配置或确认 AI Patch 后将自动入栈。</div>`;
-        return;
-      }
-      el.innerHTML = revs.map((r) => `
-        <div class="rev-item">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong>Revision v${r.revision}</strong>
-            <button class="btn-amber" data-rev="${r.revision - 1}" ${r.revision <= 1 ? "disabled" : ""}>回滚至 v${r.revision - 1}</button>
-          </div>
-          <div style="color:#cbd5e1">${r.summary}</div>
-          <div style="color:#64748b;font-size:11px;margin-top:3px;">${r.actor}</div>
-        </div>
-      `).join("");
-      el.querySelectorAll("button[data-rev]").forEach((btn) => {
-        btn.onclick = async () => {
-          const target = Number(btn.dataset.rev);
-          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/rollback`, {
-            method: "POST",
-            body: JSON.stringify({ target_revision: target, reason: "用户在界面回滚栈触发版本恢复" }),
-          });
-          setStatus(`已回滚至历史版本 v${target}`);
-          await loadDashboard(state.dashboardId);
-        };
-      });
-    }
-
-    function renderProposal() {
-      const box = document.getElementById("proposalContainer");
-      const p = state.pendingProposal;
-      if (!p) { box.innerHTML = ""; return; }
-      box.innerHTML = `
-        <div class="diff-box">
-          <div style="font-weight:700;color:${p.valid ? "#4ade80" : "#f87171"};margin-bottom:6px;">
-            ${p.valid ? "✓ RFC 6902 Patch 校验通过（实时 Diff 预览中）" : "✗ 校验拦截（只读基线或非法 Schema）"}
-          </div>
-          <div style="margin-bottom:6px;color:#e2e8f0;">${p.summary}</div>
-          ${p.validation_errors.map((e) => `<div style="color:#f87171;margin-bottom:4px;">${e}</div>`).join("")}
-          <pre style="max-height:190px;margin:8px 0;">${JSON.stringify(p.diff, null, 2)}</pre>
-          <div style="display:flex;gap:8px;">
-            <button class="btn-green" style="flex:1;" id="btnConfirmPatch" ${p.valid ? "" : "disabled"}>确认提交并入栈</button>
-            <button id="btnCancelPatch">取消预览</button>
-          </div>
-        </div>
-      `;
-      if (p.valid && p.preview_config) {
-        state.activeSceneId = p.preview_config.runtime.activeSceneId;
-        loadActiveSceneSplat();
-        renderDynamicAiWidgets();
-      }
-      document.getElementById("btnConfirmPatch").onclick = async () => {
-        const applied = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
-          method: "POST",
-          body: JSON.stringify({
-            patch: p.patch,
-            summary: p.summary,
-            expected_revision: state.config.meta.revision,
-            confirmed: true,
-          }),
-        });
-        setStatus(`变更已落库并入栈，新版本号 v${applied.revision}`);
-        await loadDashboard(state.dashboardId);
-      };
-      document.getElementById("btnCancelPatch").onclick = () => {
-        state.pendingProposal = null;
-        state.activeSceneId = state.config.runtime.activeSceneId;
-        renderProposal();
-        loadActiveSceneSplat();
-        setStatus("已取消 AI 预览，未修改持久化数据");
-      };
-    }
-
-    function executeProxyAction(proxy) {
-      const act = proxy.onClickAction;
-      const [px, py, pz] = proxyToModelSpace(proxy);
-      if (!act || act.type === "none" || act.type === "focus_only") {
-        state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
-        state.cam.targetDist = 4.5;
-        setStatus(`已聚焦 3D 元素：${proxy.label}（未配置大屏跳转目标，可在右侧配置）`);
-        return;
-      }
-      if (act.type === "switch_scene" && act.targetSceneId) {
-        state.activeSceneId = act.targetSceneId;
-        loadActiveSceneSplat();
-        renderJumpConfigPanel();
-        setStatus(`已按配置切换 3D 子场景：${act.targetSceneId}`);
-        return;
-      }
-      if (act.type === "navigate_dashboard" && act.targetDashboardId) {
-        setStatus(`正在从一级资产下钻至二级子资产「${proxy.label}」大屏 (${act.targetDashboardId})...`);
-        loadDashboard(act.targetDashboardId, { pushHistory: true, overrideSceneId: act.targetSceneId || null });
-      }
+        <path d="${toArea(loadC)}" fill="url(#gLoad)" /><path d="${toLine(loadC)}" fill="none" stroke="#38bdf8" stroke-width="2" />
+        <path d="${toArea(hvacC)}" fill="url(#gHvac)" /><path d="${toLine(hvacC)}" fill="none" stroke="#4ade80" stroke-width="2" />
+        <text x="8" y="13" fill="#38bdf8" font-size="10">━ 总有功</text>
+        <text x="64" y="13" fill="#4ade80" font-size="10">━ 空调耗电</text>`;
     }
 
     // =========================================================================
-    // 3. Synchronized 60FPS Render Loop: WebGL2 3DGS + 3D Spatial Proxy HUD
+    // 3. Unified AI WebCoding Runtime (Sandboxed ESM + ErrorBoundary + Rollback)
     // =========================================================================
-    function renderLoop() {
-      const hud = document.getElementById("hudCanvas");
-      const rect = hud.getBoundingClientRect();
-      const w = Math.max(1, Math.floor(rect.width));
-      const h = Math.max(1, Math.floor(rect.height));
-      if (hud.width !== w || hud.height !== h) {
-        hud.width = w;
-        hud.height = h;
-      }
-
-      const c = state.cam;
-      c.yaw += (c.targetYaw - c.yaw) * 0.1;
-      c.pitch += (c.targetPitch - c.pitch) * 0.1;
-      c.dist += (c.targetDist - c.dist) * 0.1;
-      c.tx += (c.ttx - c.tx) * 0.1;
-      c.ty += (c.tty - c.ty) * 0.1;
-      c.tz += (c.ttz - c.tz) * 0.1;
-
-      const eye = [
-        c.tx + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw),
-        c.ty + c.dist * Math.sin(c.pitch),
-        c.tz + c.dist * Math.cos(c.pitch) * Math.cos(c.yaw),
-      ];
-      const proj = mat4Perspective((46 * Math.PI) / 180, w / h, 0.1, 200);
-      const view = mat4LookAt(eye, [c.tx, c.ty, c.tz], [0, 1, 0]);
-      const mvp = mat4Mul(proj, view);
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const glW = Math.max(1, Math.floor(w * dpr));
-      const glH = Math.max(1, Math.floor(h * dpr));
-
-      // Layer 1: Dual WebGL2 3D Renderer (GLB Mesh or 3DGS Gaussian Splatting) at full Retina HiDPI
-      if (state.activeModelType === "glb") {
-        glbRenderer.render(proj, view, glW, glH);
-      } else {
-        splatRenderer.render(proj, view, glW, glH);
-      }
-
-      // Layer 2: Spatial Proxy clickable building/equipment markers in exact same 3D MVP space
-      const ctx = hud.getContext("2d");
-      ctx.clearRect(0, 0, w, h);
-      state.hitBoxes = [];
-
-      const scene = getCurrentScene();
-      if (scene) {
-        for (const p of scene.spatialProxies || []) {
-          const [mx, my, mz] = proxyToModelSpace(p);
-          const pt = projectPoint(mvp, mx, my, mz, w, h);
-          if (!pt) continue;
-
-          const isAlarm = state.telemetry[p.entityId]?.alarm_active === true;
-          const isSel = state.selectedProxyId === p.id;
-          const hasJump = p.onClickAction?.type === "navigate_dashboard" && p.onClickAction?.targetDashboardId;
-          const labelText = hasJump ? `${p.label} ↗` : p.label;
-
-          ctx.font = "600 12px -apple-system, sans-serif";
-          const tw = ctx.measureText(labelText).width;
-          const bw = Math.max(92, tw + 22);
-          const bh = 30;
-          const bx = pt.sx - bw / 2;
-          const by = pt.sy - bh - 14;
-
-          // Anchor pin line to 3D point inside the Gaussian Splatting model
-          ctx.strokeStyle = isAlarm ? "#f87171" : isSel ? "#fde047" : hasJump ? "#4ade80" : "#38bdf8";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(pt.sx, pt.sy);
-          ctx.lineTo(pt.sx, by + bh);
-          ctx.stroke();
-
-          ctx.fillStyle = ctx.strokeStyle;
-          ctx.beginPath();
-          ctx.arc(pt.sx, pt.sy, isSel || isAlarm ? 6 : 4.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Translucent Spatial Proxy clickable pill/card
-          ctx.fillStyle = isAlarm
-            ? "rgba(220, 38, 38, 0.88)"
-            : isSel
-              ? "rgba(217, 119, 6, 0.9)"
-              : hasJump
-                ? "rgba(15, 23, 42, 0.86)"
-                : "rgba(15, 23, 42, 0.78)";
-          ctx.beginPath();
-          ctx.roundRect(bx, by, bw, bh, 7);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = "#f8fafc";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(labelText, pt.sx, by + bh / 2);
-
-          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 22, proxy: p });
-        }
-      }
-      requestAnimationFrame(renderLoop);
-    }
-
-    // Orbit Drag + Wheel Zoom + Click Spatial Proxy
-    const hudCanvas = document.getElementById("hudCanvas");
-    hudCanvas.addEventListener("mousedown", (e) => {
-      state.dragging = true;
-      state.dragMoved = false;
-      state.lastMouse = { x: e.clientX, y: e.clientY };
-    });
-    window.addEventListener("mousemove", (e) => {
-      if (!state.dragging) return;
-      const dx = e.clientX - state.lastMouse.x;
-      const dy = e.clientY - state.lastMouse.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) state.dragMoved = true;
-      state.cam.targetYaw -= dx * 0.008;
-      state.cam.targetPitch = Math.max(-1.1, Math.min(1.25, state.cam.targetPitch + dy * 0.006));
-      state.lastMouse = { x: e.clientX, y: e.clientY };
-    });
-    window.addEventListener("mouseup", () => { state.dragging = false; });
-    hudCanvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      state.cam.targetDist = Math.max(2.6, Math.min(18.0, state.cam.targetDist + e.deltaY * 0.006));
-    }, { passive: false });
-
-    hudCanvas.addEventListener("click", (ev) => {
-      if (state.dragMoved) return;
-      const rect = hudCanvas.getBoundingClientRect();
-      const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
-      for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
-        const hb = state.hitBoxes[i];
-        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
-          state.selectedProxyId = hb.proxy.id;
-          state.selectedEntityId = hb.proxy.entityId;
-          const selEl = document.getElementById("jumpProxySelect");
-          if (selEl) { selEl.value = hb.proxy.id; syncJumpFormFromProxy(); }
-
-          // If clicked entity is a DEVICE -> pop up the bottom Start/Stop Control Drawer!
-          if (hb.proxy.entityType === "DEVICE") {
-            const [px, py, pz] = proxyToModelSpace(hb.proxy);
-            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
-            state.cam.targetDist = 4.6;
-            openDeviceDrawer(hb.proxy.entityId, hb.proxy.label);
-            setStatus(`已选中设备「${hb.proxy.label}」，可在底部控制抽屉直接启停`);
-            return;
-          }
-
-          if (state.interactionMode === "run") {
-            closeDeviceDrawer();
-            executeProxyAction(hb.proxy);
-          } else {
-            const [px, py, pz] = proxyToModelSpace(hb.proxy);
-            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
-            state.cam.targetDist = 4.6;
-            setStatus(`配置模式已选中「${hb.proxy.label}」，请在设计工具箱修改跳转目标`);
-          }
-          return;
-        }
-      }
-    });
-
-    // Bottom Device Drawer & Tenant Studio Drawer buttons
-    document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
-    document.getElementById("btnDevStart").onclick = () => sendDeviceRpc("start", { running: true });
-    document.getElementById("btnDevStop").onclick = () => sendDeviceRpc("stop", { running: false });
-    document.getElementById("btnModeCool").onclick = () => sendDeviceRpc("setMode", { mode: 0 });
-    document.getElementById("btnModeHeat").onclick = () => sendDeviceRpc("setMode", { mode: 1 });
-    document.getElementById("btnSpDown").onclick = () => {
-      const cur = Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0);
-      sendDeviceRpc("setSetpoint", { setpoint_c: +(cur - 0.5).toFixed(1) });
-    };
-    document.getElementById("btnSpUp").onclick = () => {
-      const cur = Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0);
-      sendDeviceRpc("setSetpoint", { setpoint_c: +(cur + 0.5).toFixed(1) });
-    };
-    document.getElementById("btnResetFault").onclick = () => sendDeviceRpc("resetAlarm", {});
-    document.getElementById("btnSimSw754").onclick = () => simulateAlarm("SW754");
-    document.getElementById("btnSimPqUnbal").onclick = () => simulateAlarm("PQ_UNBALANCE_HIGH");
-    document.getElementById("btnToggleStudio").onclick = () => {
-      document.getElementById("studioRightCol").classList.toggle("open");
-    };
-    document.getElementById("btnCloseStudio").onclick = () => {
-      document.getElementById("studioRightCol").classList.remove("open");
-    };
-
-    // UI Controls Wiring
-    document.getElementById("btnBackNav").onclick = () => {
-      const prev = state.navStack.pop();
-      if (prev) loadDashboard(prev, { pushHistory: false });
-    };
-    document.getElementById("btnInteractionMode").onclick = () => {
-      state.interactionMode = state.interactionMode === "run" ? "config" : "run";
-      const btn = document.getElementById("btnInteractionMode");
-      btn.textContent = state.interactionMode === "run" ? "点击3D：运行跳转态" : "点击3D：配置选中态";
-      btn.className = state.interactionMode === "run" ? "btn-green" : "btn-amber";
-      setStatus(state.interactionMode === "run" ? "运行跳转态：点击 3D 楼宇/元素将直接下钻至对应二级子资产大屏" : "配置选中态：点击 3D 元素仅选中，方便在右侧配置跳转目标");
-    };
-    document.getElementById("jumpProxySelect").onchange = syncJumpFormFromProxy;
-    document.getElementById("jumpActionType").onchange = toggleJumpFormRows;
-    document.getElementById("btnSaveJumpConfig").onclick = async () => {
-      try {
-        const cfg = state.config;
-        const sIdx = cfg.scene3d.scenes.findIndex((s) => s.id === state.activeSceneId);
-        const proxyId = document.getElementById("jumpProxySelect").value;
-        const pIdx = cfg.scene3d.scenes[sIdx].spatialProxies.findIndex((p) => p.id === proxyId);
-        const proxy = cfg.scene3d.scenes[sIdx].spatialProxies[pIdx];
-        const actType = document.getElementById("jumpActionType").value;
-        const targetDashboardId = document.getElementById("jumpTargetDash").value || null;
-        const targetSceneId = document.getElementById("jumpTargetScene").value || null;
-
-        const nextAction = {
-          type: actType,
-          targetDashboardId: actType === "navigate_dashboard" ? targetDashboardId : null,
-          targetSceneId: (actType === "navigate_dashboard" || actType === "switch_scene") ? targetSceneId : null,
-          targetAssetId: proxy.entityId,
-        };
-        const opName = proxy.onClickAction ? "replace" : "add";
-        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
-          method: "POST",
-          body: JSON.stringify({
-            patch: [{ op: opName, path: `/scene3d/scenes/${sIdx}/spatialProxies/${pIdx}/onClickAction`, value: nextAction }],
-            summary: `配置 3D 元素「${proxy.label}」点击动作 → ${actType}${targetDashboardId ? " (" + targetDashboardId + ")" : ""}`,
-            expected_revision: cfg.meta.revision,
-            confirmed: true,
-          }),
-        });
-        setStatus(`跳转目标已保存（v${res.revision}），切回「运行跳转态」点击 3D 即可生效`);
-        await loadDashboard(state.dashboardId);
-      } catch (err) {
-        setStatus(`保存失败：${err.message}`);
-      }
-    };
-    document.getElementById("btnTestJump").onclick = () => {
-      const scene = getCurrentScene();
-      const proxy = scene?.spatialProxies?.find((p) => p.id === document.getElementById("jumpProxySelect").value);
-      if (proxy) executeProxyAction(proxy);
-    };
-
-    document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
-
-    // Tenant Admin: set currently viewed customer instance as that customer's default landing dashboard
-    document.getElementById("btnSetDefaultDash").onclick = async () => {
-      try {
-        const currentMeta = state.dashboards.find((d) => d.id === state.dashboardId);
-        if (!currentMeta || currentMeta.kind !== "instance" || !currentMeta.customer_id) {
-          setStatus("请先切换到一个已分配给客户的实例大屏（kind=instance），再设为该客户默认大屏");
-          return;
-        }
-        const res = await api(`/api/customer/${encodeURIComponent(currentMeta.customer_id)}/default-dashboard`, {
-          method: "PUT",
-          body: JSON.stringify({ dashboard_id: currentMeta.id }),
-        });
-        setStatus(`已将「${res.dashboard_title}」设为客户 (${res.customer_id}) 登录后的默认展示大屏！退出后用 kh / 123456 登录即可验证`);
-      } catch (err) {
-        setStatus(`设置默认大屏失败：${err.message}`);
-      }
-    };
-
-    document.getElementById("btnClone").onclick = async () => {
-      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
-        method: "POST",
-        body: JSON.stringify({
-          title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`,
-          customer_id: state.customerId || "customer-001",
-        }),
-      });
-      await loadDashboard(res.id);
-    };
-    document.getElementById("btnModeReal").onclick = async () => {
-      state.dataMode = "real";
-      updateModeButtons();
-      if (!state.config.meta.readonly) {
-        await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/data-mode?dataMode=real`, { method: "POST" });
-      }
-      await connectDataBus();
-      setStatus("已切换至 REAL 实时遥测业务态");
-    };
-    document.getElementById("btnModeDemo").onclick = async () => {
-      state.dataMode = "demo";
-      updateModeButtons();
-      if (!state.config.meta.readonly) {
-        await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/data-mode?dataMode=demo`, { method: "POST" });
-      }
-      await connectDataBus();
-      setStatus("已切换至 DEMO 静态快照演示态");
-    };
-    document.getElementById("btnAlarm").onclick = async () => {
-      await simulateAlarm("SW754");
-    };
-    document.getElementById("btnMirror").onclick = async () => {
-      const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/publish-mirror`, {
-        method: "POST",
-        body: JSON.stringify({ perturbation_ratio: 0.08, site_alias_prefix: "零碳示范能源园区" }),
-      });
-      setStatus(`已生成脱敏只读镜像模板：${res.mirror_title}`);
-      await loadDashboard(res.mirror_dashboard_id);
-    };
-    document.getElementById("btnPropose").onclick = async () => {
-      const prompt = document.getElementById("aiPrompt").value.trim();
-      if (!prompt) return;
-      state.pendingProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/propose`, {
-        method: "POST",
-        body: JSON.stringify({ prompt }),
-      });
-      renderProposal();
-    };
-    document.getElementById("btnQuickDemo").onclick = () => {
-      document.getElementById("aiPrompt").value = "切换为演示模式并重命名为 华东零碳智慧能源大屏";
-      document.getElementById("btnPropose").click();
-    };
-    document.querySelectorAll(".tabs button").forEach((btn) => {
-      btn.onclick = () => {
-        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const tab = btn.dataset.tab;
-        ["jump", "ai", "webcoding", "vfs", "revisions"].forEach((k) => {
-          document.getElementById(`panel-${k}`).style.display = k === tab ? "flex" : "none";
-        });
-      };
-    });
-
-    // =========================================================================
-    // 3.5 Plan A: Sandboxed ESM WebCoding Runtime + Studio Controls
-    // =========================================================================
-    state.codeOverrides = [];
-    state.codeRevisions = [];
-    state.pendingCodeProposal = null;
-    const _compiledModCache = new Map();
-
     async function compileOverrideModule(sourceCode) {
       if (_compiledModCache.has(sourceCode)) return _compiledModCache.get(sourceCode);
       const blob = new Blob([sourceCode], { type: "text/javascript" });
       const url = URL.createObjectURL(blob);
       try {
         const mod = await import(url);
-        if (typeof mod.render !== "function") throw new Error("模块未导出 render(ctx) 函数");
+        if (typeof mod.render !== "function") throw new Error("模块未导出 render(ctx)");
         _compiledModCache.set(sourceCode, mod);
         return mod;
       } finally {
@@ -2687,9 +1898,7 @@
         state.pendingCodeProposal = null;
         renderWcProposal();
         await renderCodeOverrides();
-      } catch (e) {
-        console.warn("loadCodeOverrides error:", e);
-      }
+      } catch {}
     }
 
     async function renderCodeOverrides() {
@@ -2715,11 +1924,11 @@
             const mod = await compileOverrideModule(it.source_code);
             const innerHtml = String(mod.render(sdkCtx) || "");
             const border = it._preview ? "#a855f7" : "rgba(56,189,248,0.45)";
-            const badge = it._preview ? "沙箱预览中" : `v${it.revision || 1}`;
+            const badge = it._preview ? "预览中" : `v${it.revision || 1}`;
             blocks.push(`
               <div class="kpi-box" style="border-color:${border};background:rgba(15,23,42,0.58);">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-                  <span style="font-size:11px;font-weight:700;color:#e2e8f0;">💻 ${it.title}</span>
+                  <span style="font-size:11px;font-weight:700;color:#e2e8f0;">✨ ${it.title}</span>
                   <span style="font-size:10px;color:${it._preview ? "#c084fc" : "#38bdf8"};">${badge}</span>
                 </div>
                 ${innerHtml}
@@ -2727,7 +1936,7 @@
           } catch (err) {
             blocks.push(`
               <div class="kpi-box" style="border-color:#ef4444;background:rgba(127,29,29,0.35);font-size:11px;">
-                <div style="font-weight:700;color:#fca5a5;">⚠ 组件沙箱熔断 (${it.file_path})</div>
+                <div style="font-weight:700;color:#fca5a5;">⚠ 沙箱熔断 (${it.file_path})</div>
                 <div style="color:#fecaca;margin-top:3px;">${err.message}</div>
               </div>`);
           }
@@ -2753,121 +1962,233 @@
       box.innerHTML = `
         <div class="diff-box" style="border-color:${p.valid ? "#a855f7" : "#ef4444"};">
           <div style="font-weight:700;color:${p.valid ? "#c084fc" : "#f87171"};margin-bottom:4px;">
-            ${p.valid ? `✓ 安全校验通过 · 已在${p.slot === "right" ? "右" : "左"}侧栏沙箱热预览 (${p.engine})` : "✗ 静态安检 / 只读基线拦截"}
+            ${p.valid ? `✓ 已在${p.slot === "right" ? "右" : "左"}侧栏实时热预览` : "✗ 拦截（只读模板或安检未通过）"}
           </div>
-          <div style="font-size:11px;color:#e2e8f0;margin-bottom:5px;">${p.summary}</div>
-          ${p.warning ? `<div style="font-size:10px;color:#fbbf24;margin-bottom:4px;">${p.warning}</div>` : ""}
+          <div style="font-size:11px;color:#e2e8f0;margin-bottom:6px;">${p.summary}</div>
           ${(p.errors || []).map((e) => `<div style="color:#f87171;font-size:11px;">• ${e}</div>`).join("")}
-          <div style="font-size:10px;color:#94a3b8;margin-top:4px;">文件：${p.file_path}（可直接微调代码后实时预览）</div>
-          <textarea id="wcCodeEditor" rows="7" style="font-family:monospace;font-size:10px;margin:4px 0;"></textarea>
           <details style="margin-bottom:6px;">
-            <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 Unified Diff</summary>
-            <pre style="max-height:120px;margin-top:4px;font-size:10px;">${(p.diff || "").replace(/</g, "&lt;")}</pre>
+            <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 / 微调代码与 Diff (${p.file_path})</summary>
+            <textarea id="wcCodeEditor" rows="7" style="font-family:monospace;font-size:10px;margin:5px 0;"></textarea>
+            <pre style="max-height:110px;font-size:10px;">${(p.diff || "").replace(/</g, "&lt;")}</pre>
           </details>
           <div style="display:flex;gap:6px;">
-            <button class="btn-green" style="flex:1;" id="btnWcApply" ${p.valid ? "" : "disabled"}>确认发布落库</button>
-            <button id="btnWcCancel">取消预览</button>
+            <button class="btn-green" style="flex:1;" id="btnWcApply" ${p.valid ? "" : "disabled"}>确认发布</button>
+            <button id="btnWcCancel">取消</button>
           </div>
         </div>`;
       const ed = document.getElementById("wcCodeEditor");
       if (ed) {
         ed.value = p.source_code;
-        ed.oninput = () => {
-          p.source_code = ed.value;
-          renderCodeOverrides();
-        };
+        ed.oninput = () => { p.source_code = ed.value; renderCodeOverrides(); };
       }
       document.getElementById("btnWcApply").onclick = async () => {
         try {
           const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/apply`, {
             method: "POST",
-            body: JSON.stringify({
-              slot: p.slot,
-              file_path: p.file_path,
-              title: p.title,
-              source_code: p.source_code,
-              summary: p.summary,
-            }),
+            body: JSON.stringify({ slot: p.slot, file_path: p.file_path, title: p.title, source_code: p.source_code, summary: p.summary }),
           });
-          setStatus(`已发布实例业务代码 ${res.file_path} (v${res.revision})，客户账号登录即可看到`);
+          showToast(`已发布 ${res.title} (v${res.revision})`);
           await loadCodeOverrides();
         } catch (err) {
-          setStatus(`发布拦截：${err.message}`);
+          showToast(`发布失败：${err.message}`, true);
         }
       };
       document.getElementById("btnWcCancel").onclick = () => {
         state.pendingCodeProposal = null;
         renderWcProposal();
         renderCodeOverrides();
-        setStatus("已取消代码沙箱预览");
       };
     }
 
     function renderWcSavedAndRevs() {
       const savedEl = document.getElementById("wcSavedList");
       const revEl = document.getElementById("wcRevList");
-      if (savedEl) {
-        savedEl.innerHTML = state.codeOverrides.length
-          ? state.codeOverrides.map((o) => `
-            <div class="rev-item" style="padding:6px 8px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong style="color:#38bdf8;font-size:11px;">${o.title} (v${o.revision})</strong>
-                <span style="display:flex;gap:4px;">
-                  <button data-wc-edit="${o.file_path}" style="padding:2px 6px;font-size:10px;">编辑</button>
-                  <button data-wc-del="${o.file_path}" class="btn-red" style="padding:2px 6px;font-size:10px;">删</button>
-                </span>
-              </div>
-              <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${o.file_path} · ${o.slot === "right" ? "右侧栏" : "左侧栏"}</div>
-            </div>`).join("")
-          : `<div style="font-size:11px;color:#64748b;">暂无已发布的实例覆写代码</div>`;
-        savedEl.querySelectorAll("[data-wc-edit]").forEach((b) => {
-          b.onclick = () => {
-            const item = state.codeOverrides.find((x) => x.file_path === b.dataset.wcEdit);
-            if (!item) return;
-            document.getElementById("wcFilePath").value = item.file_path;
-            document.getElementById("wcSlot").value = item.slot;
-            state.pendingCodeProposal = { ...item, valid: true, errors: [], diff: "", engine: "editor", summary: `手动微调 ${item.file_path}` };
-            renderWcProposal();
-            renderCodeOverrides();
-          };
-        });
-        savedEl.querySelectorAll("[data-wc-del]").forEach((b) => {
-          b.onclick = async () => {
-            await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
-            setStatus(`已删除覆写组件 ${b.dataset.wcDel}`);
-            await loadCodeOverrides();
-          };
-        });
-      }
-      if (revEl) {
-        revEl.innerHTML = state.codeRevisions.length
-          ? state.codeRevisions.slice(0, 8).map((r) => `
-            <div class="rev-item" style="padding:5px 8px;font-size:11px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span><strong>v${r.revision}</strong> ${r.file_path.split("/").pop()}</span>
-                <button data-wc-rb-file="${r.file_path}" data-wc-rb-rev="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚</button>
-              </div>
-              <div style="color:#94a3b8;font-size:10px;margin-top:2px;">${r.summary}</div>
-            </div>`).join("")
-          : `<div style="font-size:11px;color:#64748b;">暂无代码历史版本</div>`;
-        revEl.querySelectorAll("[data-wc-rb-rev]").forEach((b) => {
-          b.onclick = async () => {
-            await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
-              method: "POST",
-              body: JSON.stringify({ file_path: b.dataset.wcRbFile, target_revision: Number(b.dataset.wcRbRev) }),
-            });
-            setStatus(`已回滚 ${b.dataset.wcRbFile} 至 v${b.dataset.wcRbRev}`);
-            await loadCodeOverrides();
-          };
-        });
-      }
+      savedEl.innerHTML = state.codeOverrides.length
+        ? state.codeOverrides.map((o) => `
+          <div class="rev-item" style="padding:6px 8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:#38bdf8;font-size:11px;">${o.title} (v${o.revision})</strong>
+              <span style="display:flex;gap:4px;">
+                <button data-wc-edit="${o.file_path}" style="padding:2px 6px;font-size:10px;">微调</button>
+                <button data-wc-del="${o.file_path}" class="btn-red" style="padding:2px 6px;font-size:10px;">删</button>
+              </span>
+            </div>
+          </div>`).join("")
+        : `<div style="font-size:11px;color:#64748b;">暂无自定义组件，直接输入需求即可生成</div>`;
+      savedEl.querySelectorAll("[data-wc-edit]").forEach((b) => {
+        b.onclick = () => {
+          const item = state.codeOverrides.find((x) => x.file_path === b.dataset.wcEdit);
+          if (!item) return;
+          state.pendingCodeProposal = { ...item, valid: true, errors: [], diff: "", engine: "editor", summary: `微调 ${item.title}` };
+          renderWcProposal();
+          renderCodeOverrides();
+        };
+      });
+      savedEl.querySelectorAll("[data-wc-del]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
+          showToast("已移除自定义组件");
+          await loadCodeOverrides();
+        };
+      });
+      revEl.innerHTML = state.codeRevisions.length
+        ? state.codeRevisions.slice(0, 6).map((r) => `
+          <div class="rev-item" style="padding:5px 8px;font-size:11px;display:flex;justify-content:space-between;align-items:center;">
+            <span><strong>v${r.revision}</strong> ${r.file_path.split("/").pop()}</span>
+            <button data-wc-rb-file="${r.file_path}" data-wc-rb-rev="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚</button>
+          </div>`).join("")
+        : `<div style="font-size:11px;color:#64748b;">暂无回滚记录</div>`;
+      revEl.querySelectorAll("[data-wc-rb-rev]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
+            method: "POST",
+            body: JSON.stringify({ file_path: b.dataset.wcRbFile, target_revision: Number(b.dataset.wcRbRev) }),
+          });
+          showToast(`已回滚至 v${b.dataset.wcRbRev}`);
+          await loadCodeOverrides();
+        };
+      });
     }
+
+    // =========================================================================
+    // 4. Synchronized 60FPS 3D Render Loop + Direct Click Interaction
+    // =========================================================================
+    function renderLoop() {
+      const hud = document.getElementById("hudCanvas");
+      const rect = hud.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width)), h = Math.max(1, Math.floor(rect.height));
+      if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
+
+      const c = state.cam;
+      c.yaw += (c.targetYaw - c.yaw) * 0.1; c.pitch += (c.targetPitch - c.pitch) * 0.1; c.dist += (c.targetDist - c.dist) * 0.1;
+      c.tx += (c.ttx - c.tx) * 0.1; c.ty += (c.tty - c.ty) * 0.1; c.tz += (c.ttz - c.tz) * 0.1;
+
+      const eye = [c.tx + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), c.ty + c.dist * Math.sin(c.pitch), c.tz + c.dist * Math.cos(c.pitch) * Math.cos(c.yaw)];
+      const proj = mat4Perspective((46 * Math.PI) / 180, w / h, 0.1, 200);
+      const view = mat4LookAt(eye, [c.tx, c.ty, c.tz], [0, 1, 0]);
+      const mvp = mat4Mul(proj, view);
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
+      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH);
+      else splatRenderer.render(proj, view, glW, glH);
+
+      const ctx = hud.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      state.hitBoxes = [];
+      const scene = getCurrentScene();
+      if (scene) {
+        for (const p of scene.spatialProxies || []) {
+          const [mx, my, mz] = proxyToModelSpace(p);
+          const pt = projectPoint(mvp, mx, my, mz, w, h);
+          if (!pt) continue;
+          const isAlarm = state.telemetry[p.entityId]?.alarm_active === true;
+          const hasJump = p.onClickAction?.type === "navigate_dashboard" && p.onClickAction?.targetDashboardId;
+          const labelText = hasJump ? `${p.label} ↗` : p.label;
+
+          ctx.font = "600 12px -apple-system, sans-serif";
+          const bw = Math.max(92, ctx.measureText(labelText).width + 22), bh = 28;
+          const bx = pt.sx - bw / 2, by = pt.sy - bh - 12;
+
+          ctx.strokeStyle = isAlarm ? "#f87171" : hasJump ? "#4ade80" : "#38bdf8";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(pt.sx, pt.sy); ctx.lineTo(pt.sx, by + bh); ctx.stroke();
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, isAlarm ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = isAlarm ? "rgba(220, 38, 38, 0.88)" : "rgba(15, 23, 42, 0.84)";
+          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(labelText, pt.sx, by + bh / 2);
+
+          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 20, proxy: p });
+        }
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    const hudCanvas = document.getElementById("hudCanvas");
+    hudCanvas.addEventListener("mousedown", (e) => { state.dragging = true; state.dragMoved = false; state.lastMouse = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener("mousemove", (e) => {
+      if (!state.dragging) return;
+      const dx = e.clientX - state.lastMouse.x, dy = e.clientY - state.lastMouse.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) state.dragMoved = true;
+      state.cam.targetYaw -= dx * 0.008;
+      state.cam.targetPitch = Math.max(-1.1, Math.min(1.25, state.cam.targetPitch + dy * 0.006));
+      state.lastMouse = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener("mouseup", () => { state.dragging = false; });
+    hudCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      state.cam.targetDist = Math.max(2.6, Math.min(18.0, state.cam.targetDist + e.deltaY * 0.006));
+    }, { passive: false });
+
+    hudCanvas.addEventListener("click", (ev) => {
+      if (state.dragMoved) return;
+      const rect = hudCanvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+      for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
+        const hb = state.hitBoxes[i];
+        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
+          if (hb.proxy.entityType === "DEVICE") {
+            const [px, py, pz] = proxyToModelSpace(hb.proxy);
+            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz; state.cam.targetDist = 4.6;
+            openDeviceDrawer(hb.proxy.entityId, hb.proxy.label);
+            return;
+          }
+          const act = hb.proxy.onClickAction;
+          if (act?.type === "navigate_dashboard" && act.targetDashboardId) {
+            closeDeviceDrawer();
+            loadDashboard(act.targetDashboardId, { pushHistory: true, overrideSceneId: act.targetSceneId || null });
+          } else {
+            const [px, py, pz] = proxyToModelSpace(hb.proxy);
+            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz; state.cam.targetDist = 4.6;
+          }
+          return;
+        }
+      }
+    });
+
+    // Event Wiring
+    document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
+    document.getElementById("btnDevStart").onclick = () => sendDeviceRpc("start", { running: true });
+    document.getElementById("btnDevStop").onclick = () => sendDeviceRpc("stop", { running: false });
+    document.getElementById("btnModeCool").onclick = () => sendDeviceRpc("setMode", { mode: 0 });
+    document.getElementById("btnModeHeat").onclick = () => sendDeviceRpc("setMode", { mode: 1 });
+    document.getElementById("btnSpDown").onclick = () => sendDeviceRpc("setSetpoint", { setpoint_c: +(Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0) - 0.5).toFixed(1) });
+    document.getElementById("btnSpUp").onclick = () => sendDeviceRpc("setSetpoint", { setpoint_c: +(Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0) + 0.5).toFixed(1) });
+    document.getElementById("btnResetFault").onclick = () => sendDeviceRpc("resetAlarm", {});
+
+    document.getElementById("btnToggleStudio").onclick = () => document.getElementById("studioRightCol").classList.toggle("open");
+    document.getElementById("btnCloseStudio").onclick = () => document.getElementById("studioRightCol").classList.remove("open");
+    document.getElementById("btnBackNav").onclick = () => { const prev = state.navStack.pop(); if (prev) loadDashboard(prev, { pushHistory: false }); };
+    document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
+
+    document.getElementById("btnClone").onclick = async () => {
+      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
+        method: "POST",
+        body: JSON.stringify({ title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`, customer_id: "customer-001" }),
+      });
+      showToast(`已派生可编辑实例：${res.title}`);
+      await loadDashboard(res.id);
+    };
+
+    document.getElementById("btnSetDefaultDash").onclick = async () => {
+      const cur = state.dashboards.find((d) => d.id === state.dashboardId);
+      if (!cur || cur.kind !== "instance" || !cur.customer_id) {
+        showToast("请先切换到一个客户实例，再设为默认大屏", true);
+        return;
+      }
+      const res = await api(`/api/customer/${encodeURIComponent(cur.customer_id)}/default-dashboard`, {
+        method: "PUT",
+        body: JSON.stringify({ dashboard_id: cur.id }),
+      });
+      showToast(`已将「${res.dashboard_title}」设为客户默认大屏`);
+    };
 
     document.querySelectorAll(".wc-tpl-btn").forEach((b) => {
       b.onclick = () => {
-        document.getElementById("wcSlot").value = b.dataset.slot;
         document.getElementById("wcPrompt").value = b.dataset.prompt;
-        document.getElementById("wcFilePath").value = "";
       };
     });
 
@@ -2876,14 +2197,13 @@
       if (!prompt) return;
       const btn = document.getElementById("btnWcPropose");
       btn.disabled = true;
-      btn.textContent = "正在生成并执行静态安全扫描...";
+      btn.textContent = "AI 正在生成并预览...";
       try {
         state.pendingCodeProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/propose`, {
           method: "POST",
           body: JSON.stringify({
             prompt,
-            slot: document.getElementById("wcSlot").value,
-            file_path: document.getElementById("wcFilePath").value.trim() || null,
+            slot: "auto",
             llm_base_url: document.getElementById("wcBaseUrl").value.trim() || null,
             llm_api_key: document.getElementById("wcApiKey").value.trim() || null,
             llm_model: document.getElementById("wcModel").value.trim() || null,
@@ -2892,21 +2212,19 @@
         renderWcProposal();
         await renderCodeOverrides();
       } catch (err) {
-        setStatus(`WebCoding 生成失败：${err.message}`);
+        showToast(`生成失败：${err.message}`, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = "✨ 生成实例业务代码并实时沙箱预览";
+        btn.textContent = "✨ AI 生成并实时预览";
       }
     };
 
-    // =========================================================================
-    // 4. Real Login / Logout Session Flow (zh = Tenant Admin, kh = Customer Viewer)
-    // =========================================================================
+    // Login / Logout Flow
     async function enterWithSession(session) {
       state.role = session.role;
       state.customerId = session.customer_id || null;
       state.navStack = [];
-      document.getElementById("userDisplayBadge").textContent = `${session.display_name} (${session.username})`;
+      document.getElementById("userDisplayBadge").textContent = `${session.username}`;
       document.getElementById("loginScreen").style.display = "none";
       sessionStorage.setItem("3dngx_session", JSON.stringify(session));
       await loadDashboard(session.default_dashboard_id || "dash-inst-hospital-001");
@@ -2925,22 +2243,17 @@
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          errEl.textContent = data.detail || `登录失败 (HTTP ${res.status})`;
+          errEl.textContent = data.detail || `登录失败 (${res.status})`;
           return;
         }
-        const session = await res.json();
-        await enterWithSession(session);
+        await enterWithSession(await res.json());
       } catch (err) {
         errEl.textContent = `连接失败：${err.message}`;
       }
     }
 
-    document.getElementById("btnDoLogin").onclick = () => {
-      doLogin(document.getElementById("loginUser").value.trim(), document.getElementById("loginPass").value);
-    };
-    document.getElementById("loginPass").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") document.getElementById("btnDoLogin").click();
-    });
+    document.getElementById("btnDoLogin").onclick = () => doLogin(document.getElementById("loginUser").value.trim(), document.getElementById("loginPass").value);
+    document.getElementById("loginPass").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("btnDoLogin").click(); });
     document.querySelectorAll(".quick-acct").forEach((btn) => {
       btn.onclick = () => {
         document.getElementById("loginUser").value = btn.dataset.u;
@@ -2956,15 +2269,9 @@
     };
 
     requestAnimationFrame(renderLoop);
-
-    // Restore session if already logged in, otherwise stay on Login Page
     const savedRaw = sessionStorage.getItem("3dngx_session");
     if (savedRaw) {
-      try {
-        enterWithSession(JSON.parse(savedRaw));
-      } catch {
-        sessionStorage.removeItem("3dngx_session");
-      }
+      try { enterWithSession(JSON.parse(savedRaw)); } catch { sessionStorage.removeItem("3dngx_session"); }
     }
   </script>
 </body>

@@ -22,10 +22,48 @@ FORBIDDEN_CODE_PATTERNS: List[Tuple[str, str]] = [
     (r"\bcookie\b", "禁止读写 Cookie"),
     (r"\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b", "禁止在前端覆写组件内直接发起网络请求"),
     (r"<\s*script\b", "禁止注入 <script> 标签"),
-    (r"\bon(?:click|error|load|mouseover|focus)\s*=", "禁止内联 HTML 事件脚本，请使用 data-focus-entity / data-open-drawer 白名单属性"),
+    (r"\bon(?:click|error|load|mouseover|focus)\s*=", "禁止内联 HTML 事件脚本，请使用 data-open-drawer 白名单属性"),
     (r"\bimport\s*\(", "禁止动态 import()"),
     (r"\bglobalThis\b|\bself\b|\bprocess\b|\brequire\s*\(", "禁止访问全局宿主对象"),
 ]
+
+WEBCODING_SYSTEM_PROMPT = """你是一个专注于「空调冷热源与供配电 3D 数字孪生大屏」的嵌入式 WebCoding 专家智能体。
+你的任务是根据租户的自然语言需求，直接输出一个高质量、零依赖、可立即在浏览器 ESM 沙箱中运行的自定义业务卡片组件，无需用户进行任何手动表单配置。
+
+### 1. 必须遵守的输出契约（只返回纯 JSON，不要额外解释）
+```json
+{
+  "file_path": "overrides/PascalCaseCard.js",
+  "slot": "left | right",
+  "title": "简短中文卡片标题（4~12字）",
+  "summary": "一句话中文说明该组件实现的业务逻辑与交互",
+  "source_code": "export function render(ctx) { ... }"
+}
+```
+- **自动排版路由（slot）**：与配电、电费、需量、谐波、功率因数相关的卡片自动放 `"left"`；与空调机组、制冷/制热量、COP、进出水温度、排气温度、节能诊断相关的自动放 `"right"`；若用户明确说“放左侧/放右侧”，严格遵从用户要求。
+
+### 2. 可用实时遥测数据字典（`ctx.telemetry`）
+- `ctx.telemetry["dev-meter-001"]`（总进线电能质量分析仪，Class A 级）：
+  - `active_power_kw` (总有功功率 kW), `reactive_power_kvar` (无功 kvar), `apparent_power_kva` (视在 kVA)
+  - `power_factor` (功率因数 0~1), `frequency_hz` (电网频率 ~50.00Hz)
+  - `ua_v`, `ub_v`, `uc_v` (三相相电压 V), `ia_a`, `ib_a`, `ic_a` (三相电流 A)
+  - `voltage_unbalance_pct` (三相电压不平衡度 %, 限值 <2.0%), `voltage_thd_pct` (电压总谐波 THDu %, 限值 <5.0%)
+  - `realtime_demand_kw` (实时需量 kW), `active_energy_kwh` (累计有功电能 kWh), `voltage_sag_count` (暂降次数)
+- `ctx.telemetry["dev-chiller-001"]`（1# 变频风冷热泵机组，额定 300kW）与 `ctx.telemetry["dev-chiller-002"]`（2# 变频风冷热泵机组，额定 130kW）：
+  - `running` (boolean), `system_mode` (0=制冷, 1=制热), `cooling_load_kw` (制冷量 kW), `heating_load_kw` (制热量 kW)
+  - `system_power_kw` (压缩机输入功率 kW), `cop` (实时能效比), `inlet_water_temp_c` (进水温度 °C), `outlet_water_temp_c` (出水温度 °C)
+  - `cool_setpoint_c` (出水设定点 °C), `discharge_temp_c` (压缩机排气温度 °C), `alarm_code` (故障代码或 "NONE")
+- 工具函数：`ctx.formatNum(value, digits)` 安全数值格式化。
+
+### 3. 视觉美学规范（深色半透明玻璃态，一次出图即高级）
+- 宽度适配 `250px` 紧凑侧栏，使用 `display:flex` / `display:grid`，杜绝溢出。
+- 配色规范：背景 `rgba(15,23,42,0.55)`，主文字 `#f8fafc`，次标签 `#94a3b8`（10~11px），数值使用 `font-variant-numeric:tabular-nums`；强调色 `#38bdf8`（青蓝）、`#4ade80`（正常绿）、`#fbbf24`（预警琥珀）、`#f87171`（越限红）。
+- 鼓励使用轻量内联 `<svg>` 进度条、环形仪、迷你柱状图增强可视化质感。
+- 若需交互按钮，使用白名单属性打开底部设备控台：`data-open-drawer="dev-chiller-001" data-dev-name="1# 风冷热泵机组"`（或 `dev-chiller-002` / `dev-meter-001`）。
+
+### 4. 安全与命名红线（违反将被沙箱拦截）
+- 严禁使用 `eval`、`new Function`、`window`、`document`、`localStorage`、`fetch`、`WebSocket`、`<script>`、内联 `onclick=` 等事件属性。
+- 严禁在标题、文案或注释中出现任何厂商/平台品牌名称或具体设备型号编号。"""
 
 
 def validate_override_code(source_code: str) -> Tuple[bool, List[str]]:
@@ -58,10 +96,18 @@ def _make_unified_diff(old_code: str, new_code: str, file_path: str) -> str:
     return "\n".join(line.rstrip("\n") for line in diff_lines)
 
 
-def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") -> Tuple[str, str, str, str]:
+def _infer_slot(txt: str, default_slot: str) -> str:
+    if any(k in txt for k in ("右侧", "右边", "放右")):
+        return "right"
+    if any(k in txt for k in ("左侧", "左边", "放左")):
+        return "left"
+    return default_slot
+
+
+def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") -> Tuple[str, str, str, str, str]:
     """
-    Deterministic high-quality HVAC & Power Quality WebCoding synthesizer when no LLM API key is provided.
-    Returns (file_path, title, source_code, summary).
+    Zero-manual-config HVAC & Power Quality WebCoding synthesizer when no external LLM key is provided.
+    Returns (file_path, title, source_code, summary, chosen_slot).
     """
     text = prompt.strip()
     lower = text.lower()
@@ -69,8 +115,8 @@ def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") ->
     if any(k in lower for k in ("峰谷", "电价", "电费", "成本", "cost", "tariff")):
         file_path = "overrides/PeakValleyCostCard.js"
         title = "峰谷电价与实时电费折算"
+        chosen_slot = _infer_slot(text, "left")
         code = """// 实例级自定义业务组件：峰谷电价与实时电费折算
-// 白名单 SDK: ctx.telemetry, ctx.formatNum
 export function render(ctx) {
   const m = ctx.telemetry["dev-meter-001"] || {};
   const c1 = ctx.telemetry["dev-chiller-001"] || {};
@@ -95,7 +141,7 @@ export function render(ctx) {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
         <div style="background:rgba(15,23,42,0.55);border-radius:6px;padding:6px 8px;">
-          <div style="font-size:10px;color:#94a3b8;">当前每小时总电费</div>
+          <div style="font-size:10px;color:#94a3b8;">每小时总电费</div>
           <div style="font-size:16px;font-weight:700;color:#fbbf24;">¥ ${ctx.formatNum(hourlyCost, 1)}</div>
         </div>
         <div style="background:rgba(15,23,42,0.55);border-radius:6px;padding:6px 8px;">
@@ -107,12 +153,13 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成「峰谷电价与实时电费折算」实例业务组件，按实时功率与峰/平/谷电价动态核算总电费与空调电费占比"
-        return file_path, title, code, summary
+        summary = "生成「峰谷电价与实时电费折算」组件，自动放置于用电侧并按峰/平/谷电价实时核算"
+        return file_path, title, code, summary, chosen_slot
 
     if any(k in lower for k in ("节能", "能效", "cop", "诊断", "efficiency", "省电")):
         file_path = "overrides/HvacEfficiencyCard.js"
         title = "冷热源能效诊断与节能率"
+        chosen_slot = _infer_slot(text, "right")
         code = """// 实例级自定义业务组件：冷热源能效诊断与节能率
 export function render(ctx) {
   const c1 = ctx.telemetry["dev-chiller-001"] || {};
@@ -142,12 +189,13 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成「冷热源能效诊断与节能率」实例业务组件，动态计算相对基准 COP 的节能率并支持一键打开 1# 热泵设温控台"
-        return file_path, title, code, summary
+        summary = "生成「冷热源能效诊断与节能率」组件，自动放置于空调侧并支持一键打开 1# 热泵设温控台"
+        return file_path, title, code, summary, chosen_slot
 
     if any(k in lower for k in ("评分", "健康", "谐波", "不平衡", "电能质量", "score", "health")):
         file_path = "overrides/PowerQualityScoreCard.js"
         title = "电能质量健康综合评分"
+        chosen_slot = _infer_slot(text, "left")
         code = """// 实例级自定义业务组件：电能质量健康综合评分 (0-100)
 export function render(ctx) {
   const m = ctx.telemetry["dev-meter-001"] || {};
@@ -178,11 +226,11 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成「电能质量健康综合评分」实例业务组件，综合不平衡度/谐波/功率因数动态打分，支持一键查看三相明细"
-        return file_path, title, code, summary
+        summary = "生成「电能质量健康综合评分」组件，自动放置于用电侧并支持一键查看三相明细"
+        return file_path, title, code, summary, chosen_slot
 
-    # Generic custom business widget tailored to prompt
     clean_title = re.sub(r"^(请|帮我|新增|添加|生成|做|写)一个?", "", text).strip()[:16] or "自定义业务监控卡片"
+    chosen_slot = _infer_slot(text, "right" if any(k in lower for k in ("空调", "冷", "热", "水", "机组")) else "left")
     file_path = f"overrides/CustomWidget_{uuid.uuid4().hex[:5]}.js"
     code = f"""// 实例级自定义业务组件：{clean_title}
 export function render(ctx) {{
@@ -203,8 +251,8 @@ export function render(ctx) {{
   `;
 }}
 """
-    summary = f"生成自定义业务组件「{clean_title}」（{file_path}），已绑定实时遥测上下文"
-    return file_path, clean_title, code, summary
+    summary = f"生成自定义业务组件「{clean_title}」（自动放置于{'右' if chosen_slot == 'right' else '左'}侧栏）"
+    return file_path, clean_title, code, summary, chosen_slot
 
 
 async def _call_openai_compatible_llm(
@@ -214,28 +262,15 @@ async def _call_openai_compatible_llm(
     api_key: str,
     base_url: str,
     model: str,
-) -> Tuple[str, str, str, str]:
+) -> Tuple[str, str, str, str, str]:
     """
-    Real OpenAI-compatible WebCoding agent with 2-round self-healing validation loop.
-    Works with DeepSeek, Qwen, OpenAI, Gemini OpenAI endpoint, or local Ollama.
+    Real OpenAI-compatible WebCoding agent with high-leverage prompt template & 2-round self-healing loop.
     """
-    system_prompt = """You are an embedded WebCoding agent for an HVAC & Power Quality 3D digital twin dashboard.
-You write a single self-contained ES module that exports `export function render(ctx)` returning an HTML string (dark glassmorphism style).
-Allowed SDK on `ctx`:
-- `ctx.telemetry["dev-meter-001"]`: { active_power_kw, reactive_power_kvar, power_factor, frequency_hz, voltage_unbalance_pct, voltage_thd_pct, realtime_demand_kw, active_energy_kwh }
-- `ctx.telemetry["dev-chiller-001"]` / `["dev-chiller-002"]`: { cooling_load_kw, heating_load_kw, system_power_kw, cop, inlet_water_temp_c, outlet_water_temp_c, cool_setpoint_c, discharge_temp_c, system_mode, alarm_code }
-- `ctx.formatNum(val, digits)`: safe number formatter.
-- For interactive buttons, NEVER use onclick="...". Use `data-open-drawer="dev-chiller-001" data-dev-name="1# 风冷热泵机组"` instead.
-STRICT SECURITY RULES:
-- NEVER use eval, new Function, window, document, localStorage, fetch, WebSocket, <script>, or inline on* handlers.
-- NEVER mention vendor brand names or specific model numbers.
-Return ONLY valid JSON: {"file_path": "overrides/YourCard.js", "title": "中文标题", "summary": "一句话说明", "source_code": "export function render(ctx) { ... }"}"""
-
     messages: List[Dict[str, str]] = [
-        {"role": "system", "content": system_prompt},
+        {"role": "system", "content": WEBCODING_SYSTEM_PROMPT},
         {
             "role": "user",
-            "content": f"插槽位置: {slot}\n已有代码:\n{existing_code or '(新建组件)'}\n\n用户需求: {prompt}",
+            "content": f"已有代码:\n{existing_code or '(新建组件)'}\n\n租户需求: {prompt}",
         },
     ]
 
@@ -244,7 +279,7 @@ Return ONLY valid JSON: {"file_path": "overrides/YourCard.js", "title": "中文�
 
     last_err = ""
     async with httpx.AsyncClient(timeout=35.0) as client:
-        for attempt in range(2):
+        for _ in range(2):
             resp = await client.post(
                 endpoint,
                 headers=headers,
@@ -252,22 +287,24 @@ Return ONLY valid JSON: {"file_path": "overrides/YourCard.js", "title": "中文�
             )
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"].strip()
-            # Extract JSON block if wrapped in markdown fences
             m = re.search(r"\{[\s\S]*\}", content)
             parsed = json.loads(m.group(0) if m else content)
             file_path = str(parsed.get("file_path") or "overrides/AiCustomCard.js")
             if not file_path.startswith("overrides/"):
                 file_path = f"overrides/{file_path.lstrip('/')}"
+            chosen_slot = str(parsed.get("slot") or (slot if slot in ("left", "right") else "left"))
+            if chosen_slot not in ("left", "right"):
+                chosen_slot = "left"
             title = str(parsed.get("title") or "AI 自定义组件")
             summary = str(parsed.get("summary") or "AI 生成自定义实例组件")
             source_code = str(parsed.get("source_code") or "")
 
             ok, errs = validate_override_code(source_code)
             if ok:
-                return file_path, title, source_code, summary
+                return file_path, title, source_code, summary, chosen_slot
             last_err = "; ".join(errs)
             messages.append({"role": "assistant", "content": content})
-            messages.append({"role": "user", "content": f"代码未通过安全/语法校验，请立即修复并重新输出 JSON：{last_err}"})
+            messages.append({"role": "user", "content": f"代码未通过安全/语法校验，请立即修复并重新输出纯 JSON：{last_err}"})
 
     raise ValueError(f"大模型经过自愈重试仍未通过安全校验：{last_err}")
 
@@ -299,7 +336,7 @@ def list_code_revisions(dashboard_id: str, file_path: Optional[str] = None) -> L
 async def propose_code_override(
     dashboard_id: str,
     prompt: str,
-    slot: str = "left",
+    slot: str = "auto",
     file_path: Optional[str] = None,
     llm_api_key: Optional[str] = None,
     llm_base_url: Optional[str] = None,
@@ -325,16 +362,17 @@ async def propose_code_override(
     llm_warning: Optional[str] = None
     if resolved_key:
         try:
-            gen_path, title, source_code, summary = await _call_openai_compatible_llm(
+            gen_path, title, source_code, summary, chosen_slot = await _call_openai_compatible_llm(
                 prompt, slot, existing_code, resolved_key, resolved_base, resolved_model
             )
             engine = f"llm:{resolved_model}"
         except Exception as exc:
             llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置 WebCoding 引擎"
-            gen_path, title, source_code, summary = _offline_synthesize_code(prompt, slot, existing_code)
+            gen_path, title, source_code, summary, chosen_slot = _offline_synthesize_code(prompt, slot, existing_code)
     else:
-        gen_path, title, source_code, summary = _offline_synthesize_code(prompt, slot, existing_code)
+        gen_path, title, source_code, summary, chosen_slot = _offline_synthesize_code(prompt, slot, existing_code)
 
+    final_slot = slot if slot in ("left", "right") else chosen_slot
     final_path = file_path or gen_path
     with get_conn() as conn:
         if not existing_code:
@@ -353,7 +391,7 @@ async def propose_code_override(
     diff = _make_unified_diff(existing_code, source_code, final_path)
     return {
         "dashboard_id": dashboard_id,
-        "slot": slot if slot in ("left", "right") else "left",
+        "slot": final_slot,
         "file_path": final_path,
         "title": title,
         "summary": summary,
