@@ -410,13 +410,21 @@ def build_default_ngx_scene_widgets(topology_id: str, auth: AuthContext) -> Dict
 
 
 @router.get("/energy/scene-templates")
-def list_scene_templates(auth: AuthContext = Depends(require_tenant_admin)) -> List[Dict[str, Any]]:
+def list_scene_templates(
+    page: int = Query(default=0, ge=0),
+    pageSize: Optional[int] = Query(default=None, ge=1, le=500),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Any:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM dashboard WHERE tenant_id = ? AND kind = 'template' ORDER BY updated_time DESC",
             (auth.tenant_id,),
         ).fetchall()
-    return [_template_card_from_row(r, auth.tenant_id, include_keys=True) for r in rows]
+    cards = [_template_card_from_row(r, auth.tenant_id, include_keys=True) for r in rows]
+    if pageSize is not None:
+        sliced = cards[page * pageSize : (page + 1) * pageSize]
+        return {"items": sliced, "data": sliced, "total": len(cards), "totalElements": len(cards)}
+    return cards
 
 
 @router.get("/energy/scene-templates/{template_id}")
@@ -821,30 +829,29 @@ def list_energy_topologies(
 @router.post("/energy/topologies")
 def create_energy_topology(
     payload: Dict[str, Any] = Body(...),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
     ts = now_ms()
-    site_id = str(payload.get("siteId") or "asset-park-001").strip()
-    name = str(payload.get("name") or "新建风冷热泵三维场景").strip()
-    roots = payload.get("roots") or [site_id]
+    site_id = str(payload.get("siteId") or payload.get("site_id") or "asset-park-001").strip()
+    name = str(payload.get("name") or payload.get("title") or "新建风冷热泵三维场景").strip()
+    roots = payload.get("roots") or ([payload.get("root_asset_id")] if payload.get("root_asset_id") else [site_id])
     root_id = str(roots[0]) if roots else site_id
-    tpl_id = str(payload.get("templateId") or "dash-tpl-energy-001").strip()
+    tpl_id = str(payload.get("templateId") or payload.get("template_id") or "dash-tpl-energy-001").strip()
+    active_scene_id = str(payload.get("activeSceneId") or payload.get("active_scene_id") or "scene-glb-park-001").strip()
     new_id = f"dash-inst-{uuid.uuid4().hex[:8]}"
 
     with get_conn() as conn:
         site_row = conn.execute("SELECT * FROM asset WHERE id = ?", (site_id,)).fetchone()
-        cid = str(payload.get("customerId") or (site_row["customer_id"] if site_row else None) or auth.customer_id or "customer-001")
-        if auth.role == UserRole.CUSTOMER_USER and cid != auth.customer_id:
-            raise HTTPException(status_code=403, detail="Forbidden")
+        cid = str(payload.get("customerId") or payload.get("customer_id") or (site_row["customer_id"] if site_row else None) or "customer-001")
 
         tpl_row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND kind = 'template'", (tpl_id,)).fetchone()
         if not tpl_row:
             tpl_row = conn.execute("SELECT * FROM dashboard WHERE kind = 'template' ORDER BY updated_time DESC LIMIT 1").fetchone()
         base_cfg = json.loads(tpl_row["configuration"]) if tpl_row else {"schemaVersion": "2.0.0", "widgets": build_declarative_hvac_pq_widgets()}
 
-        site_name = display_name_of(site_row["label"], site_row["name"], site_id) if site_row else site_id
+        site_name = str(payload.get("siteName") or payload.get("site_name") or (display_name_of(site_row["label"], site_row["name"], site_id) if site_row else site_id))
         root_row = conn.execute("SELECT * FROM asset WHERE id = ?", (root_id,)).fetchone()
-        root_name = display_name_of(root_row["label"], root_row["name"], root_id) if root_row else site_name
+        root_name = str(payload.get("regionLabel") or payload.get("region") or (display_name_of(root_row["label"], root_row["name"], root_id) if root_row else site_name))
 
         seed_cfg = copy.deepcopy(base_cfg)
         seed_cfg["meta"] = {
@@ -856,7 +863,7 @@ def create_energy_topology(
             "revision": 1,
             "sourceTemplateId": tpl_id,
         }
-        bound_cfg, _ = auto_bind_instance_to_topology(
+        bound_cfg, bind_report = auto_bind_instance_to_topology(
             conn=conn,
             cfg=seed_cfg,
             tenant_id=auth.tenant_id,
@@ -864,7 +871,7 @@ def create_energy_topology(
             site_id=site_id,
             root_asset_id=root_id,
             region_label=root_name,
-            active_scene_id="scene-glb-park-001",
+            active_scene_id=active_scene_id,
         )
         style_pack = str(payload.get("stylePack") or "hvac-hud-v1@1.0.0")
         bound_cfg["ngxTopologyMeta"] = {
@@ -892,7 +899,10 @@ def create_energy_topology(
             (new_id, auth.tenant_id, cid, name, tpl_id, json.dumps(bound_cfg, ensure_ascii=False), ts),
         )
         created_row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (new_id,)).fetchone()
-        return _topology_card_from_dashboard_row(conn, created_row)
+        card = _topology_card_from_dashboard_row(conn, created_row)
+        card["title"] = name
+        card["auto_bind_report"] = bind_report
+        return card
 
 
 @router.get("/energy/topologies/{topology_id}")

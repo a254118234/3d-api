@@ -2034,8 +2034,8 @@
         state.telemetry = {};
 
         const isTenant = state.role === "TENANT_ADMIN";
-        const list = await api("/api/dashboards");
-        const visibleList = isTenant ? list : list.filter((d) => d.kind === "instance" && d.customer_id === state.customerId);
+        const list = await fetchDashboardsTbAligned();
+        const visibleList = isTenant ? list : list.filter((d) => d.kind === "instance" && (!state.customerId || d.customer_id === state.customerId));
         state.dashboards = visibleList;
         if (!visibleList.length) {
           showToast("当前客户暂无分配的大屏实例，请登录租户控制台为其新建大屏", true);
@@ -2519,19 +2519,165 @@
       selectedCustomerId: null,
     };
 
+    const DEFAULT_SCENE_CATALOG = [
+      { id: "scene-glb-park-001", name: "园区综合能源站 GLB 孪生场景" },
+      { id: "scene-park-001", name: "全园冷热源拓扑总览场景" },
+      { id: "scene-hospital-001", name: "院区风冷热泵机房场景" },
+      { id: "scene-chiller-001", name: "热泵水力与防冻环路场景" }
+    ];
+
+    async function safeApiOrNull(url, options = {}) {
+      try {
+        return await api(url, options);
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchDashboardsTbAligned() {
+      const isTenant = state.role === "TENANT_ADMIN";
+      const out = [];
+      const seen = new Set();
+      const pushRow = (row) => {
+        if (!row || !row.id || seen.has(row.id)) return;
+        seen.add(row.id);
+        out.push(row);
+      };
+
+      if (isTenant) {
+        const tplRes = (await safeApiOrNull("/api/energy/scene-templates")) || (await safeApiOrNull("/api/energy/scene-template-options"));
+        const tplItems = Array.isArray(tplRes) ? tplRes : (tplRes?.items || tplRes?.data || []);
+        tplItems.forEach((t) => {
+          pushRow({
+            id: t.id || t.templateId,
+            tenant_id: state.tenantId,
+            customer_id: null,
+            title: t.label || t.displayName || t.name || t.title || t.id,
+            kind: "template",
+            readonly: true,
+            source_template_id: null,
+            revision: Number(t.revision || 1),
+            updated_time: Date.now(),
+          });
+        });
+      }
+
+      const topoUrl = isTenant
+        ? "/api/energy/topologies?page=0&pageSize=100&sceneInstance=true"
+        : `/api/energy/topologies?page=0&pageSize=100&sceneInstance=true${state.customerId ? `&customerId=${encodeURIComponent(state.customerId)}` : ""}`;
+      const topoRes = await safeApiOrNull(topoUrl);
+      const topoItems = Array.isArray(topoRes) ? topoRes : (topoRes?.items || topoRes?.data || []);
+      topoItems.forEach((item) => {
+        pushRow({
+          id: item.id,
+          tenant_id: state.tenantId,
+          customer_id: item.customerId || state.customerId || null,
+          title: item.name || item.title || item.id,
+          kind: "instance",
+          readonly: false,
+          source_template_id: item.templateId || null,
+          revision: Number(item.revision || 1),
+          updated_time: Date.now(),
+        });
+      });
+
+      if (!out.length) {
+        const tbDashUrl = isTenant
+          ? "/api/tenant/dashboards?pageSize=100&page=0"
+          : `/api/customer/${encodeURIComponent(state.customerId || "customer-001")}/dashboards?pageSize=100&page=0`;
+        const tbPage = await safeApiOrNull(tbDashUrl);
+        (tbPage?.data || []).forEach((d) => {
+          const did = typeof d.id === "string" ? d.id : d.id?.id;
+          const assignedCid = d.assignedCustomers?.[0]?.customerId?.id || d.assignedCustomers?.[0]?.customerId || null;
+          const isTpl = d.kind === "template" || Boolean(d.readonly) || String(d.title || "").startsWith("[模板]");
+          pushRow({
+            id: did,
+            tenant_id: state.tenantId,
+            customer_id: assignedCid || (isTenant ? null : state.customerId),
+            title: d.title || d.name || did,
+            kind: isTpl ? "template" : "instance",
+            readonly: isTpl,
+            source_template_id: d.sourceTemplateId || null,
+            revision: Number(d.revision || 1),
+            updated_time: Number(d.createdTime || Date.now()),
+          });
+        });
+      }
+      return out;
+    }
+
+    async function fetchTenantCustomersTbAligned(dashboards) {
+      const custPage = (await safeApiOrNull("/api/customers?pageSize=100&page=0")) || (await safeApiOrNull("/api/tenant/customers?pageSize=100&page=0"));
+      const rawRows = Array.isArray(custPage) ? custPage : (custPage?.data || []);
+      const dashById = Object.fromEntries((dashboards || []).map((d) => [d.id, d]));
+
+      return await Promise.all(
+        rawRows
+          .map((r) => ({
+            id: typeof r.id === "string" ? r.id : r.id?.id,
+            title: r.title || r.name || "未命名客户",
+            info: r.additionalInfo || r.additional_info || {},
+          }))
+          .filter((c) => c.id && !String(c.id).startsWith("13814000-"))
+          .map(async (c) => {
+            const [assetsPage, devsPage, defScene] = await Promise.all([
+              safeApiOrNull(`/api/customer/${encodeURIComponent(c.id)}/assets?pageSize=100&page=0`),
+              safeApiOrNull(`/api/customer/${encodeURIComponent(c.id)}/devices?pageSize=100&page=0`),
+              safeApiOrNull(`/api/energy/customers/${encodeURIComponent(c.id)}/default-scene`),
+            ]);
+            const assets = assetsPage?.data || [];
+            const devs = devsPage?.data || [];
+            const siteAssets = assets.filter((a) => a.type === "综合能源园区" || a.type === "场站分组" || a.type === "site");
+            const subAssets = assets.filter((a) => !siteAssets.some((s) => s.id === a.id || s.id?.id === a.id?.id));
+            const normId = (x) => (typeof x?.id === "string" ? x.id : x?.id?.id || "");
+            const sites = (siteAssets.length ? siteAssets : assets.slice(0, 1)).map((s) => {
+              const sid = normId(s);
+              const sname = s.label || s.name || sid;
+              const regions = [
+                { id: sid, name: `${sname} · 全区总览`, defaultSceneId: "scene-glb-park-001" },
+                ...subAssets.map((sub) => {
+                  const rid = normId(sub);
+                  return { id: rid, name: sub.label || sub.name || rid, defaultSceneId: "scene-glb-park-001" };
+                }),
+              ];
+              return { id: sid, name: sname, deviceCount: devs.length, regions };
+            });
+            const cDashes = (dashboards || []).filter((d) => d.kind === "instance" && d.customer_id === c.id);
+            const defId = defScene?.topologyId || c.info?.defaultDashboardId || cDashes[0]?.id || null;
+            const defTitle = defId ? (dashById[defId]?.title || defScene?.name || null) : null;
+            return {
+              id: c.id,
+              title: c.title,
+              industry: c.info?.industry || "风冷热泵与冷热源",
+              default_dashboard_id: defId,
+              default_dashboard_title: defTitle,
+              dashboard_count: cDashes.length,
+              sites,
+            };
+          })
+      );
+    }
+
     async function refreshTenantData() {
-      const [custs, dashes, scenes] = await Promise.all([
-        api("/api/tenant/customers"),
-        api("/api/dashboards"),
-        api("/api/tenant/scene-catalog"),
+      const dashes = await fetchDashboardsTbAligned();
+      const [custs, packRes] = await Promise.all([
+        fetchTenantCustomersTbAligned(dashes),
+        safeApiOrNull("/api/energy/topology-style-packs"),
       ]);
-      tenantState.customers = custs;
       tenantState.dashboards = dashes;
-      tenantState.sceneCatalog = scenes;
+      tenantState.customers = custs;
+      tenantState.sceneCatalog = DEFAULT_SCENE_CATALOG;
+      if (packRes?.packs?.length) {
+        tenantState.stylePacks = packRes.packs;
+      }
     }
 
     async function openTenantConsole(view = "customers") {
       tenantState.view = view;
+      const targetPath = view === "templates" ? "/templates" : view === "settings" ? "/settings" : "/customers";
+      if (window.location.pathname !== targetPath && ["/", "/customers", "/templates", "/settings", "/closed-loop", "/login"].includes(window.location.pathname)) {
+        window.history.replaceState(null, "", targetPath);
+      }
       document.getElementById("tenantConsole").style.display = "flex";
       document.getElementById("studioRightCol").classList.remove("open");
       document.querySelectorAll(".console-nav-btn").forEach((b) => {
@@ -2633,14 +2779,15 @@
       grid.querySelectorAll("[data-enter-design]").forEach((b) => { b.onclick = () => enterDesignDashboard(b.dataset.enterDesign); });
       grid.querySelectorAll("[data-set-def]").forEach((b) => {
         b.onclick = async () => {
-          await api(`/api/customer/${encodeURIComponent(cust.id)}/default-dashboard`, { method: "PUT", body: JSON.stringify({ dashboard_id: b.dataset.setDef }) });
+          await api(`/api/energy/customers/${encodeURIComponent(cust.id)}/default-scene`, { method: "PUT", body: JSON.stringify({ topologyId: b.dataset.setDef }) });
           showToast("已更新该客户登录后的默认展示大屏");
           await openTenantConsole("customer-dashboards");
         };
       });
       grid.querySelectorAll("[data-del-dash]").forEach((b) => {
         b.onclick = async () => {
-          await api(`/api/dashboard/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
+          const delRes = await safeApiOrNull(`/api/energy/topologies/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
+          if (!delRes) await api(`/api/dashboard/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
           showToast("已删除大屏实例");
           await openTenantConsole("customer-dashboards");
         };
@@ -2695,10 +2842,12 @@
     }
 
     async function loadAndRenderSettings() {
-      const s = await api("/api/tenant/settings");
-      document.getElementById("setLlmBaseUrl").value = s.llm_base_url || "";
-      document.getElementById("setLlmApiKey").value = s.llm_api_key || "";
-      document.getElementById("setLlmModel").value = s.llm_model || "";
+      const tid = state.tenantId || "tenant-001";
+      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_base_url,llm_api_key,llm_model`);
+      const kv = Object.fromEntries((attrs || []).map((a) => [a.key, a.value]));
+      document.getElementById("setLlmBaseUrl").value = kv.llm_base_url || "https://api.deepseek.com/v1";
+      document.getElementById("setLlmApiKey").value = kv.llm_api_key || "";
+      document.getElementById("setLlmModel").value = kv.llm_model || "deepseek-chat";
     }
 
     // Event Wiring
@@ -2724,11 +2873,11 @@
         showToast("请先切换到一个客户实例，再设为默认大屏", true);
         return;
       }
-      const res = await api(`/api/customer/${encodeURIComponent(cur.customer_id)}/default-dashboard`, {
+      await api(`/api/energy/customers/${encodeURIComponent(cur.customer_id)}/default-scene`, {
         method: "PUT",
-        body: JSON.stringify({ dashboard_id: cur.id }),
+        body: JSON.stringify({ topologyId: cur.id }),
       });
-      showToast(`已将「${res.dashboard_title}」设为该客户登录默认大屏`);
+      showToast(`已将「${cur.title}」设为该客户登录默认大屏`);
     };
 
     document.getElementById("btnPromoteTpl").onclick = () => {
@@ -2816,22 +2965,23 @@
       const regSel = document.getElementById("newDashRegion");
       const regOpt = regSel.options[regSel.selectedIndex];
       try {
-        const res = await api("/api/tenant/dashboards/create", {
+        const res = await api("/api/energy/topologies", {
           method: "POST",
           body: JSON.stringify({
-            customer_id: document.getElementById("newDashCustomer").value,
-            template_id: document.getElementById("newDashTemplate").value,
-            title,
-            site_id: siteSel.value,
-            site_name: siteOpt?.dataset?.sname || siteSel.value,
-            root_asset_id: regSel.value,
-            region: regOpt?.dataset?.rlabel || "全区总览",
-            active_scene_id: document.getElementById("newDashScene").value,
+            customerId: document.getElementById("newDashCustomer").value,
+            templateId: document.getElementById("newDashTemplate").value,
+            name: title,
+            siteId: siteSel.value,
+            siteName: siteOpt?.dataset?.sname || siteSel.value,
+            roots: [regSel.value],
+            regionLabel: regOpt?.dataset?.rlabel || "全区总览",
+            activeSceneId: document.getElementById("newDashScene").value,
+            sceneInstance: true,
           }),
         });
         document.getElementById("createDashModal").style.display = "none";
         const boundCnt = res.auto_bind_report?.boundDeviceCount ?? 0;
-        showToast(`已创建「${res.title}」，自动匹配绑定区域内 ${boundCnt} 台真实设备`);
+        showToast(`已创建「${res.title || res.name}」${boundCnt ? `，自动匹配绑定区域内 ${boundCnt} 台真实设备` : ""}`);
         await enterDesignDashboard(res.id);
         document.getElementById("studioRightCol").classList.add("open");
       } catch (err) {
@@ -2841,15 +2991,16 @@
 
     document.getElementById("btnSaveSettings").onclick = async () => {
       try {
-        await api("/api/tenant/settings", {
-          method: "PUT",
+        const tid = state.tenantId || "tenant-001";
+        await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, {
+          method: "POST",
           body: JSON.stringify({
             llm_base_url: document.getElementById("setLlmBaseUrl").value.trim(),
             llm_api_key: document.getElementById("setLlmApiKey").value.trim(),
             llm_model: document.getElementById("setLlmModel").value.trim(),
           }),
         });
-        showToast("系统大模型配置已保存");
+        showToast("系统大模型配置已写入 ThingsBoard 租户服务端属性");
       } catch (err) {
         showToast(`保存失败：${err.message}`, true);
       }
@@ -2859,16 +3010,18 @@
     document.getElementById("btnConsoleLogout").onclick = () => document.getElementById("btnLogout").click();
 
     async function enterWithSession(session) {
-      state.role = session.role;
+      state.role = session.role || session.authority || "TENANT_ADMIN";
+      state.tenantId = session.tenant_id || "tenant-001";
       state.customerId = session.customer_id || null;
       state.token = session.token || null;
       state.navStack = [];
-      document.getElementById("userDisplayBadge").textContent = `${session.username}`;
-      document.getElementById("consoleUserBadge").textContent = `${session.display_name}`;
+      document.getElementById("userDisplayBadge").textContent = `${session.username || "user"}`;
+      document.getElementById("consoleUserBadge").textContent = `${session.display_name || session.username || "租户管理员"}`;
       document.getElementById("loginScreen").style.display = "none";
       sessionStorage.setItem("3dngx_session", JSON.stringify(session));
-      if (session.role === "TENANT_ADMIN") {
-        await openTenantConsole("customers");
+      if (state.role === "TENANT_ADMIN") {
+        const initialView = window.location.pathname === "/templates" ? "templates" : window.location.pathname === "/settings" ? "settings" : "customers";
+        await openTenantConsole(initialView);
       } else {
         document.getElementById("tenantConsole").style.display = "none";
         await loadDashboard(session.default_dashboard_id || "");

@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator, Dict
+from typing import AsyncIterator, Dict, Optional
 
 import uvicorn
 from fastapi import FastAPI
@@ -62,11 +62,6 @@ def serve_tianjiao_glb() -> FileResponse:
     return FileResponse(TIANJIAO_GLB_PATH, media_type="model/gltf-binary")
 
 
-@app.get("/", include_in_schema=False)
-def studio_index() -> FileResponse:
-    return FileResponse(STATIC_INDEX)
-
-
 @app.get("/api/health", tags=["System"])
 def health_check() -> Dict[str, str]:
     return {
@@ -76,5 +71,21 @@ def health_check() -> Dict[str, str]:
     }
 
 
+@app.get("/", include_in_schema=False)
+@app.get("/login", include_in_schema=False)
+@app.get("/customers", include_in_schema=False)
+@app.get("/customers/{customer_id}/scenes", include_in_schema=False)
+@app.get("/templates", include_in_schema=False)
+@app.get("/settings", include_in_schema=False)
+@app.get("/closed-loop", include_in_schema=False)
+@app.get("/runtime", include_in_schema=False)
+@app.get("/studio/editor/{scene_id}", include_in_schema=False)
+@app.get("/digital-twin/runtime/{scene_id}", include_in_schema=False)
+def studio_spa_index(customer_id: Optional[str] = None, scene_id: Optional[str] = None) -> FileResponse:
+    """Serve Studio SPA shell on all frontend history routes so refresh/direct open never returns 404."""
+    _ = (customer_id, scene_id)
+    return FileResponse(STATIC_INDEX)
+
+
 if __name__ == "__main__":
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8080, reload=True)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), reload=True)

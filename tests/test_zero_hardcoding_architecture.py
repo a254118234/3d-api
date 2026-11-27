@@ -567,3 +567,95 @@ def test_3d_ngx_tenant_console_endpoints_alignment(client: TestClient):
     ).json()
     assert chat["content"]
     assert len(chat["actions"]) == 1
+
+
+def test_tb_native_customer_template_and_spa_routes_never_404(client: TestClient):
+    """
+    Verify Customer Management & Template Management use 100% ThingsBoard / `guard-energy` native routes,
+    SPA direct routes (`/customers`, `/templates`, `/closed-loop`) return 200 HTML instead of 404,
+    and neither `index.html` nor `3d-ngx` `vfsClient.ts` relies on bespoke Python-only console routes.
+    """
+    login_res = client.post("/api/auth/login", json={"username": "zh", "password": "123456"}).json()
+    tok = login_res["token"]
+    tid = login_res["tenant_id"]
+    h = {"X-Authorization": f"Bearer {tok}"}
+
+    # 1. SPA history routes never 404
+    for spa_path in ["/customers", "/templates", "/customers/customer-001/scenes", "/settings", "/closed-loop"]:
+        r = client.get(spa_path)
+        assert r.status_code == 200, f"SPA path {spa_path} returned {r.status_code}"
+        assert "<!DOCTYPE html>" in r.text or "<html" in r.text.lower()
+
+    # 2. ThingsBoard native Customer & Dashboard PageData routes
+    c1 = client.get("/api/customer/customer-001", headers=h)
+    assert c1.status_code == 200
+    assert c1.json()["id"]["entityType"] == "CUSTOMER"
+    c1_title = c1.json()["title"]
+    by_title = client.get(f"/api/tenant/customers?customerTitle={c1_title}", headers=h)
+    assert by_title.status_code == 200
+    assert by_title.json()["id"]["id"] == "customer-001"
+
+    tb_dashes = client.get("/api/tenant/dashboards?pageSize=100&page=0", headers=h)
+    assert tb_dashes.status_code == 200
+    assert tb_dashes.json()["totalElements"] >= 4
+    c1_dashes = client.get("/api/customer/customer-001/dashboards?pageSize=100&page=0", headers=h)
+    assert c1_dashes.status_code == 200
+    assert c1_dashes.json()["totalElements"] >= 1
+
+    # 3. `GET /api/energy/scene-templates?page=0&pageSize=100` & `POST /api/energy/topologies` RBAC + auto-bind
+    paged_tpls = client.get("/api/energy/scene-templates?page=0&pageSize=100", headers=h)
+    assert paged_tpls.status_code == 200
+    assert len(paged_tpls.json()["items"]) >= 4
+
+    kh_tok = client.post("/api/auth/login", json={"username": "kh", "password": "123456"}).json()["token"]
+    kh_create = client.post(
+        "/api/energy/topologies",
+        headers={"X-Authorization": f"Bearer {kh_tok}"},
+        json={"name": "客户越权建场景", "siteId": "asset-hospital-001"},
+    )
+    assert kh_create.status_code == 403
+
+    created_topo = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": "dash-tpl-hydronic-001",
+            "name": "院区热泵水力防冻运行大屏",
+            "siteId": "asset-hospital-001",
+            "roots": ["asset-hospital-001"],
+            "sceneInstance": True,
+        },
+    )
+    assert created_topo.status_code == 200
+    assert created_topo.json()["auto_bind_report"]["boundDeviceCount"] >= 2
+
+    # 4. ThingsBoard native TENANT SERVER_SCOPE settings read/write
+    save_attr = client.post(
+        f"/api/plugins/telemetry/TENANT/{tid}/SERVER_SCOPE",
+        headers=h,
+        json={"llm_model": "deepseek-reasoner"},
+    )
+    assert save_attr.status_code == 200
+    read_attr = client.get(
+        f"/api/plugins/telemetry/TENANT/{tid}/values/attributes/SERVER_SCOPE?keys=llm_base_url,llm_model",
+        headers=h,
+    ).json()
+    kv = {item["key"]: item["value"] for item in read_attr}
+    assert kv["llm_model"] == "deepseek-reasoner"
+
+    # 5. Static audit: zero bespoke Python-only console route calls in index.html & vfsClient.ts
+    forbidden_bespoke_paths = [
+        "/api/tenant/scene-catalog",
+        "/api/tenant/settings",
+        "/api/tenant/dashboards/create",
+        "/default-dashboard",
+    ]
+    for fpath in [
+        "/Volumes/Data/workspace/3d-api/app/static/index.html",
+        "/Volumes/Data/workspace/3d-ngx/apps/web/src/core/vfsClient.ts",
+    ]:
+        content = open(fpath, encoding="utf-8").read()
+        for bad in forbidden_bespoke_paths:
+            assert bad not in content, f"Found non-ThingsBoard route '{bad}' in {fpath}"
+

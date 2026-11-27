@@ -646,6 +646,47 @@ def list_customers(
     ]
 
 
+def _tb_customer_payload(r: Any) -> Dict[str, Any]:
+    return {
+        "id": {"id": r["id"], "entityType": "CUSTOMER"},
+        "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
+        "title": r["title"],
+        "name": r["title"],
+        "additionalInfo": json.loads(r["additional_info"] or "{}"),
+    }
+
+
+@router.get("/customer/{customer_id}")
+def get_tb_customer(customer_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    _assert_customer_access(auth, customer_id, allow_unassigned=False)
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
+    return _tb_customer_payload(row)
+
+
+@router.get("/customer/{customer_id}/shortInfo")
+def get_tb_customer_short_info(customer_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    _assert_customer_access(auth, customer_id, allow_unassigned=False)
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
+    info = json.loads(row["additional_info"] or "{}")
+    return {"title": row["title"], "isPublic": bool(info.get("isPublic", False))}
+
+
+@router.get("/customer/{customer_id}/title")
+def get_tb_customer_title(customer_id: str, auth: AuthContext = Depends(get_auth_context)) -> str:
+    _assert_customer_access(auth, customer_id, allow_unassigned=False)
+    with get_conn() as conn:
+        row = conn.execute("SELECT title FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
+    return str(row["title"])
+
+
 @router.get("/assets")
 def list_assets(
     page: int = Query(default=0, ge=0),
@@ -953,15 +994,35 @@ def get_attributes(
             """,
             (entity_type.value, entity_id, scope.value),
         ).fetchall()
+        tenant_row = (
+            conn.execute("SELECT additional_info, created_time FROM tenant WHERE id = ?", (entity_id,)).fetchone()
+            if entity_type == EntityType.TENANT and scope == AttributeScope.SERVER_SCOPE
+            else None
+        )
+    seen_keys = set()
     result: List[AttributeKVOut] = []
     for r in rows:
-        if wanted and r["attribute_key"] not in wanted:
+        ak = r["attribute_key"]
+        seen_keys.add(ak)
+        if wanted and ak not in wanted:
             continue
-        result.append(AttributeKVOut(key=r["attribute_key"], value=extract_typed_value(r), lastUpdateTs=r["last_update_ts"]))
+        result.append(AttributeKVOut(key=ak, value=extract_typed_value(r), lastUpdateTs=r["last_update_ts"]))
+    if tenant_row:
+        t_info = json.loads(tenant_row["additional_info"] or "{}")
+        t_settings = t_info.get("settings") or {}
+        defaults = {
+            "llm_base_url": t_settings.get("llm_base_url", "https://api.deepseek.com/v1"),
+            "llm_api_key": t_settings.get("llm_api_key", ""),
+            "llm_model": t_settings.get("llm_model", "deepseek-chat"),
+        }
+        for k, v in defaults.items():
+            if k not in seen_keys and (not wanted or k in wanted):
+                result.append(AttributeKVOut(key=k, value=v, lastUpdateTs=tenant_row["created_time"]))
     return result
 
 
 @router.post("/plugins/telemetry/{entity_type}/{entity_id}/attributes/{scope}")
+@router.post("/plugins/telemetry/{entity_type}/{entity_id}/{scope}")
 def save_attributes(
     entity_type: EntityType,
     entity_id: str,
@@ -981,6 +1042,16 @@ def save_attributes(
                 """,
                 (entity_type.value, entity_id, scope.value, key, typed["str_v"], typed["long_v"], typed["dbl_v"], typed["bool_v"], typed["json_v"], ts),
             )
+        if entity_type == EntityType.TENANT and scope == AttributeScope.SERVER_SCOPE:
+            t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = ?", (entity_id,)).fetchone()
+            if t_row:
+                t_info = json.loads(t_row["additional_info"] or "{}")
+                t_settings = t_info.get("settings") or {}
+                for k in ("llm_base_url", "llm_api_key", "llm_model"):
+                    if k in payload and payload[k] is not None:
+                        t_settings[k] = str(payload[k]).strip()
+                t_info["settings"] = t_settings
+                conn.execute("UPDATE tenant SET additional_info = ? WHERE id = ?", (json.dumps(t_info, ensure_ascii=False), entity_id))
     return {"status": "ok", "entityType": entity_type.value, "entityId": entity_id, "updatedKeys": list(payload.keys()), "ts": ts}
 
 
@@ -1774,6 +1845,124 @@ def save_tb_widget_type(
 # =============================================================================
 
 
+def _tb_dashboard_info_row(r: Any, cust_title_map: Dict[str, str]) -> Dict[str, Any]:
+    cid = r["customer_id"]
+    assigned = []
+    if cid:
+        assigned.append(
+            {
+                "customerId": {"id": cid, "entityType": "CUSTOMER"},
+                "title": cust_title_map.get(cid, cid),
+                "public": False,
+            }
+        )
+    return {
+        "id": {"id": r["id"], "entityType": "DASHBOARD"},
+        "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
+        "title": r["title"],
+        "name": r["title"],
+        "createdTime": r["updated_time"],
+        "assignedCustomers": assigned,
+        "kind": r["kind"],
+        "readonly": bool(r["readonly"]),
+        "sourceTemplateId": r["source_template_id"],
+        "revision": r["revision"],
+    }
+
+
+@router.get("/tenant/dashboards")
+def list_tb_tenant_dashboards(
+    pageSize: int = Query(default=100, ge=1, le=500),
+    page: int = Query(default=0, ge=0),
+    textSearch: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM dashboard WHERE tenant_id = ? ORDER BY updated_time DESC", (auth.tenant_id,)).fetchall()
+        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
+    cust_map = {c["id"]: c["title"] for c in cust_rows}
+    if textSearch:
+        q = textSearch.strip().lower()
+        rows = [r for r in rows if q in (r["title"] or "").lower() or q in r["id"].lower()]
+    total = len(rows)
+    sliced = rows[page * pageSize : (page + 1) * pageSize]
+    total_pages = (total + pageSize - 1) // pageSize if total else 0
+    return {
+        "data": [_tb_dashboard_info_row(r, cust_map) for r in sliced],
+        "totalPages": total_pages,
+        "totalElements": total,
+        "hasNext": (page + 1) < total_pages,
+    }
+
+
+@router.get("/customer/{customer_id}/dashboards")
+def list_tb_customer_dashboards(
+    customer_id: str,
+    pageSize: int = Query(default=100, ge=1, le=500),
+    page: int = Query(default=0, ge=0),
+    textSearch: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    _assert_customer_access(auth, customer_id, allow_unassigned=False)
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM dashboard WHERE tenant_id = ? AND customer_id = ? AND kind = 'instance' ORDER BY updated_time DESC",
+            (auth.tenant_id, customer_id),
+        ).fetchall()
+        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
+    cust_map = {c["id"]: c["title"] for c in cust_rows}
+    if textSearch:
+        q = textSearch.strip().lower()
+        rows = [r for r in rows if q in (r["title"] or "").lower() or q in r["id"].lower()]
+    total = len(rows)
+    sliced = rows[page * pageSize : (page + 1) * pageSize]
+    total_pages = (total + pageSize - 1) // pageSize if total else 0
+    return {
+        "data": [_tb_dashboard_info_row(r, cust_map) for r in sliced],
+        "totalPages": total_pages,
+        "totalElements": total,
+        "hasNext": (page + 1) < total_pages,
+    }
+
+
+@router.post("/dashboard")
+def save_tb_dashboard(
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    raw_id = payload.get("id")
+    dash_id = raw_id.get("id") if isinstance(raw_id, dict) else (str(raw_id) if raw_id else f"dash-inst-{uuid.uuid4().hex[:8]}")
+    title = str(payload.get("title") or payload.get("name") or "新建三维孪生大屏").strip()
+    cfg = payload.get("configuration") or {"schemaVersion": "2.0.0", "widgets": []}
+    assigned = payload.get("assignedCustomers") or []
+    cid = None
+    if isinstance(assigned, list) and assigned:
+        first_c = assigned[0].get("customerId") if isinstance(assigned[0], dict) else None
+        cid = first_c.get("id") if isinstance(first_c, dict) else (str(first_c) if first_c else None)
+    kind = "template" if payload.get("kind") == "template" or title.startswith("[模板]") else "instance"
+    readonly = 1 if kind == "template" else 0
+    ts = now_ms()
+    with get_conn() as conn:
+        existing = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (dash_id, auth.tenant_id)).fetchone()
+        if existing:
+            rev = int(existing["revision"] or 1) + 1
+            conn.execute(
+                "UPDATE dashboard SET title = ?, customer_id = COALESCE(?, customer_id), configuration = ?, revision = ?, updated_time = ? WHERE id = ?",
+                (title, cid, json.dumps(cfg, ensure_ascii=False), rev, ts, dash_id),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                (dash_id, auth.tenant_id, cid, title, kind, readonly, payload.get("sourceTemplateId"), json.dumps(cfg, ensure_ascii=False), ts),
+            )
+        saved = conn.execute("SELECT * FROM dashboard WHERE id = ?", (dash_id,)).fetchone()
+        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
+    cust_map = {c["id"]: c["title"] for c in cust_rows}
+    out = _tb_dashboard_info_row(saved, cust_map)
+    out["configuration"] = json.loads(saved["configuration"])
+    return out
+
+
 @router.get("/dashboards", response_model=List[DashboardSummaryOut])
 def list_dashboards(
     kind: Optional[DashboardKind] = Query(default=None),
@@ -1964,7 +2153,32 @@ def list_tenant_scene_catalog(auth: AuthContext = Depends(get_auth_context)) -> 
 
 
 @router.get("/tenant/customers")
-def list_tenant_customers(auth: AuthContext = Depends(require_tenant_admin)) -> List[Dict[str, Any]]:
+def list_tenant_customers(
+    customerTitle: Optional[str] = Query(default=None),
+    pageSize: Optional[int] = Query(default=None, ge=1, le=500),
+    page: int = Query(default=0, ge=0),
+    textSearch: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Any:
+    """
+    Multi-mode ThingsBoard `/api/tenant/customers`:
+    - With `customerTitle`: ThingsBoard `getTenantCustomer` exact lookup (returns TB Customer JSON or 404).
+    - With `pageSize`: ThingsBoard `PageData<Customer>`.
+    - Without params: Studio enriched customer cards.
+    """
+    if customerTitle is not None:
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM customer WHERE tenant_id = ? AND title = ?",
+                (auth.tenant_id, customerTitle.strip()),
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Customer '{customerTitle}' not found")
+        return _tb_customer_payload(row)
+
+    if pageSize is not None:
+        return list_customers(pageSize=pageSize, page=page, textSearch=textSearch, auth=auth)
+
     with get_conn() as conn:
         custs = conn.execute("SELECT * FROM customer WHERE tenant_id = ? ORDER BY id ASC", (auth.tenant_id,)).fetchall()
         dash_rows = conn.execute("SELECT id, customer_id, title, kind, readonly, updated_time FROM dashboard WHERE tenant_id = ? AND kind = 'instance'", (auth.tenant_id,)).fetchall()
