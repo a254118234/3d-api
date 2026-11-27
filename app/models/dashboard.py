@@ -41,6 +41,8 @@ class DashboardMeta(BaseModel):
     readonly: bool
     revision: int = Field(ge=1)
     sourceTemplateId: Optional[str] = None
+    description: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_readonly_template(self) -> "DashboardMeta":
@@ -49,6 +51,27 @@ class DashboardMeta(BaseModel):
                 f"Dashboard with kind='{self.kind}' MUST have readonly=true (Hard Constraint #3)."
             )
         return self
+
+
+class ScopeConfig(BaseModel):
+    """Dynamic Asset Topology Scope (Site -> Sub-region Asset)."""
+
+    siteId: Optional[str] = None
+    siteName: Optional[str] = None
+    rootAssetId: Optional[str] = None
+    regionLabel: str = "全区总览"
+
+
+class RoleInterfaceSpec(BaseModel):
+    """Template-level semantic slot contract (decoupled from concrete device IDs)."""
+
+    role: str
+    name: str
+    deviceTypes: List[str] = Field(default_factory=list)
+    multi: bool = True
+    required: bool = False
+    blocksCard: bool = False
+    description: Optional[str] = None
 
 
 class LayoutConfig(BaseModel):
@@ -71,10 +94,12 @@ class RealBinding(BaseModel):
     entityId: str
     keys: List[str] = Field(default_factory=list)
     alias: Optional[str] = None
+    role: Optional[str] = None
 
 
 class DashboardDataSources(BaseModel):
     realBindings: List[RealBinding] = Field(default_factory=list)
+    roleBindings: Dict[str, List[str]] = Field(default_factory=dict)
     demoSnapshotRef: str = "data/demo_snapshot.json"
     historyWindowMs: int = Field(default=7_200_000, ge=60_000)
     timeOffsetMs: int = 0
@@ -100,6 +125,7 @@ class SpatialProxy(BaseModel):
     entityType: Literal["ASSET", "DEVICE"]
     entityId: str
     label: str
+    role: Optional[str] = None
     shape: Literal["box", "sphere", "mesh"] = "box"
     position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -110,7 +136,8 @@ class SpatialProxy(BaseModel):
 
 class SceneOverlay(BaseModel):
     id: str
-    entityId: str
+    entityId: str = ""
+    role: Optional[str] = None
     telemetryKey: str
     label: str
     unit: str = ""
@@ -148,8 +175,10 @@ class WidgetConfig(BaseModel):
     id: str
     type: str
     title: str
+    slot: Literal["left", "right", "center"] = "left"
     layout: WidgetLayout
     dataSourceIds: List[str] = Field(default_factory=list)
+    roleBindings: List[str] = Field(default_factory=list)
     props: Dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("props")
@@ -162,8 +191,10 @@ class WidgetConfig(BaseModel):
 class DashboardConfig(BaseModel):
     """Top-level pure declarative JSON Schema for 3d-ngx dashboards."""
 
-    schemaVersion: str = "1.0.0"
+    schemaVersion: str = "2.0.0"
     meta: DashboardMeta
+    scope: ScopeConfig = Field(default_factory=ScopeConfig)
+    interfaces: List[RoleInterfaceSpec] = Field(default_factory=list)
     runtime: DashboardRuntime
     dataSources: DashboardDataSources
     scene3d: Scene3DConfig
@@ -271,6 +302,19 @@ class AiProposalResponse(BaseModel):
     validation_errors: List[str] = Field(default_factory=list)
     diff: List[Dict[str, Any]] = Field(default_factory=list)
     preview_config: Optional[Dict[str, Any]] = None
+
+
+class AiBuildRequest(BaseModel):
+    """Unified Dual-Track AI Builder Request (L1 Declarative Patch + L2 Sandboxed Widget)."""
+
+    prompt: str = Field(..., min_length=1, max_length=2000)
+    track: Literal["auto", "l1_patch", "l2_widget"] = "auto"
+    slot: str = "auto"
+
+
+class PromoteTemplateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = None
 
 
 class DesensitizePublishRequest(BaseModel):

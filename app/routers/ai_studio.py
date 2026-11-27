@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from app.db import get_conn
 from app.models.dashboard import (
+    AiBuildRequest,
     AiProposalRequest,
     AiProposalResponse,
     DesensitizePublishRequest,
@@ -16,6 +17,7 @@ from app.models.dashboard import (
     PatchApplyResponse,
     PatchPreviewRequest,
     PatchPreviewResponse,
+    PromoteTemplateRequest,
     RollbackRequest,
     VfsFileResponse,
     VfsTreeNode,
@@ -26,6 +28,7 @@ from app.routers.tb_core import get_auth_context, require_tenant_admin
 from app.services.ai_service import generate_ai_proposal, stream_ai_proposal
 from app.services.desensitize_service import publish_desensitized_mirror
 from app.services.patch_service import apply_patch, preview_patch, rollback_dashboard
+from app.services.topology_service import promote_instance_to_template
 from app.services.vfs_service import get_vfs_tree, read_vfs_file, write_vfs_file
 
 router = APIRouter(prefix="/api/ai-studio", tags=["AI Studio & VFS"])
@@ -45,17 +48,17 @@ def vfs_tree(
 @router.get("/dashboards/{dashboard_id}/vfs/file", response_model=VfsFileResponse)
 def vfs_read_file(
     dashboard_id: str,
-    path: str = Query(..., description="Relative VFS path, e.g. dashboard.json, scene3d.json, widgets/w-kpi-pv.json"),
+    path: str = Query(..., description="Virtual path inside VFS, e.g. scene3d.json or widgets/w-pq-overview.json"),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> VfsFileResponse:
     return read_vfs_file(dashboard_id, path)
 
 
 @router.put("/dashboards/{dashboard_id}/vfs/file")
-def vfs_write_file(
+def vfs_write_file_endpoint(
     dashboard_id: str,
     req: VfsWriteRequest,
-    path: str = Query(..., description="Relative VFS path to update"),
+    path: str = Query(...),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
     return write_vfs_file(
@@ -68,7 +71,25 @@ def vfs_write_file(
     )
 
 
-# --- AI Proposal Endpoints (Never mutates DB directly; Tenant Admin Design Only) ---
+# --- Unified Dual-Track AI Build Endpoint (L1 JSON Patch + L2 Sandboxed Widget) ---
+
+
+@router.post("/dashboards/{dashboard_id}/build")
+async def ai_dual_track_build(
+    dashboard_id: str,
+    req: AiBuildRequest,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import dual_track_ai_build
+    return await dual_track_ai_build(
+        dashboard_id=dashboard_id,
+        prompt=req.prompt,
+        track=req.track,
+        slot=req.slot,
+    )
+
+
+# --- L1 AI Proposal Endpoints (Never mutates DB directly; Tenant Admin Design Only) ---
 
 
 @router.post("/dashboards/{dashboard_id}/propose", response_model=AiProposalResponse)
@@ -92,7 +113,7 @@ async def ai_propose_stream(
     )
 
 
-# --- RFC 6902 Patch Confirmation Gate & Revision Rollback Stack (Tenant Admin Design Only) ---
+# --- RFC 6902 Patch Confirmation Gate & Revision Rollback Stack ---
 
 
 @router.post("/dashboards/{dashboard_id}/patch/preview", response_model=PatchPreviewResponse)
@@ -163,7 +184,22 @@ def patch_rollback(
     )
 
 
-# --- Desensitized Mirror Release Pipeline (Tenant Admin Only) ---
+# --- Reverse Promotion Flywheel: Promote Instance -> Baseline Template & Mirror ---
+
+
+@router.post("/dashboards/{dashboard_id}/promote-template")
+def promote_to_template_endpoint(
+    dashboard_id: str,
+    req: PromoteTemplateRequest,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    return promote_instance_to_template(
+        dashboard_id=dashboard_id,
+        title=req.title,
+        description=req.description,
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+    )
 
 
 @router.post("/dashboards/{dashboard_id}/publish-mirror", response_model=DesensitizePublishResponse)
@@ -175,7 +211,46 @@ def publish_mirror(
     return publish_desensitized_mirror(dashboard_id, req, auth.tenant_id)
 
 
-# --- Plan A: Instance-Level WebCoding Code Override Layer ---
+# --- L2 Sandboxed Micro-Widget Layer + Tenant Reusable Widget Library ---
+
+
+@router.get("/widget-library")
+def get_tenant_widget_library(
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> List[Dict[str, Any]]:
+    from app.services.webcoding_service import list_widget_library
+    return list_widget_library(auth.tenant_id)
+
+
+@router.post("/widget-library/publish")
+def publish_widget_to_library(
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import publish_override_to_library
+    return publish_override_to_library(
+        dashboard_id=str(payload.get("dashboard_id") or ""),
+        file_path=str(payload.get("file_path") or ""),
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+        description=str(payload.get("description") or ""),
+    )
+
+
+@router.post("/dashboards/{dashboard_id}/widget-library/install")
+def install_widget_from_library(
+    dashboard_id: str,
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import install_library_widget_to_dashboard
+    return install_library_widget_to_dashboard(
+        dashboard_id=dashboard_id,
+        plugin_id=str(payload.get("plugin_id") or ""),
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+        slot_override=payload.get("slot"),
+    )
 
 
 @router.get("/dashboards/{dashboard_id}/code/overrides")
@@ -231,6 +306,7 @@ def apply_code(
         source_code=str(req.get("source_code") or ""),
         summary=str(req.get("summary") or "提交实例代码覆写"),
         actor=auth.actor,
+        manifest=req.get("manifest") if isinstance(req.get("manifest"), dict) else None,
     )
 
 

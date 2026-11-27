@@ -29,6 +29,13 @@ from app.models.tb_models import (
 )
 from app.services.patch_service import apply_patch
 from app.services.simulator_service import energy_simulator
+from app.services.topology_service import (
+    auto_bind_instance_to_topology,
+    build_dashboard_runtime_context,
+    display_name_of,
+    get_customer_sites_with_regions,
+    get_scene_catalog,
+)
 
 router = APIRouter(prefix="/api", tags=["IoT Core"])
 
@@ -773,9 +780,13 @@ def clone_dashboard_instance(
         cfg["meta"]["readonly"] = False
         cfg["meta"]["revision"] = 1
         cfg["meta"]["sourceTemplateId"] = template_id
-        if req.active_scene_id:
-            cfg["runtime"]["activeSceneId"] = req.active_scene_id
-            cfg["scene3d"]["activeSceneId"] = req.active_scene_id
+        cfg, _ = auto_bind_instance_to_topology(
+            conn,
+            cfg,
+            tenant_id=auth.tenant_id,
+            customer_id=req.customer_id,
+            active_scene_id=req.active_scene_id,
+        )
 
         validated = DashboardConfig.model_validate(cfg)
         final_cfg = validated.model_dump()
@@ -787,6 +798,20 @@ def clone_dashboard_instance(
             """,
             (new_id, auth.tenant_id, req.customer_id, req.title, template_id, json.dumps(final_cfg, ensure_ascii=False), ts),
         )
+
+        tpl_overrides = conn.execute(
+            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
+            (template_id, auth.tenant_id),
+        ).fetchall()
+        for ov in tpl_overrides:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO dashboard_code_override
+                (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (f"ovr-{uuid.uuid4().hex[:10]}", new_id, auth.tenant_id, ov["slot"], ov["file_path"], ov["title"], ov["manifest_json"] if "manifest_json" in ov.keys() else "{}", ov["source_code"], auth.actor, ts),
+            )
 
         # Carry over demo snapshot so dual-mode switching works immediately
         tpl_snap = conn.execute(
@@ -1052,11 +1077,28 @@ async def control_simulator_alarm(
 # --- Tenant Console: Customers, Settings, Create & Delete Customer Dashboards ---
 
 
+@router.get("/dashboard/{dashboard_id}/runtime-context")
+def get_dashboard_runtime_context(
+    dashboard_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    """Return dynamic scope, siteAttrs (tariff/rated capacity), semantic roles, device capabilities & dictionary."""
+    return build_dashboard_runtime_context(dashboard_id, auth)
+
+
+@router.get("/tenant/scene-catalog")
+def list_tenant_scene_catalog(
+    auth: AuthContext = Depends(get_auth_context),
+) -> List[Dict[str, Any]]:
+    """Return dynamically discovered 3DGS (.splat) and GLB (.glb) model catalog."""
+    return get_scene_catalog()
+
+
 @router.get("/tenant/customers")
 def list_tenant_customers(
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> List[Dict[str, Any]]:
-    """Return all customers with dashboard counts, default landing dashboard, and site/asset list."""
+    """Return all customers with dashboard counts, default landing dashboard, and dynamic Site -> Sub-Region topology."""
     with get_conn() as conn:
         custs = conn.execute(
             "SELECT * FROM customer WHERE tenant_id = ? ORDER BY id ASC",
@@ -1066,29 +1108,24 @@ def list_tenant_customers(
             "SELECT id, customer_id, title, kind, readonly, updated_time FROM dashboard WHERE tenant_id = ? AND kind = 'instance'",
             (auth.tenant_id,),
         ).fetchall()
-        asset_rows = conn.execute(
-            "SELECT id, customer_id, name, type, label FROM asset WHERE tenant_id = ? ORDER BY id ASC",
-            (auth.tenant_id,),
-        ).fetchall()
-
-    dash_by_id = {d["id"]: dict(d) for d in dash_rows}
-    result: List[Dict[str, Any]] = []
-    for c in custs:
-        info = json.loads(c["additional_info"] or "{}")
-        cid = c["id"]
-        c_dashes = [dict(d) for d in dash_rows if d["customer_id"] == cid]
-        c_assets = [dict(a) for a in asset_rows if a["customer_id"] == cid]
-        def_id = info.get("defaultDashboardId")
-        def_title = dash_by_id.get(def_id, {}).get("title") if def_id else None
-        result.append({
-            "id": cid,
-            "title": c["title"],
-            "industry": info.get("industry", "综合能源与暖通"),
-            "default_dashboard_id": def_id,
-            "default_dashboard_title": def_title,
-            "dashboard_count": len(c_dashes),
-            "sites": c_assets,
-        })
+        dash_by_id = {d["id"]: dict(d) for d in dash_rows}
+        result: List[Dict[str, Any]] = []
+        for c in custs:
+            info = json.loads(c["additional_info"] or "{}")
+            cid = c["id"]
+            c_dashes = [dict(d) for d in dash_rows if d["customer_id"] == cid]
+            sites_tree = get_customer_sites_with_regions(conn, auth.tenant_id, cid)
+            def_id = info.get("defaultDashboardId")
+            def_title = dash_by_id.get(def_id, {}).get("title") if def_id else None
+            result.append({
+                "id": cid,
+                "title": c["title"],
+                "industry": info.get("industry", "综合能源与暖通"),
+                "default_dashboard_id": def_id,
+                "default_dashboard_title": def_title,
+                "dashboard_count": len(c_dashes),
+                "sites": sites_tree,
+            })
     return result
 
 
@@ -1132,12 +1169,13 @@ def create_customer_dashboard(
     payload: Dict[str, Any] = Body(...),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
-    """Create a new customer dashboard from a template, bound to selected site & region."""
+    """Create a new customer dashboard from a template and run L1 Topology Auto-Bind for selected site & region."""
     customer_id = str(payload.get("customer_id") or "customer-001")
     template_id = str(payload.get("template_id") or "dash-tpl-energy-001")
     title = str(payload.get("title") or "").strip()
     site_id = str(payload.get("site_id") or "").strip()
     site_name = str(payload.get("site_name") or "").strip()
+    root_asset_id = str(payload.get("root_asset_id") or site_id or "").strip()
     region = str(payload.get("region") or "全区总览").strip()
     active_scene_id = payload.get("active_scene_id") or None
     if not title:
@@ -1148,7 +1186,7 @@ def create_customer_dashboard(
         tpl = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (template_id, auth.tenant_id)).fetchone()
         if not tpl:
             raise HTTPException(status_code=404, detail=f"Template '{template_id}' not found")
-        cust = conn.execute("SELECT id FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
+        cust = conn.execute("SELECT id, additional_info FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
         if not cust:
             raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
 
@@ -1160,13 +1198,21 @@ def create_customer_dashboard(
         cfg["meta"]["readonly"] = False
         cfg["meta"]["revision"] = 1
         cfg["meta"]["sourceTemplateId"] = template_id
-        if active_scene_id:
-            cfg["runtime"]["activeSceneId"] = active_scene_id
-            cfg["scene3d"]["activeSceneId"] = active_scene_id
 
-        # Store site & region metadata cleanly inside meta.tags (schema-compatible)
-        tags = [f"site:{site_name or site_id or '默认场站'}", f"region:{region}"]
-        cfg["meta"]["tags"] = tags
+        cfg, bind_report = auto_bind_instance_to_topology(
+            conn,
+            cfg,
+            tenant_id=auth.tenant_id,
+            customer_id=customer_id,
+            site_id=site_id or None,
+            root_asset_id=root_asset_id or None,
+            region_label=region or None,
+            active_scene_id=active_scene_id,
+        )
+        cfg["meta"]["tags"] = [
+            f"site:{bind_report['siteName']}",
+            f"region:{bind_report['regionLabel']}",
+        ]
 
         validated = DashboardConfig.model_validate(cfg)
         final_cfg = validated.model_dump()
@@ -1178,6 +1224,22 @@ def create_customer_dashboard(
             """,
             (new_id, auth.tenant_id, customer_id, title, template_id, json.dumps(final_cfg, ensure_ascii=False), ts),
         )
+
+        # Inherit any template-attached L2 sandbox micro-widgets
+        tpl_overrides = conn.execute(
+            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
+            (template_id, auth.tenant_id),
+        ).fetchall()
+        for ov in tpl_overrides:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO dashboard_code_override
+                (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (f"ovr-{uuid.uuid4().hex[:10]}", new_id, auth.tenant_id, ov["slot"], ov["file_path"], ov["title"], ov["manifest_json"] if "manifest_json" in ov.keys() else "{}", ov["source_code"], auth.actor, ts),
+            )
+
         tpl_snap = conn.execute(
             "SELECT payload, desensitized FROM dashboard_snapshot WHERE dashboard_id = ? ORDER BY created_time DESC LIMIT 1",
             (template_id,),
@@ -1191,15 +1253,26 @@ def create_customer_dashboard(
                 (f"snap-demo-{new_id}", new_id, auth.tenant_id, tpl_snap["payload"], tpl_snap["desensitized"], ts),
             )
 
+        # Auto-assign as customer default dashboard if customer had none
+        c_info = json.loads(cust["additional_info"] or "{}")
+        if not c_info.get("defaultDashboardId"):
+            c_info["defaultDashboardId"] = new_id
+            conn.execute(
+                "UPDATE customer SET additional_info = ? WHERE id = ?",
+                (json.dumps(c_info, ensure_ascii=False), customer_id),
+            )
+
     return {
         "id": new_id,
         "customer_id": customer_id,
         "title": title,
         "template_id": template_id,
-        "site_id": site_id,
-        "site_name": site_name,
-        "region": region,
+        "site_id": bind_report["siteId"],
+        "site_name": bind_report["siteName"],
+        "root_asset_id": bind_report["rootAssetId"],
+        "region": bind_report["regionLabel"],
         "active_scene_id": final_cfg["runtime"]["activeSceneId"],
+        "auto_bind_report": bind_report,
     }
 
 

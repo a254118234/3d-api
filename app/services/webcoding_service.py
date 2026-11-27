@@ -11,24 +11,25 @@ import httpx
 from fastapi import HTTPException
 
 from app.db import get_conn, now_ms
+from app.services.ai_service import generate_ai_proposal
 
-# Strictly forbidden browser/Node globals & injection primitives in instance override modules
+# Strictly forbidden browser/Node globals & injection primitives in sandboxed L2 modules
 FORBIDDEN_CODE_PATTERNS: List[Tuple[str, str]] = [
     (r"\beval\s*\(", "禁止调用 eval()"),
     (r"\bnew\s+Function\b", "禁止使用 new Function()"),
     (r"\bwindow\b", "禁止直接访问 window 对象"),
-    (r"\bdocument\b", "禁止直接操作 document DOM"),
+    (r"\bdocument\b", "禁止直接操作宿主 document DOM"),
     (r"\blocalStorage\b|\bsessionStorage\b", "禁止访问浏览器本地存储"),
     (r"\bcookie\b", "禁止读写 Cookie"),
-    (r"\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b", "禁止在前端覆写组件内直接发起网络请求"),
+    (r"\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b", "禁止在沙箱微件内直接发起网络请求"),
     (r"<\s*script\b", "禁止注入 <script> 标签"),
-    (r"\bon(?:click|error|load|mouseover|focus)\s*=", "禁止内联 HTML 事件脚本，请使用 data-open-drawer 白名单属性"),
+    (r"\bon(?:click|error|load|mouseover|focus)\s*=", "禁止内联 HTML 事件脚本，请使用 data-action 白名单声明"),
     (r"\bimport\s*\(", "禁止动态 import()"),
     (r"\bglobalThis\b|\bself\b|\bprocess\b|\brequire\s*\(", "禁止访问全局宿主对象"),
 ]
 
-WEBCODING_SYSTEM_PROMPT = """你是一个专注于「空调冷热源与供配电 3D 数字孪生大屏」的嵌入式 WebCoding 专家智能体。
-你的任务是根据租户的自然语言需求，直接输出一个高质量、零依赖、可立即在浏览器 ESM 沙箱中运行的自定义业务卡片组件，无需用户进行任何手动表单配置。
+WEBCODING_SYSTEM_PROMPT = """你是一个专注于「数字孪生大屏无硬编码微件（L2 Sandboxed Micro-Widget）」的专家智能体。
+你的任务是根据租户的自然语言需求，输出一个基于「语义角色槽位（Semantic Roles）+ 场站属性（siteAttrs）」、跨客户 100% 可复用的 ESM 微件模块，严禁硬编码任何具体设备 ID 或电价常数。
 
 ### 1. 必须遵守的输出契约（只返回纯 JSON，不要额外解释）
 ```json
@@ -36,45 +37,44 @@ WEBCODING_SYSTEM_PROMPT = """你是一个专注于「空调冷热源与供配电
   "file_path": "overrides/PascalCaseCard.js",
   "slot": "left | right",
   "title": "简短中文卡片标题（4~12字）",
-  "summary": "一句话中文说明该组件实现的业务逻辑与交互",
+  "summary": "一句话中文说明该微件实现的业务逻辑与所绑定的语义角色",
+  "manifest": {
+    "requiredRoles": ["inlet_meter", "heat_pump_units"],
+    "usesSiteAttrs": ["tariff", "baselineCop", "ratedCoolingKw"]
+  },
   "source_code": "export function render(ctx) { ... }"
 }
 ```
-- **自动排版路由（slot）**：与配电、电费、需量、谐波、功率因数相关的卡片自动放 `"left"`；与空调机组、制冷/制热量、COP、进出水温度、排气温度、节能诊断相关的自动放 `"right"`；若用户明确说“放左侧/放右侧”，严格遵从用户要求。
 
-### 2. 可用实时遥测数据字典（`ctx.telemetry`）
-- `ctx.telemetry["dev-meter-001"]`（总进线电能质量分析仪，Class A 级）：
-  - `active_power_kw` (总有功功率 kW), `reactive_power_kvar` (无功 kvar), `apparent_power_kva` (视在 kVA)
-  - `power_factor` (功率因数 0~1), `frequency_hz` (电网频率 ~50.00Hz)
-  - `ua_v`, `ub_v`, `uc_v` (三相相电压 V), `ia_a`, `ib_a`, `ic_a` (三相电流 A)
-  - `voltage_unbalance_pct` (三相电压不平衡度 %, 限值 <2.0%), `voltage_thd_pct` (电压总谐波 THDu %, 限值 <5.0%)
-  - `realtime_demand_kw` (实时需量 kW), `active_energy_kwh` (累计有功电能 kWh), `voltage_sag_count` (暂降次数)
-- `ctx.telemetry["dev-chiller-001"]`（1# 变频风冷热泵机组，额定 300kW）与 `ctx.telemetry["dev-chiller-002"]`（2# 变频风冷热泵机组，额定 130kW）：
-  - `running` (boolean), `system_mode` (0=制冷, 1=制热), `cooling_load_kw` (制冷量 kW), `heating_load_kw` (制热量 kW)
-  - `system_power_kw` (压缩机输入功率 kW), `cop` (实时能效比), `inlet_water_temp_c` (进水温度 °C), `outlet_water_temp_c` (出水温度 °C)
-  - `cool_setpoint_c` (出水设定点 °C), `discharge_temp_c` (压缩机排气温度 °C), `alarm_code` (故障代码或 "NONE")
-- 工具函数：`ctx.formatNum(value, digits)` 安全数值格式化。
+### 2. 零硬编码语义角色 SDK（`ctx`）
+严禁使用具体设备 ID！一律通过语义角色 API 取数（自动适配 1~N 台设备及不同客户场站）：
+- `ctx.roleFirst("inlet_meter")`：返回总进线电能质量仪对象（含 `active_power_kw`, `reactive_power_kvar`, `power_factor`, `frequency_hz`, `voltage_unbalance_pct`, `voltage_thd_pct`, `realtime_demand_kw`, `active_energy_kwh`, `displayName`）。
+- `ctx.roleList("heat_pump_units")`：返回当前分区所有冷热源主机数组（自动适配 2 台、3 台或 9 台，每台含 `running`, `system_mode`, `cooling_load_kw`, `heating_load_kw`, `system_power_kw`, `cop`, `inlet_water_temp_c`, `outlet_water_temp_c`, `cool_setpoint_c`, `discharge_temp_c`, `displayName`）。
+- `ctx.roleList("circulation_pumps")` / `ctx.roleList("terminal_fans")`：循环水泵组 / 末端风机组数组。
+- 聚合辅助函数：
+  - `ctx.roleSum(role, key)`：对该角色下所有设备指定测点求和（如 `ctx.roleSum("heat_pump_units", "system_power_kw")`）。
+  - `ctx.roleAvg(role, key, onlyRunning=true)`：对该角色设备指定测点求均值（如 `ctx.roleAvg("heat_pump_units", "cop")`）。
+  - `ctx.formatNum(value, digits=1)`：安全数值格式化。
+- 场站动态业务参数（来自后端 `SERVER_SCOPE attribute_kv`）：
+  - `ctx.siteAttrs.tariff`：`{ peak, flat, valley, currency }`
+  - `ctx.siteAttrs.baselineCop`：场站基准 COP
+  - `ctx.siteAttrs.ratedCoolingKw`：场站核定装机总冷量
 
-### 3. 视觉美学规范（深色半透明玻璃态，一次出图即高级）
-- 宽度适配 `250px` 紧凑侧栏，使用 `display:flex` / `display:grid`，杜绝溢出。
-- 配色规范：背景 `rgba(15,23,42,0.55)`，主文字 `#f8fafc`，次标签 `#94a3b8`（10~11px），数值使用 `font-variant-numeric:tabular-nums`；强调色 `#38bdf8`（青蓝）、`#4ade80`（正常绿）、`#fbbf24`（预警琥珀）、`#f87171`（越限红）。
-- 鼓励使用轻量内联 `<svg>` 进度条、环形仪、迷你柱状图增强可视化质感。
-- 若需交互按钮，使用白名单属性打开底部设备控台：`data-open-drawer="dev-chiller-001" data-dev-name="1# 风冷热泵机组"`（或 `dev-chiller-002` / `dev-meter-001`）。
-
-### 4. 安全与命名红线（违反将被沙箱拦截）
-- 严禁使用 `eval`、`new Function`、`window`、`document`、`localStorage`、`fetch`、`WebSocket`、`<script>`、内联 `onclick=` 等事件属性。
-- 严禁在标题、文案或注释中出现任何厂商/平台品牌名称或具体设备型号编号。"""
+### 3. 沙箱隔离交互白名单与视觉规范
+- 微件运行在无 `allow-same-origin` 的 `<iframe sandbox="allow-scripts">` 隔离沙箱内。
+- 若需点击打开某语义角色设备的底部控台，使用结构化白名单属性：`data-action="open_drawer" data-role="heat_pump_units" data-index="0"`（严禁写死具体设备 ID）。
+- 宽度适配紧凑玻璃侧栏，背景 `rgba(15,23,42,0.55)`，主文字 `#f8fafc`，次标签 `#94a3b8`，数值 `font-variant-numeric:tabular-nums`，强调色 `#38bdf8` / `#4ade80` / `#fbbf24` / `#f87171`。"""
 
 
 def validate_override_code(source_code: str) -> Tuple[bool, List[str]]:
-    """Static security & contract verification for instance-level WebCoding ESM modules."""
+    """Static security & contract verification for L2 sandboxed micro-widgets."""
     errors: List[str] = []
     if not source_code or not source_code.strip():
         return False, ["代码内容不能为空"]
     if len(source_code) > 20000:
-        errors.append("单个覆写组件代码不能超过 20KB")
-    if not re.search(r"export\s+function\s+render\s*\(", source_code):
-        errors.append("模块必须导出标准入口：export function render(ctx)")
+        errors.append("单个微件代码不能超过 20KB")
+    if not re.search(r"export\s+function\s+(?:render|mount)\s*\(", source_code):
+        errors.append("模块必须导出标准入口：export function render(ctx) 或 export function mount(root, ctx)")
     for pat, msg in FORBIDDEN_CODE_PATTERNS:
         if re.search(pat, source_code, re.IGNORECASE):
             errors.append(f"安全护栏拦截：{msg}")
@@ -104,30 +104,35 @@ def _infer_slot(txt: str, default_slot: str) -> str:
     return default_slot
 
 
-def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") -> Tuple[str, str, str, str, str]:
+def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") -> Tuple[str, str, str, str, str, Dict[str, Any]]:
     """
-    Zero-manual-config HVAC & Power Quality WebCoding synthesizer when no external LLM key is provided.
-    Returns (file_path, title, source_code, summary, chosen_slot).
+    Zero-hardcoding L2 Micro-Widget Synthesizer:
+    Uses ONLY `ctx.roleFirst(...)`, `ctx.roleList(...)`, `ctx.roleSum(...)`, `ctx.roleAvg(...)`, and `ctx.siteAttrs`!
+    Works identically across Customer 1 (2 heat pumps, 1.15 tariff) and Customer 2 (3 heat pumps, 1.24 tariff)!
     """
     text = prompt.strip()
     lower = text.lower()
 
-    if any(k in lower for k in ("峰谷", "电价", "电费", "成本", "cost", "tariff")):
+    if any(k in lower for k in ("峰谷", "电价", "电费", "成本", "碳排", "cost", "tariff")):
         file_path = "overrides/PeakValleyCostCard.js"
         title = "峰谷电价与实时电费折算"
         chosen_slot = _infer_slot(text, "left")
-        code = """// 实例级自定义业务组件：峰谷电价与实时电费折算
+        manifest = {"requiredRoles": ["inlet_meter", "heat_pump_units"], "usesSiteAttrs": ["tariff", "carbonFactorKgPerKwh"]}
+        code = """// L2 沙箱微件：读取场站动态电价属性 (siteAttrs.tariff) 与语义角色功率，跨客户零改码复用
 export function render(ctx) {
-  const m = ctx.telemetry["dev-meter-001"] || {};
-  const c1 = ctx.telemetry["dev-chiller-001"] || {};
-  const c2 = ctx.telemetry["dev-chiller-002"] || {};
+  const m = ctx.roleFirst("inlet_meter");
   const totalKw = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
-  const hvacKw = Number(c1.system_power_kw ?? 0) + Number(c2.system_power_kw ?? 0);
+  const hvacKw = ctx.roleSum("heat_pump_units", "system_power_kw");
+  const unitCount = ctx.roleList("heat_pump_units").length;
+  const t = (ctx.siteAttrs && ctx.siteAttrs.tariff) || {};
+  const peak = Number(t.peak ?? 1.15);
+  const flat = Number(t.flat ?? 0.72);
+  const valley = Number(t.valley ?? 0.35);
   const hour = new Date().getHours();
   const isPeak = (hour >= 9 && hour < 12) || (hour >= 18 && hour < 22);
   const isValley = hour >= 23 || hour < 7;
-  const price = isPeak ? 1.15 : isValley ? 0.35 : 0.72;
-  const periodLabel = isPeak ? "峰段 1.15元" : isValley ? "谷段 0.35元" : "平段 0.72元";
+  const price = isPeak ? peak : isValley ? valley : flat;
+  const periodLabel = isPeak ? `峰段 ${peak}元` : isValley ? `谷段 ${valley}元` : `平段 ${flat}元`;
   const periodColor = isPeak ? "#f87171" : isValley ? "#4ade80" : "#fbbf24";
   const hourlyCost = totalKw * price;
   const hvacCost = hvacKw * price;
@@ -136,7 +141,7 @@ export function render(ctx) {
   return `
     <div style="display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:11px;color:#94a3b8;">当前电价时段</span>
+        <span style="font-size:11px;color:#94a3b8;">场站电价 · ${unitCount}台主机</span>
         <span style="font-size:11px;font-weight:700;color:${periodColor};">${periodLabel}/kWh</span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -145,7 +150,7 @@ export function render(ctx) {
           <div style="font-size:16px;font-weight:700;color:#fbbf24;">¥ ${ctx.formatNum(hourlyCost, 1)}</div>
         </div>
         <div style="background:rgba(15,23,42,0.55);border-radius:6px;padding:6px 8px;">
-          <div style="font-size:10px;color:#94a3b8;">空调占比 (${ctx.formatNum(hvacPct, 0)}%)</div>
+          <div style="font-size:10px;color:#94a3b8;">冷热源占比 (${ctx.formatNum(hvacPct, 0)}%)</div>
           <div style="font-size:16px;font-weight:700;color:#38bdf8;">¥ ${ctx.formatNum(hvacCost, 1)}</div>
         </div>
       </div>
@@ -153,29 +158,29 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成「峰谷电价与实时电费折算」组件，自动放置于用电侧并按峰/平/谷电价实时核算"
-        return file_path, title, code, summary, chosen_slot
+        summary = "生成 L2 沙箱微件「峰谷电价与实时电费折算」，绑定语义角色 inlet_meter + heat_pump_units 与场站动态电价 siteAttrs.tariff"
+        return file_path, title, code, summary, chosen_slot, manifest
 
-    if any(k in lower for k in ("节能", "能效", "cop", "诊断", "efficiency", "省电")):
+    if any(k in lower for k in ("节能", "能效", "诊断", "群控", "efficiency", "省电")):
         file_path = "overrides/HvacEfficiencyCard.js"
-        title = "冷热源能效诊断与节能率"
+        title = "冷热源群控能效诊断"
         chosen_slot = _infer_slot(text, "right")
-        code = """// 实例级自定义业务组件：冷热源能效诊断与节能率
+        manifest = {"requiredRoles": ["heat_pump_units"], "usesSiteAttrs": ["baselineCop"]}
+        code = """// L2 沙箱微件：动态聚合任意台数冷热源主机 COP 与节电率，支持白名单角色控台联动
 export function render(ctx) {
-  const c1 = ctx.telemetry["dev-chiller-001"] || {};
-  const c2 = ctx.telemetry["dev-chiller-002"] || {};
-  const cop1 = Number(c1.cop ?? 0);
-  const baseCop = 2.85;
-  const savingPct = cop1 > 0 ? Math.max(-20, ((cop1 - baseCop) / baseCop) * 100) : 0;
-  const totalPwr = Number(c1.system_power_kw ?? 0) + Number(c2.system_power_kw ?? 0);
+  const units = ctx.roleList("heat_pump_units");
+  const avgCop = ctx.roleAvg("heat_pump_units", "cop");
+  const baseCop = Number((ctx.siteAttrs && ctx.siteAttrs.baselineCop) ?? 2.85);
+  const savingPct = avgCop > 0 ? Math.max(-20, ((avgCop - baseCop) / baseCop) * 100) : 0;
+  const totalPwr = ctx.roleSum("heat_pump_units", "system_power_kw");
   const savedKw = savingPct > 0 ? totalPwr * (savingPct / 100) : 0;
-  const barW = Math.max(8, Math.min(100, (cop1 / 4.5) * 100));
-  const good = cop1 >= 3.0;
+  const barW = Math.max(8, Math.min(100, (avgCop / 4.5) * 100));
+  const good = avgCop >= baseCop;
 
   return `
     <div style="display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:11px;color:#94a3b8;">实时 COP vs 基准 ${baseCop}</span>
+        <span style="font-size:11px;color:#94a3b8;">群控均效 (${units.length}台) vs 基准 ${baseCop}</span>
         <span style="font-size:12px;font-weight:700;color:${good ? "#4ade80" : "#fbbf24"};">${savingPct >= 0 ? "+" : ""}${ctx.formatNum(savingPct, 1)}%</span>
       </div>
       <div style="height:7px;background:rgba(148,163,184,0.18);border-radius:4px;overflow:hidden;">
@@ -183,76 +188,49 @@ export function render(ctx) {
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
         <span style="color:#cbd5e1;">实时节电 <strong style="color:#4ade80;">${ctx.formatNum(savedKw, 1)} kW</strong></span>
-        <button data-open-drawer="dev-chiller-001" data-dev-name="1# 风冷热泵机组" style="padding:2px 8px;font-size:10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">调优设温 →</button>
+        <button data-action="open_drawer" data-role="heat_pump_units" data-index="0" style="padding:2px 8px;font-size:10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">首台调优 →</button>
       </div>
     </div>
   `;
 }
 """
-        summary = "生成「冷热源能效诊断与节能率」组件，自动放置于空调侧并支持一键打开 1# 热泵设温控台"
-        return file_path, title, code, summary, chosen_slot
+        summary = "生成 L2 沙箱微件「冷热源群控能效诊断」，自动聚合区域全部主机并对接 siteAttrs.baselineCop"
+        return file_path, title, code, summary, chosen_slot, manifest
 
-    if any(k in lower for k in ("评分", "健康", "谐波", "不平衡", "电能质量", "score", "health")):
-        file_path = "overrides/PowerQualityScoreCard.js"
-        title = "电能质量健康综合评分"
-        chosen_slot = _infer_slot(text, "left")
-        code = """// 实例级自定义业务组件：电能质量健康综合评分 (0-100)
+    file_path = "overrides/PowerQualityScoreCard.js"
+    title = "电能质量健康综合评分"
+    chosen_slot = _infer_slot(text, "left")
+    manifest = {"requiredRoles": ["inlet_meter"], "usesSiteAttrs": ["voltageUnbalanceLimitPct", "thduLimitPct"]}
+    code = """// L2 沙箱微件：基于语义角色 inlet_meter 与场站国标限值实时评估电能健康度 (0-100)
 export function render(ctx) {
-  const m = ctx.telemetry["dev-meter-001"] || {};
+  const m = ctx.roleFirst("inlet_meter");
   const vUnbal = Number(m.voltage_unbalance_pct ?? 0.8);
-  const thdu = Number(m.voltage_thd_pct ?? 2.3);
+  const thdu = Number(m.voltage_thd_pct ?? 2.2);
   const pf = Number(m.power_factor ?? 0.96);
+  const unbalLim = Number((ctx.siteAttrs && ctx.siteAttrs.voltageUnbalanceLimitPct) ?? 2.0);
+  const thduLim = Number((ctx.siteAttrs && ctx.siteAttrs.thduLimitPct) ?? 5.0);
   let score = 100;
-  if (vUnbal > 2.0) score -= 28;
-  else if (vUnbal > 1.2) score -= 8;
-  if (thdu > 5.0) score -= 25;
-  else if (thdu > 3.5) score -= 7;
+  if (vUnbal > unbalLim) score -= 28;
+  else if (vUnbal > unbalLim * 0.6) score -= 8;
+  if (thdu > thduLim) score -= 25;
+  else if (thdu > thduLim * 0.7) score -= 7;
   if (pf < 0.92) score -= 12;
   score = Math.max(0, Math.min(100, Math.round(score)));
   const col = score >= 85 ? "#4ade80" : score >= 65 ? "#fbbf24" : "#f87171";
 
   return `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-      <div>
-        <div style="font-size:11px;color:#94a3b8;">电网 Class A 健康度</div>
-        <div style="font-size:22px;font-weight:800;color:${col};line-height:1.2;">${score} <span style="font-size:11px;color:#94a3b8;">/ 100</span></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="display:flex;flex-direction:column;gap:3px;">
+        <span style="font-size:11px;color:#94a3b8;">不平衡 ${ctx.formatNum(vUnbal, 2)}% · THDu ${ctx.formatNum(thdu, 2)}%</span>
+        <span style="font-size:11px;color:#cbd5e1;">功率因数 <strong>${ctx.formatNum(pf, 3)}</strong></span>
       </div>
-      <div style="font-size:11px;color:#cbd5e1;display:flex;flex-direction:column;gap:2px;text-align:right;">
-        <span>不平衡度: <strong>${ctx.formatNum(vUnbal, 2)}%</strong></span>
-        <span>谐波 THDu: <strong>${ctx.formatNum(thdu, 2)}%</strong></span>
-        <button data-open-drawer="dev-meter-001" data-dev-name="总进线电能质量分析仪" style="margin-top:2px;padding:2px 7px;font-size:10px;background:#334155;color:#7dd3fc;border:none;border-radius:4px;cursor:pointer;">查看三相明细</button>
-      </div>
+      <div style="font-size:22px;font-weight:800;color:${col};font-variant-numeric:tabular-nums;">${score}<span style="font-size:11px;font-weight:500;color:#94a3b8;">分</span></div>
     </div>
   `;
 }
 """
-        summary = "生成「电能质量健康综合评分」组件，自动放置于用电侧并支持一键查看三相明细"
-        return file_path, title, code, summary, chosen_slot
-
-    clean_title = re.sub(r"^(请|帮我|新增|添加|生成|做|写)一个?", "", text).strip()[:16] or "自定义业务监控卡片"
-    chosen_slot = _infer_slot(text, "right" if any(k in lower for k in ("空调", "冷", "热", "水", "机组")) else "left")
-    file_path = f"overrides/CustomWidget_{uuid.uuid4().hex[:5]}.js"
-    code = f"""// 实例级自定义业务组件：{clean_title}
-export function render(ctx) {{
-  const m = ctx.telemetry["dev-meter-001"] || {{}};
-  const c1 = ctx.telemetry["dev-chiller-001"] || {{}};
-  const loadKw = Number(m.active_power_kw ?? 0);
-  const coolKw = Number(c1.cooling_load_kw ?? 0);
-  const outT = Number(c1.outlet_water_temp_c ?? 7.0);
-  return `
-    <div style="display:flex;flex-direction:column;gap:5px;font-size:11px;">
-      <div style="color:#7dd3fc;">需求：${{{json.dumps(text[:36], ensure_ascii=False)}}}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
-        <div style="background:rgba(15,23,42,0.55);padding:5px;border-radius:5px;"><div style="color:#94a3b8;font-size:10px;">总有功</div><strong style="color:#38bdf8;">${{ctx.formatNum(loadKw, 1)}} kW</strong></div>
-        <div style="background:rgba(15,23,42,0.55);padding:5px;border-radius:5px;"><div style="color:#94a3b8;font-size:10px;">1#冷量</div><strong style="color:#4ade80;">${{ctx.formatNum(coolKw, 1)}} kW</strong></div>
-        <div style="background:rgba(15,23,42,0.55);padding:5px;border-radius:5px;"><div style="color:#94a3b8;font-size:10px;">出水温度</div><strong style="color:#fbbf24;">${{ctx.formatNum(outT, 1)}} °C</strong></div>
-      </div>
-    </div>
-  `;
-}}
-"""
-    summary = f"生成自定义业务组件「{clean_title}」（自动放置于{'右' if chosen_slot == 'right' else '左'}侧栏）"
-    return file_path, clean_title, code, summary, chosen_slot
+    summary = "生成 L2 沙箱微件「电能质量健康综合评分」，绑定语义角色 inlet_meter 与场站限值属性"
+    return file_path, title, code, summary, chosen_slot, manifest
 
 
 async def _call_openai_compatible_llm(
@@ -262,60 +240,53 @@ async def _call_openai_compatible_llm(
     api_key: str,
     base_url: str,
     model: str,
-) -> Tuple[str, str, str, str, str]:
-    """
-    Real OpenAI-compatible WebCoding agent with high-leverage prompt template & 2-round self-healing loop.
-    """
-    messages: List[Dict[str, str]] = [
-        {"role": "system", "content": WEBCODING_SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": f"已有代码:\n{existing_code or '(新建组件)'}\n\n租户需求: {prompt}",
-        },
-    ]
-
-    endpoint = base_url.rstrip("/") + "/chat/completions"
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-
-    last_err = ""
-    async with httpx.AsyncClient(timeout=35.0) as client:
-        for _ in range(2):
-            resp = await client.post(
-                endpoint,
-                headers=headers,
-                json={"model": model, "messages": messages, "temperature": 0.2},
-            )
-            resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"].strip()
-            m = re.search(r"\{[\s\S]*\}", content)
-            parsed = json.loads(m.group(0) if m else content)
-            file_path = str(parsed.get("file_path") or "overrides/AiCustomCard.js")
-            if not file_path.startswith("overrides/"):
-                file_path = f"overrides/{file_path.lstrip('/')}"
-            chosen_slot = str(parsed.get("slot") or (slot if slot in ("left", "right") else "left"))
-            if chosen_slot not in ("left", "right"):
-                chosen_slot = "left"
-            title = str(parsed.get("title") or "AI 自定义组件")
-            summary = str(parsed.get("summary") or "AI 生成自定义实例组件")
-            source_code = str(parsed.get("source_code") or "")
-
-            ok, errs = validate_override_code(source_code)
-            if ok:
-                return file_path, title, source_code, summary, chosen_slot
-            last_err = "; ".join(errs)
-            messages.append({"role": "assistant", "content": content})
-            messages.append({"role": "user", "content": f"代码未通过安全/语法校验，请立即修复并重新输出纯 JSON：{last_err}"})
-
-    raise ValueError(f"大模型经过自愈重试仍未通过安全校验：{last_err}")
+) -> Tuple[str, str, str, str, str, Dict[str, Any]]:
+    url = base_url.rstrip("/") + "/chat/completions"
+    user_msg = f"租户需求：{prompt}\n期望侧栏：{slot}\n"
+    if existing_code:
+        user_msg += f"\n当前已有代码（请在此基础上修改优化）：\n```js\n{existing_code}\n```"
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        resp = await client.post(
+            url,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": model,
+                "temperature": 0.2,
+                "messages": [
+                    {"role": "system", "content": WEBCODING_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_msg},
+                ],
+            },
+        )
+        resp.raise_for_status()
+        raw = resp.json()["choices"][0]["message"]["content"].strip()
+        m = re.search(r"\{[\s\S]*\}", raw)
+        parsed = json.loads(m.group(0) if m else raw)
+        return (
+            str(parsed.get("file_path") or "overrides/CustomSemanticWidget.js"),
+            str(parsed.get("title") or "AI 定制微件"),
+            str(parsed.get("source_code") or ""),
+            str(parsed.get("summary") or "由外部大模型生成的语义角色微件"),
+            str(parsed.get("slot") or "left"),
+            dict(parsed.get("manifest") or {"requiredRoles": ["inlet_meter"]}),
+        )
 
 
 def list_code_overrides(dashboard_id: str) -> List[Dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? ORDER BY updated_time DESC",
+            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? ORDER BY updated_time ASC",
             (dashboard_id,),
         ).fetchall()
-    return [dict(r) for r in rows]
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["manifest"] = json.loads(d.get("manifest_json") or "{}")
+        except Exception:
+            d["manifest"] = {}
+        out.append(d)
+    return out
 
 
 def list_code_revisions(dashboard_id: str, file_path: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -346,35 +317,34 @@ async def propose_code_override(
         dash = conn.execute("SELECT id, readonly, kind FROM dashboard WHERE id = ?", (dashboard_id,)).fetchone()
         if not dash:
             raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
-        existing_row = None
+        existing_code = ""
         if file_path:
-            existing_row = conn.execute(
-                "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND file_path = ?",
+            prev = conn.execute(
+                "SELECT source_code FROM dashboard_code_override WHERE dashboard_id = ? AND file_path = ?",
                 (dashboard_id, file_path),
             ).fetchone()
-
-    existing_code = existing_row["source_code"] if existing_row else ""
-    with get_conn() as conn:
+            if prev:
+                existing_code = prev["source_code"]
         t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = 'tenant-001'").fetchone()
-    t_settings = (json.loads(t_row["additional_info"] or "{}") if t_row else {}).get("settings") or {}
 
+    t_settings = (json.loads(t_row["additional_info"] or "{}") if t_row else {}).get("settings") or {}
     resolved_key = (llm_api_key or t_settings.get("llm_api_key") or os.environ.get("LLM_API_KEY") or "").strip()
     resolved_base = (llm_base_url or t_settings.get("llm_base_url") or os.environ.get("LLM_BASE_URL") or "https://api.deepseek.com/v1").strip()
     resolved_model = (llm_model or t_settings.get("llm_model") or os.environ.get("LLM_MODEL") or "deepseek-chat").strip()
 
-    engine = "builtin-webcoding"
+    engine = "builtin-l2-sandbox"
     llm_warning: Optional[str] = None
     if resolved_key:
         try:
-            gen_path, title, source_code, summary, chosen_slot = await _call_openai_compatible_llm(
+            gen_path, title, source_code, summary, chosen_slot, manifest = await _call_openai_compatible_llm(
                 prompt, slot, existing_code, resolved_key, resolved_base, resolved_model
             )
             engine = f"llm:{resolved_model}"
         except Exception as exc:
-            llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置 WebCoding 引擎"
-            gen_path, title, source_code, summary, chosen_slot = _offline_synthesize_code(prompt, slot, existing_code)
+            llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置无硬编码微件引擎"
+            gen_path, title, source_code, summary, chosen_slot, manifest = _offline_synthesize_code(prompt, slot, existing_code)
     else:
-        gen_path, title, source_code, summary, chosen_slot = _offline_synthesize_code(prompt, slot, existing_code)
+        gen_path, title, source_code, summary, chosen_slot, manifest = _offline_synthesize_code(prompt, slot, existing_code)
 
     final_slot = slot if slot in ("left", "right") else chosen_slot
     final_path = file_path or gen_path
@@ -394,11 +364,13 @@ async def propose_code_override(
 
     diff = _make_unified_diff(existing_code, source_code, final_path)
     return {
+        "track": "l2_widget",
         "dashboard_id": dashboard_id,
         "slot": final_slot,
         "file_path": final_path,
         "title": title,
         "summary": summary,
+        "manifest": manifest,
         "source_code": source_code,
         "diff": diff,
         "valid": ok,
@@ -417,12 +389,14 @@ def apply_code_override(
     source_code: str,
     summary: str,
     actor: str,
+    manifest: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     ok, errors = validate_override_code(source_code)
     if not ok:
         raise HTTPException(status_code=400, detail="; ".join(errors))
 
     ts = now_ms()
+    manifest_str = json.dumps(manifest or {}, ensure_ascii=False)
     with get_conn() as conn:
         dash = conn.execute("SELECT id, readonly FROM dashboard WHERE id = ?", (dashboard_id,)).fetchone()
         if not dash:
@@ -440,10 +414,10 @@ def apply_code_override(
         conn.execute(
             """
             INSERT OR REPLACE INTO dashboard_code_override
-            (id, dashboard_id, tenant_id, slot, file_path, title, source_code, revision, actor, updated_time)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (oid, dashboard_id, tenant_id, slot, file_path, title, source_code, next_rev, actor, ts),
+            (oid, dashboard_id, tenant_id, slot, file_path, title, manifest_str, source_code, next_rev, actor, ts),
         )
         conn.execute(
             """
@@ -460,6 +434,7 @@ def apply_code_override(
         "slot": slot,
         "file_path": file_path,
         "title": title,
+        "manifest": manifest or {},
         "revision": next_rev,
         "updated_time": ts,
     }
@@ -487,14 +462,15 @@ def rollback_code_override(
         oid = current["id"] if current else f"ovr-{uuid.uuid4().hex[:10]}"
         slot = current["slot"] if current else "left"
         title = current["title"] if current else file_path
+        manifest_str = current["manifest_json"] if (current and "manifest_json" in current.keys()) else "{}"
 
         conn.execute(
             """
             INSERT OR REPLACE INTO dashboard_code_override
-            (id, dashboard_id, tenant_id, slot, file_path, title, source_code, revision, actor, updated_time)
-            VALUES (?, ?, 'tenant-001', ?, ?, ?, ?, ?, ?, ?)
+            (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+            VALUES (?, ?, 'tenant-001', ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (oid, dashboard_id, slot, file_path, title, target["source_code"], next_rev, actor, ts),
+            (oid, dashboard_id, slot, file_path, title, manifest_str, target["source_code"], next_rev, actor, ts),
         )
         conn.execute(
             """
@@ -514,3 +490,136 @@ def delete_code_override(dashboard_id: str, file_path: str) -> Dict[str, Any]:
             (dashboard_id, file_path),
         )
     return {"deleted": cur.rowcount > 0, "dashboard_id": dashboard_id, "file_path": file_path}
+
+
+# =============================================================================
+# Dual-Track AI Router (L1 JSON Patch vs L2 Sandboxed Micro-Widget) + Library
+# =============================================================================
+
+
+def classify_ai_track(prompt: str, explicit_track: str = "auto") -> str:
+    """
+    Route user natural-language request:
+    - L1 (`l1_patch`): layout/structural orchestration (remove/hide/move cards, switch 3D scene,
+      rename screen, switch demo/real mode, add standard telemetry/alarm/three-phase cards).
+    - L2 (`l2_widget`): bespoke domain calculation, cost/tariff accounting, multi-factor health score,
+      energy-saving diagnosis, or custom interactive widget.
+    """
+    if explicit_track in ("l1_patch", "l2_widget"):
+        return explicit_track
+    txt = prompt.strip().lower()
+    l2_keywords = ("峰谷", "电价", "电费", "折算", "成本", "评分", "打分", "健康分", "节能率", "基准cop", "诊断卡", "写一个", "定制算法", "自定义组件", "微件")
+    l1_keywords = ("删除", "移除", "去掉", "隐藏", "移到左", "移到右", "放到左", "放到右", "切换", "场景", "改名为", "重命名", "演示模式", "实时模式", "新增", "加一个", "添加")
+    if any(k in txt for k in l2_keywords) and not any(k in txt for k in ("删除", "移除", "去掉", "移到")):
+        return "l2_widget"
+    if any(k in txt for k in l1_keywords):
+        return "l1_patch"
+    return "l2_widget"
+
+
+async def dual_track_ai_build(
+    dashboard_id: str,
+    prompt: str,
+    track: str = "auto",
+    slot: str = "auto",
+) -> Dict[str, Any]:
+    chosen = classify_ai_track(prompt, track)
+    if chosen == "l1_patch":
+        prop = generate_ai_proposal(dashboard_id, prompt)
+        return {
+            "track": "l1_patch",
+            "dashboard_id": dashboard_id,
+            "valid": prop.valid,
+            "summary": prop.summary,
+            "rationale": prop.rationale,
+            "errors": prop.validation_errors,
+            "patch": [op.model_dump(by_alias=True, exclude_none=True) for op in prop.patch],
+            "diff": prop.diff,
+            "preview_config": prop.preview_config,
+        }
+    l2 = await propose_code_override(dashboard_id=dashboard_id, prompt=prompt, slot=slot)
+    return l2
+
+
+def list_widget_library(tenant_id: str) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM tenant_widget_library WHERE tenant_id = ? ORDER BY updated_time DESC",
+            (tenant_id,),
+        ).fetchall()
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["manifest"] = json.loads(d.get("manifest_json") or "{}")
+        except Exception:
+            d["manifest"] = {}
+        out.append(d)
+    return out
+
+
+def publish_override_to_library(
+    dashboard_id: str,
+    file_path: str,
+    tenant_id: str,
+    actor: str,
+    description: str = "",
+) -> Dict[str, Any]:
+    ts = now_ms()
+    with get_conn() as conn:
+        ov = conn.execute(
+            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND file_path = ? AND tenant_id = ?",
+            (dashboard_id, file_path, tenant_id),
+        ).fetchone()
+        if not ov:
+            raise HTTPException(status_code=404, detail=f"Override '{file_path}' not found on dashboard '{dashboard_id}'")
+        plugin_id = PathLikeStem(file_path)
+        existing = conn.execute(
+            "SELECT id FROM tenant_widget_library WHERE tenant_id = ? AND plugin_id = ?",
+            (tenant_id, plugin_id),
+        ).fetchone()
+        lid = existing["id"] if existing else f"wlib-{uuid.uuid4().hex[:8]}"
+        manifest_str = ov["manifest_json"] if "manifest_json" in ov.keys() else "{}"
+        desc = description.strip() or f"从实例沉淀的无硬编码语义角色微件（{ov['title']}）"
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO tenant_widget_library
+            (id, tenant_id, plugin_id, title, slot, description, manifest_json, source_code, actor, updated_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (lid, tenant_id, plugin_id, ov["title"], ov["slot"], desc, manifest_str, ov["source_code"], actor, ts),
+        )
+    return {"id": lid, "plugin_id": plugin_id, "title": ov["title"], "slot": ov["slot"]}
+
+
+def install_library_widget_to_dashboard(
+    dashboard_id: str,
+    plugin_id: str,
+    tenant_id: str,
+    actor: str,
+    slot_override: Optional[str] = None,
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        lib = conn.execute(
+            "SELECT * FROM tenant_widget_library WHERE tenant_id = ? AND plugin_id = ?",
+            (tenant_id, plugin_id),
+        ).fetchone()
+        if not lib:
+            raise HTTPException(status_code=404, detail=f"Widget plugin '{plugin_id}' not found in library")
+        manifest = json.loads(lib["manifest_json"] or "{}")
+    return apply_code_override(
+        dashboard_id=dashboard_id,
+        tenant_id=tenant_id,
+        slot=slot_override if slot_override in ("left", "right") else lib["slot"],
+        file_path=f"overrides/{plugin_id}.js",
+        title=lib["title"],
+        source_code=lib["source_code"],
+        summary=f"从租户组件库安装微件「{lib['title']}」",
+        actor=actor,
+        manifest=manifest,
+    )
+
+
+def PathLikeStem(file_path: str) -> str:
+    name = file_path.split("/")[-1]
+    return name[:-3] if name.endswith(".js") else name

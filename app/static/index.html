@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3d-ngx 全栈闭环工坊 (3DGS Live Studio)</title>
+  <title>3d-ngx 数字孪生大屏平台（零硬编码模板 + 语义角色 + AI 双轨构建）</title>
   <style>
     :root {
       --bg: #020617;
@@ -31,7 +31,7 @@
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      padding: 10px 16px;
+      padding: 9px 16px;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -65,17 +65,6 @@
     .btn-purple { background: #7c3aed; }
     .btn-red { background: #dc2626; }
     .btn-amber { background: #d97706; }
-    .status-bar {
-      background: rgba(14, 165, 233, 0.14);
-      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
-      color: #7dd3fc;
-      padding: 6px 16px;
-      font-size: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
     .workspace {
       position: relative;
       flex: 1;
@@ -86,23 +75,20 @@
       position: absolute;
       top: 12px;
       bottom: 12px;
-      width: 282px;
+      width: 288px;
       z-index: 12;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      overflow-y: auto;
       pointer-events: none;
+      padding-bottom: 6px;
     }
     .glass-left { left: 12px; }
     .glass-right { right: 12px; }
-    .col {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-height: 0;
-    }
+    .col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
     .card {
-      background: rgba(7, 15, 30, 0.44);
+      background: rgba(7, 15, 30, 0.48);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(56, 189, 248, 0.24);
@@ -110,7 +96,7 @@
       padding: 11px 13px;
       display: flex;
       flex-direction: column;
-      min-height: 0;
+      flex-shrink: 0;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       pointer-events: auto;
     }
@@ -136,18 +122,18 @@
     .card-title > span:first-child { margin-right: auto; }
     .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .kpi-box {
-      background: linear-gradient(145deg, rgba(15, 30, 56, 0.50), rgba(6, 14, 28, 0.28));
+      background: linear-gradient(145deg, rgba(15, 30, 56, 0.52), rgba(6, 14, 28, 0.30));
       border: 1px solid rgba(56, 189, 248, 0.18);
       border-radius: 10px;
-      padding: 9px 10px;
+      padding: 8px 10px;
     }
     .kpi-label { font-size: 11px; color: #94a3b8; }
     .kpi-val {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
-      margin-top: 4px;
+      margin-top: 3px;
       font-variant-numeric: tabular-nums;
-      text-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
     }
     .viewport-wrap {
       position: absolute;
@@ -168,8 +154,8 @@
     .vp-top {
       position: absolute;
       top: 12px;
-      left: 308px;
-      right: 308px;
+      left: 312px;
+      right: 312px;
       display: flex;
       gap: 6px;
       align-items: center;
@@ -182,15 +168,15 @@
       font-size: 11px;
       padding: 3px 8px;
       border-radius: 4px;
-      background: rgba(10, 20, 38, 0.72);
+      background: rgba(10, 20, 38, 0.75);
       border: 1px solid rgba(56, 189, 248, 0.28);
       color: var(--muted);
     }
     .vp-bottom {
       position: absolute;
       bottom: 12px;
-      left: 308px;
-      right: 308px;
+      left: 312px;
+      right: 312px;
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
@@ -211,15 +197,6 @@
       background: rgba(220, 38, 38, 0.9);
       border-color: #fca5a5;
     }
-    .bottom-widgets {
-      display: grid;
-      grid-template-columns: 1.2fr 1fr;
-      gap: 10px;
-      height: 180px;
-    }
-    .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-    .tabs button { flex: 1; padding: 6px 4px; font-size: 11px; }
-    .tabs button.active { background: #0284c7; }
     textarea {
       width: 100%;
       background: #020617;
@@ -240,20 +217,16 @@
       word-break: break-all;
     }
     .scroll-box { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-    .rev-item, .form-group {
+    .rev-item {
       background: #020617;
       border: 1px solid #334155;
       border-radius: 6px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       font-size: 12px;
     }
     .form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
     .form-row label { font-size: 11px; color: var(--muted); }
-    .soc-bar { width: 100%; height: 10px; background: #1e293b; border-radius: 5px; overflow: hidden; margin: 6px 0; }
-    .soc-fill { height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.3s; }
     .diff-box { border: 1px solid #334155; border-radius: 6px; padding: 8px; background: #020617; font-size: 12px; }
-    .vfs-link { background: none; border: none; color: #7dd3fc; padding: 2px 4px; text-align: left; }
-    .kv-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #1e293b; font-size: 12px; }
     .loading-pill {
       position: absolute;
       top: 50%;
@@ -268,7 +241,6 @@
       z-index: 10;
       display: none;
     }
-    /* Full-screen Login Page */
     #loginScreen {
       position: fixed;
       inset: 0;
@@ -280,7 +252,7 @@
       padding: 20px;
     }
     .login-card {
-      width: 440px;
+      width: 450px;
       max-width: 100%;
       background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(56, 189, 248, 0.3);
@@ -328,11 +300,11 @@
     }
     .quick-acct:hover { border-color: #38bdf8; background: rgba(14, 165, 233, 0.14); }
 
-    /* Bottom Slide-Up Device Control Drawer */
+    /* Capability-Driven Bottom Slide-Up Device Control Drawer */
     #deviceDrawer {
       position: absolute;
-      left: 14px;
-      right: 14px;
+      left: 312px;
+      right: 312px;
       bottom: 14px;
       z-index: 20;
       background: rgba(11, 18, 34, 0.95);
@@ -371,29 +343,20 @@
       border: 1px solid #1e293b;
       border-radius: 6px;
       padding: 6px 10px;
-      min-width: 110px;
+      min-width: 108px;
     }
     .drawer-chip .lbl { font-size: 11px; color: #94a3b8; }
     .drawer-chip .val { font-size: 15px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
-    .drawer-actions {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-    .status-dot {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      margin-right: 6px;
-    }
-    /* Tenant Slide-Over Design Studio Drawer */
+    .drawer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+
+    /* Unified Dual-Track AI Studio Drawer */
     #studioRightCol {
       position: fixed;
       top: 52px;
       right: 10px;
       bottom: 10px;
-      width: 375px;
+      width: 392px;
       z-index: 40;
       box-shadow: -12px 0 36px rgba(0, 0, 0, 0.6);
       display: none;
@@ -416,8 +379,8 @@
       top: 58px;
       left: 50%;
       transform: translateX(-50%) translateY(-16px);
-      z-index: 100;
-      background: rgba(15, 23, 42, 0.94);
+      z-index: 120;
+      background: rgba(15, 23, 42, 0.96);
       border: 1px solid #38bdf8;
       border-radius: 8px;
       padding: 8px 16px;
@@ -429,6 +392,7 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
     /* Tenant Management Console */
     .console-shell {
       position: fixed;
@@ -438,7 +402,7 @@
       display: flex;
     }
     .console-sidebar {
-      width: 215px;
+      width: 220px;
       background: #0b1324;
       border-right: 1px solid #1e293b;
       padding: 20px 14px;
@@ -458,25 +422,11 @@
     }
     .console-nav-btn:hover { background: rgba(56, 189, 248, 0.1); color: #f8fafc; }
     .console-nav-btn.active { background: rgba(2, 132, 199, 0.25); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
-    .console-main {
-      flex: 1;
-      padding: 26px 32px;
-      overflow-y: auto;
-    }
-    .console-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-      gap: 12px;
-    }
+    .console-main { flex: 1; padding: 26px 32px; overflow-y: auto; }
+    .console-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; }
     .console-head h2 { font-size: 20px; color: #f8fafc; }
     .console-head p { font-size: 12px; color: #94a3b8; margin-top: 4px; }
-    .card-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
-    }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
     .entity-card {
       background: #0f172a;
       border: 1px solid #1e293b;
@@ -507,13 +457,21 @@
       padding: 20px;
     }
     .modal-box {
-      width: 440px;
+      width: 460px;
       max-width: 100%;
       background: #0f172a;
       border: 1px solid rgba(124, 58, 237, 0.5);
       border-radius: 14px;
       padding: 22px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .sandbox-frame {
+      width: 100%;
+      border: none;
+      background: transparent;
+      display: block;
+      min-height: 62px;
+      overflow: hidden;
     }
   </style>
 </head>
@@ -524,11 +482,11 @@
   <div id="loginScreen">
     <div class="login-card">
       <div>
-        <div class="login-title">3d-ngx 智慧能源 3D 大屏</div>
-        <div class="login-sub">租户登录后通过 AI WebCoding 定制实例大屏；客户登录后直接进入默认展示大屏并可启停设备。</div>
+        <div class="login-title">3d-ngx 数字孪生大屏平台</div>
+        <div class="login-sub">基于声明式模板 + 语义角色自动绑定 + AI 双轨构建（L1 JSON Patch 编排 &amp; L2 隔离沙箱微件），跨客户零硬编码复用。</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <input id="loginUser" class="login-input" placeholder="用户名（zh / kh）" value="zh" />
+        <input id="loginUser" class="login-input" placeholder="用户名（zh / kh / kh2）" value="zh" />
         <input id="loginPass" class="login-input" type="password" placeholder="密码（123456）" value="123456" />
         <button id="btnDoLogin" class="login-btn">登录</button>
         <div id="loginErr" class="login-err"></div>
@@ -537,22 +495,22 @@
         <div class="quick-accounts">
           <button class="quick-acct" data-u="zh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#4ade80;">租户管理员（AI 改屏设计）</div>
-              <div style="font-size:11px;color:#94a3b8;">统一 AI WebCoding 定制大屏 · 设定客户默认首页</div>
+              <div style="font-weight:600;color:#4ade80;">租户管理员（模板库 · 拓扑绑定 · AI 双轨构建）</div>
+              <div style="font-size:11px;color:#94a3b8;">管理多客户大屏 · 实例一键脱敏升格反哺模板库</div>
             </div>
             <span class="badge">zh / 123456</span>
           </button>
           <button class="quick-acct" data-u="kh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#38bdf8;">客户 1：智慧医院后勤客户（已配置大屏）</div>
-              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 数据与客户 2 严格隔离</div>
+              <div style="font-weight:600;color:#38bdf8;">客户 1：智慧医院后勤客户（2 台热泵 · 430kW）</div>
+              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 按设备能力动态生成控台</div>
             </div>
             <span class="badge">kh / 123456</span>
           </button>
           <button class="quick-acct" data-u="kh2" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#fbbf24;">客户 2：科技园物业客户（数据隔离验证）</div>
-              <div style="font-size:11px;color:#94a3b8;">独立隔离客户 · 租户可为其新建专属大屏</div>
+              <div style="font-weight:600;color:#fbbf24;">客户 2：科技园物业客户（3 台热泵 · 700kW）</div>
+              <div style="font-size:11px;color:#94a3b8;">验证同一模板与 AI 微件零改码适配不同设备数与电价</div>
             </div>
             <span class="badge">kh2 / 123456</span>
           </button>
@@ -561,7 +519,7 @@
     </div>
   </div>
 
-  <!-- Full-Screen Tenant Management Console (Templates / Customers / Settings) -->
+  <!-- Full-Screen Tenant Management Console -->
   <div id="tenantConsole" class="console-shell" style="display:none;">
     <aside class="console-sidebar">
       <div style="font-size:16px;font-weight:700;color:#38bdf8;margin-bottom:16px;">3d-ngx 租户控制台</div>
@@ -578,8 +536,8 @@
       <section id="cview-templates" style="display:none;">
         <div class="console-head">
           <div>
-            <h2>基线模板库</h2>
-            <p>所有基线模板保持只读，基于模板为客户创建实例后即可通过 AI WebCoding 自由定制。</p>
+            <h2>声明式基线模板库</h2>
+            <p>所有模板仅定义「区域槽位 + 语义角色契约（Interfaces）」，不含任何具体设备 ID；支持从成熟客户实例脱敏升格沉淀。</p>
           </div>
         </div>
         <div id="templateGrid" class="card-grid"></div>
@@ -590,7 +548,7 @@
         <div class="console-head">
           <div>
             <h2>客户列表</h2>
-            <p>点击任意客户卡片，进入该客户的可视化大屏管理、新建大屏或配置默认展示首页。</p>
+            <p>点击任意客户进入其可视化大屏管理；新建大屏时系统将读取该客户真实场站与子资产拓扑自动完成槽位绑定。</p>
           </div>
         </div>
         <div id="customerGrid" class="card-grid"></div>
@@ -608,17 +566,17 @@
         <div id="customerDashGrid" class="card-grid"></div>
       </section>
 
-      <!-- View 3: System Settings (LLM + Tariff) -->
+      <!-- View 3: System Settings -->
       <section id="cview-settings" style="display:none;">
         <div class="console-head">
           <div>
             <h2>系统基础设置</h2>
-            <p>统一配置 AI WebCoding 大模型接口与基础业务参数，保存后全平台所有大屏实例自动生效。</p>
+            <p>统一收口 AI 双轨引擎大模型配置（场站电价、额定装机等业务属性由平台资产服务端属性动态下发）。</p>
           </div>
         </div>
         <div class="settings-panel">
-          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI WebCoding 大模型配置（兼容 OpenAI 接口）</div>
-          <div class="form-row"><label>API Base URL（留空或无 Key 则使用内置离线引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
+          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI 构建大模型配置（兼容 OpenAI 接口）</div>
+          <div class="form-row"><label>API Base URL（未填 Key 时自动走内置 L1+L2 双轨引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
           <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
           <div class="form-row"><label>模型名称（Model）</label><input id="setLlmModel" placeholder="deepseek-chat / qwen-coder-plus / gpt-4o" /></div>
           <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存系统设置</button>
@@ -627,46 +585,56 @@
     </main>
   </div>
 
-  <!-- Create Dashboard Modal (Template + Site + Region + 3D Scene) -->
+  <!-- Create Dashboard Modal (100% Dynamic Topology: Template + Site + Dynamic Asset Region + Dynamic 3D Catalog) -->
   <div id="createDashModal" class="modal-mask" style="display:none;">
     <div class="modal-box">
-      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:12px;">新建客户可视化大屏</div>
-      <div class="form-row"><label>大屏名称</label><input id="newDashTitle" placeholder="例如：门诊楼空调冷热源与用电大屏" /></div>
+      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:6px;">新建客户可视化大屏（自动语义绑定）</div>
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;">场站、分区域与 3D 资产均从平台实时读取，创建时自动匹配区域内真实设备角色。</div>
+      <div class="form-row"><label>大屏名称</label><input id="newDashTitle" placeholder="例如：科技园集中冷热站运行大屏" /></div>
       <div class="form-row"><label>所属客户</label><select id="newDashCustomer"></select></div>
       <div class="form-row"><label>选择基线模板</label><select id="newDashTemplate"></select></div>
-      <div class="form-row"><label>选择场站</label><select id="newDashSite"></select></div>
-      <div class="form-row">
-        <label>分区域</label>
-        <select id="newDashRegion">
-          <option value="全区总览">全区总览</option>
-          <option value="门诊与办公区">门诊与办公区</option>
-          <option value="冷热源机房区">冷热源机房区</option>
-          <option value="供配电核心区">供配电核心区</option>
-        </select>
-      </div>
-      <div class="form-row"><label>初始 3D 实景底图</label><select id="newDashScene"></select></div>
+      <div class="form-row"><label>选择场站（来自平台根资产）</label><select id="newDashSite"></select></div>
+      <div class="form-row"><label>选择分区域（来自场站 Contains 子资产树）</label><select id="newDashRegion"></select></div>
+      <div class="form-row"><label>初始 3D 实景模型（来自平台模型目录）</label><select id="newDashScene"></select></div>
       <div style="display:flex;gap:8px;margin-top:14px;">
-        <button id="btnConfirmCreateDash" class="btn-purple" style="flex:1;padding:8px;font-weight:600;">创建并进入设计</button>
+        <button id="btnConfirmCreateDash" class="btn-purple" style="flex:1;padding:8px;font-weight:600;">创建并自动绑定进入设计</button>
         <button id="btnCancelCreateDash" style="padding:8px 16px;">取消</button>
       </div>
     </div>
   </div>
 
-  <!-- Minimalist Header (3D Design / Runtime View) -->
+  <!-- Promote Instance to Template Modal -->
+  <div id="promoteModal" class="modal-mask" style="display:none;">
+    <div class="modal-box">
+      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:8px;">📦 脱敏升格为新基线模板</div>
+      <div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:12px;">系统将自动剥离当前实例中的客户、场站与具体设备 ID，保留全部声明式区域卡片与 L2 沙箱微件，存入租户模板库供所有客户复用。</div>
+      <div class="form-row"><label>新模板名称</label><input id="promoteTplTitle" placeholder="例如：医院与园区冷热站精选模板 v2" /></div>
+      <div class="form-row"><label>模板适用说明</label><input id="promoteTplDesc" placeholder="包含定制电费核算与群控卡片，适配任意台数主机" /></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button id="btnConfirmPromote" class="btn-green" style="flex:1;padding:8px;font-weight:600;">确认沉淀至模板库</button>
+        <button id="btnCancelPromote" style="padding:8px 16px;">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header (3D Design / Pure Customer Runtime View) -->
   <header>
     <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;">← 返回控制台</button>
     <span class="brand" id="brandTitle">3d-ngx 租户工作台</span>
     <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回上级</button>
     <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
+    <span id="scopeBadge" class="badge" style="color:#7dd3fc;">全域拓扑</span>
     <select id="dashboardSelect" class="tenant-only" title="切换大屏实例"></select>
-    <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生可编辑实例</button>
+    <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生客户实例</button>
     <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
-    <button class="btn-purple tenant-only" id="btnToggleStudio" style="margin-left:auto;">✨ AI 改屏 / WebCoding</button>
+    <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
+    <button class="btn-purple tenant-only" id="btnToggleStudio" style="margin-left:auto;">✨ AI 双轨构建</button>
+    <span class="badge" id="wsBadge" style="color:#4ade80;">连接中</span>
     <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;">--</span>
     <button id="btnLogout" style="background:#334155;">退出</button>
   </header>
 
-  <!-- Full-Bleed 3D Viewport with Clean Translucent Glass Columns -->
+  <!-- Full-Bleed 3D Viewport + 100% Declarative Glass Columns (Zero Hardcoded Cards!) -->
   <div class="workspace" id="mainWorkspace">
     <div class="viewport-wrap" id="viewportFull">
       <canvas id="glCanvas"></canvas>
@@ -678,120 +646,67 @@
         <span class="badge" id="splatInfoBadge">3D: --</span>
       </div>
 
-      <!-- Bottom Slide-Up Device Control Drawer -->
-      <div id="deviceDrawer" style="left:308px;right:308px;">
+      <!-- Capability-Driven Bottom Control Drawer (Zero Hardcoded Controls!) -->
+      <div id="deviceDrawer">
         <div class="drawer-header">
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <strong id="drawerDevName" style="font-size:15px;color:#38bdf8;">⚡ 设备控制</strong>
             <span id="drawerStatusPill" class="badge" style="color:#4ade80;border-color:#16a34a;">● 运行中</span>
+            <span id="drawerCapBadge" class="badge" style="font-size:10px;">能力驱动</span>
           </div>
           <button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕</button>
         </div>
         <div class="drawer-metrics" id="drawerMetrics"></div>
-        <div class="drawer-actions" style="flex-wrap:wrap;">
-          <button id="btnDevStart" class="btn-green" style="padding:6px 16px;font-weight:600;">▶ 启动</button>
-          <button id="btnDevStop" class="btn-red" style="padding:6px 16px;font-weight:600;">■ 停止</button>
-          <span id="chillerExtraControls" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button id="btnModeCool" class="btn-primary" style="padding:6px 10px;">❄ 制冷</button>
-            <button id="btnModeHeat" class="btn-amber" style="padding:6px 10px;">☀ 制热</button>
-            <button id="btnSpDown" style="padding:6px 9px;">-0.5°C</button>
-            <button id="btnSpUp" style="padding:6px 9px;">+0.5°C</button>
-            <button id="btnResetFault" style="padding:6px 10px;background:#7c3aed;">↺ 复位</button>
-          </span>
-          <span id="drawerRpcFeedback" style="font-size:12px;color:#94a3b8;margin-left:6px;"></span>
-        </div>
+        <div class="drawer-actions" id="drawerDynamicActions"></div>
       </div>
     </div>
 
-    <!-- Left Translucent Column: Power Quality & Consumption -->
-    <div class="glass-col glass-left" id="leftGlassCol">
-      <div class="card">
-        <div class="card-title"><span>电能质量与用电总览</span><span id="wsBadge" class="badge">连接中</span></div>
-        <div class="kpi-grid">
-          <div class="kpi-box"><div class="kpi-label">总有功功率</div><div class="kpi-val" style="color:#38bdf8" id="kpiLoad">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">空调总耗电</div><div class="kpi-val" style="color:#4ade80" id="kpiHvacPower">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">频率 / 功率因数</div><div class="kpi-val" style="color:#c084fc;font-size:14px;" id="kpiPf">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">累计有功电能</div><div class="kpi-val" style="color:#fbbf24;font-size:15px;" id="kpiTotalKwh">--</div></div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11px;">
-          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">电压不平衡(&lt;2%)</span><div style="font-weight:700;margin-top:2px;" id="kpiVUnbal">-- %</div></div>
-          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">谐波 THDu(&lt;5%)</span><div style="font-weight:700;margin-top:2px;" id="kpiThdu">-- %</div></div>
-          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">实时需量</span><div style="font-weight:700;margin-top:2px;color:#38bdf8;" id="kpiDemand">-- kW</div></div>
-          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">暂降事件</span><div style="font-weight:700;margin-top:2px;color:#fbbf24;" id="kpiSag">-- 次</div></div>
-        </div>
-      </div>
+    <!-- Left & Right Glass Columns: 100% Rendered from Declarative `widgets[]` + Sandboxed L2 Plugins -->
+    <div class="glass-col glass-left" id="leftGlassCol"></div>
+    <div class="glass-col glass-right" id="rightGlassCol"></div>
 
-      <div class="card">
-        <div class="card-title"><span>总有功 vs 空调耗电趋势</span></div>
-        <svg id="trendSvg" width="100%" height="106" viewBox="0 0 260 106" preserveAspectRatio="none"></svg>
-      </div>
-
-      <div class="card" style="flex:1;overflow-y:auto;">
-        <div class="card-title"><span>分项用电分布</span></div>
-        <svg id="barChartSvg" width="100%" height="112" viewBox="0 0 260 112" style="flex-shrink:0;"></svg>
-        <div id="codeOverrideLeft" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
-      </div>
-    </div>
-
-    <!-- Right Translucent Column: HVAC Heat Pumps & Alarms -->
-    <div class="glass-col glass-right" id="rightGlassCol">
-      <div class="card">
-        <div class="card-title"><span>风冷热泵指标</span><span class="badge" id="chillerModeBadge">制冷 · 7.0°C</span></div>
-        <div class="kpi-grid">
-          <div class="kpi-box"><div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div><div class="kpi-val" style="color:#38bdf8" id="kpiCoolLoad">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">机组综合 COP</div><div class="kpi-val" style="color:#4ade80" id="kpiCop">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">系统出水温度</div><div class="kpi-val" style="color:#60a5fa" id="kpiChilledTemp">--</div></div>
-          <div class="kpi-box"><div class="kpi-label">系统进水温度</div><div class="kpi-val" style="color:#fb923c" id="kpiHotTemp">--</div></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title"><span>负载率与排气温度</span></div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <svg id="socGaugeSvg" width="80" height="80" viewBox="0 0 100 100" style="flex-shrink:0;"></svg>
-          <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-            <div style="font-size:11px;color:#94a3b8;">1# 压缩机排气温度</div>
-            <div style="font-size:15px;font-weight:700;color:#f8fafc;" id="invTempVal">-- °C</div>
-            <div style="font-size:11px;font-weight:600;" id="alarmStatusVal">● 运行正常</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="flex:1;min-height:110px;">
-        <div class="card-title"><span>设备实时告警</span></div>
-        <div class="scroll-box" id="tbAlarmList" style="gap:6px;"></div>
-      </div>
-
-      <div class="card" style="max-height:185px;overflow-y:auto;">
-        <div class="card-title"><span>受控设备（点击控台）</span></div>
-        <div id="codeOverrideRight" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
-        <div class="scroll-box" id="deviceQuickList" style="gap:5px;"></div>
-      </div>
-    </div>
-
-    <!-- Unified Tenant AI WebCoding Drawer (Zero Cluttered Tabs!) -->
+    <!-- Unified Tenant Dual-Track AI Studio Drawer (L1 JSON Patch + L2 Isolated Sandbox Widget + Library) -->
     <div class="col tenant-only" id="studioRightCol">
-      <div class="card" style="flex:1;background:rgba(10,18,34,0.94);border-color:#7c3aed;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <strong style="font-size:14px;color:#c084fc;">✨ AI 改屏 · WebCoding</strong>
+      <div class="card" style="flex:1;background:rgba(10,18,34,0.95);border-color:#7c3aed;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:14px;color:#c084fc;">✨ AI 双轨构建（L1 编排 + L2 沙箱微件）</strong>
           <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">✕</button>
         </div>
         <div class="scroll-box" style="gap:9px;">
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比" style="font-size:11px;padding:4px 8px;">💰 峰谷电费卡</button>
-            <button class="wc-tpl-btn" data-slot="right" data-prompt="写一个冷热源能效诊断与节能率卡片，对比基准COP算节电功率并加按钮打开1#热泵控台" style="font-size:11px;padding:4px 8px;">⚡ 能效节能卡</button>
-            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个电能质量健康综合评分卡片，结合不平衡度、谐波和功率因数打0-100分" style="font-size:11px;padding:4px 8px;">🛡 电能评分卡</button>
+          <div style="font-size:11px;color:#94a3b8;line-height:1.45;">
+            <strong>L1 声明式编排</strong>：增删改移整屏卡片、切场景（零代码 JSON Patch）<br/>
+            <strong>L2 隔离沙箱微件</strong>：基于语义角色（<code>roles</code>）与场站属性（<code>siteAttrs</code>）生成定制卡片，运行于无同源权限 <code>iframe sandbox</code>
           </div>
-          <textarea id="wcPrompt" rows="3" placeholder="用自然语言描述你想给当前大屏定制的卡片或业务逻辑...">写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比</textarea>
-          <button class="btn-purple" id="btnWcPropose" style="padding:8px;font-weight:600;">✨ AI 生成并实时预览</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="把区域实时设备告警卡片移到左侧栏，并在右侧新增一个循环水泵群总功率卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">⇄ L1 编排布局</button>
+            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="删除分项用电分布卡片，并在左侧新增一个三相电压与电流对称监测卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 替换基础卡</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">💰 L2 峰谷电费微件</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个冷热源群控能效诊断微件，聚合全部主机 COP 对比场站基准并支持调优控台" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">⚡ L2 群控节能微件</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个电能质量健康综合评分微件，结合场站不平衡度与谐波限值打 0-100 分" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">🛡 L2 电能评分微件</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="aiTrackSelect" style="flex:1;">
+              <option value="auto">智能路由（自动选择 L1 编排 / L2 微件）</option>
+              <option value="l1_patch">强制 L1：声明式 JSON Patch 编排</option>
+              <option value="l2_widget">强制 L2：隔离沙箱语义微件</option>
+            </select>
+          </div>
+          <textarea id="wcPrompt" rows="3" placeholder="输入整屏布局修改或定制业务微件需求...">写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率</textarea>
+          <button class="btn-purple" id="btnWcPropose" style="padding:8px;font-weight:600;">✨ AI 构建并实时热预览</button>
           <div id="wcProposalContainer"></div>
 
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已发布组件</div>
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已挂载 L2 沙箱微件（可沉淀复用）</div>
             <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
+
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">版本回滚</div>
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">📚 租户可复用微件库（跨客户一键安装）</div>
+            <div id="wcLibraryList" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+
+          <div style="border-top:1px solid #1e293b;padding-top:8px;">
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">版本历史与一键回滚（L1 布局 &amp; L2 微件）</div>
             <div id="wcRevList" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
         </div>
@@ -801,95 +716,56 @@
 
   <script>
     // =========================================================================
-    // 1. Minimal Matrix Math + Real WebGL2 3DGS (.splat) Renderer with LRU Cache
+    // 1. WebGL2 3DGS (.splat) + Binary glTF (.glb) Renderers with LRU Cache
     // =========================================================================
     function mat4Perspective(fovRad, aspect, near, far) {
       const f = 1.0 / Math.tan(fovRad / 2);
       const nf = 1 / (near - far);
-      return new Float32Array([
-        f / aspect, 0, 0, 0,
-        0, f, 0, 0,
-        0, 0, (far + near) * nf, -1,
-        0, 0, (2 * far * near) * nf, 0,
-      ]);
+      return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, (2 * far * near) * nf, 0]);
     }
-
     function mat4LookAt(eye, target, up) {
       let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
       let len = Math.hypot(zx, zy, zz) || 1;
       zx /= len; zy /= len; zz /= len;
-      let xx = up[1] * zz - up[2] * zy;
-      let xy = up[2] * zx - up[0] * zz;
-      let xz = up[0] * zy - up[1] * zx;
+      let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
       len = Math.hypot(xx, xy, xz) || 1;
       xx /= len; xy /= len; xz /= len;
       const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
       return new Float32Array([
-        xx, yx, zx, 0,
-        xy, yy, zy, 0,
-        xz, yz, zz, 0,
+        xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
         -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
         -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
-        -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
-        1,
+        -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1,
       ]);
     }
-
     function mat4Mul(a, b) {
       const out = new Float32Array(16);
       for (let i = 0; i < 4; i++) {
         for (let j = 0; j < 4; j++) {
-          out[j * 4 + i] =
-            a[0 * 4 + i] * b[j * 4 + 0] +
-            a[1 * 4 + i] * b[j * 4 + 1] +
-            a[2 * 4 + i] * b[j * 4 + 2] +
-            a[3 * 4 + i] * b[j * 4 + 3];
+          out[j * 4 + i] = a[0 * 4 + i] * b[j * 4 + 0] + a[1 * 4 + i] * b[j * 4 + 1] + a[2 * 4 + i] * b[j * 4 + 2] + a[3 * 4 + i] * b[j * 4 + 3];
         }
       }
       return out;
     }
-
     function projectPoint(mvp, x, y, z, w, h) {
       const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
       const cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
       const cz = mvp[2] * x + mvp[6] * y + mvp[10] * z + mvp[14];
       const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
       if (cw <= 0.1) return null;
-      return {
-        sx: (cx / cw * 0.5 + 0.5) * w,
-        sy: (1.0 - (cy / cw * 0.5 + 0.5)) * h,
-        depth: cz / cw,
-        w: cw,
-      };
+      return { sx: (cx / cw * 0.5 + 0.5) * w, sy: (1.0 - (cy / cw * 0.5 + 0.5)) * h, depth: cz / cw, w: cw };
     }
-
-    const _f32View = new Float32Array(1);
-    const _u32View = new Uint32Array(_f32View.buffer);
+    const _f32View = new Float32Array(1), _u32View = new Uint32Array(_f32View.buffer);
     function floatToHalf(val) {
       _f32View[0] = val;
-      const x = _u32View[0];
-      const sign = (x >> 16) & 0x8000;
-      let exp = ((x >> 23) & 0xff) - 112;
-      let mant = x & 0x7fffff;
-      if (exp <= 0) {
-        if (exp < -10) return sign;
-        mant = (mant | 0x800000) >> (1 - exp);
-        return sign | ((mant + 0x1000) >> 13);
-      }
+      const x = _u32View[0], sign = (x >> 16) & 0x8000;
+      let exp = ((x >> 23) & 0xff) - 112, mant = x & 0x7fffff;
+      if (exp <= 0) { if (exp < -10) return sign; mant = (mant | 0x800000) >> (1 - exp); return sign | ((mant + 0x1000) >> 13); }
       if (exp >= 31) return sign | 0x7bff;
       return sign | (exp << 10) | ((mant + 0x1000) >> 13);
     }
-    function packHalf2x16(a, b) {
-      return (floatToHalf(a) & 0xffff) | ((floatToHalf(b) & 0xffff) << 16);
-    }
+    function packHalf2x16(a, b) { return (floatToHalf(a) & 0xffff) | ((floatToHalf(b) & 0xffff) << 16); }
 
-    /**
-     * Full-resolution WebGL2 3D Gaussian Splatting Renderer:
-     * - Exact 3D rotation + scale -> 3D covariance matrix (stored in RGBA32UI texture)
-     * - EWA Splatting 2D screen-space ellipse Jacobian projection on instanced quads
-     * - Real-time 16-bit counting sort (back-to-front) for crisp alpha blending
-     * - True LRU GPU resource cache
-     */
     class WebGLSplatRenderer {
       constructor(canvas) {
         this.canvas = canvas;
@@ -901,108 +777,49 @@
         this.countsBuf = new Uint32Array(65536);
         this._initShaders();
       }
-
       _initShaders() {
         const gl = this.gl;
         if (!gl) return;
         const vs = `#version 300 es
-          precision highp float;
-          precision highp int;
-
-          uniform highp usampler2D uTexture;
-          uniform mat4 uProj;
-          uniform mat4 uView;
-          uniform vec2 uViewport;
-
-          in vec2 aQuad;
-          in int aIndex;
-
-          out vec4 vColor;
-          out vec2 vPos;
-
+          precision highp float; precision highp int;
+          uniform highp usampler2D uTexture; uniform mat4 uProj; uniform mat4 uView; uniform vec2 uViewport;
+          in vec2 aQuad; in int aIndex; out vec4 vColor; out vec2 vPos;
           void main() {
             uvec4 cen = texelFetch(uTexture, ivec2((uint(aIndex) & 0x3ffu) << 1, uint(aIndex) >> 10), 0);
             vec4 cam = uView * vec4(uintBitsToFloat(cen.xyz), 1.0);
             vec4 pos2d = uProj * cam;
-
             float clip = 1.2 * pos2d.w;
             if (cam.z > -0.15 || pos2d.z < -clip || pos2d.x < -clip || pos2d.x > clip || pos2d.y < -clip || pos2d.y > clip) {
-              gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-              return;
+              gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return;
             }
-
             uvec4 cov = texelFetch(uTexture, ivec2(((uint(aIndex) & 0x3ffu) << 1) | 1u, uint(aIndex) >> 10), 0);
-            vec2 u1 = unpackHalf2x16(cov.x);
-            vec2 u2 = unpackHalf2x16(cov.y);
-            vec2 u3 = unpackHalf2x16(cov.z);
-            mat3 Vrk = mat3(
-              u1.x, u1.y, u2.x,
-              u1.y, u2.y, u3.x,
-              u2.x, u3.x, u3.y
-            );
-
+            vec2 u1 = unpackHalf2x16(cov.x), u2 = unpackHalf2x16(cov.y), u3 = unpackHalf2x16(cov.z);
+            mat3 Vrk = mat3(u1.x, u1.y, u2.x, u1.y, u2.y, u3.x, u2.x, u3.x, u3.y);
             vec2 focal = vec2(uProj[0][0] * uViewport.x * 0.5, uProj[1][1] * uViewport.y * 0.5);
-            mat3 J = mat3(
-              focal.x / cam.z, 0.0, 0.0,
-              0.0, focal.y / cam.z, 0.0,
-              -(focal.x * cam.x) / (cam.z * cam.z), -(focal.y * cam.y) / (cam.z * cam.z), 0.0
-            );
+            mat3 J = mat3(focal.x / cam.z, 0.0, 0.0, 0.0, focal.y / cam.z, 0.0, -(focal.x * cam.x) / (cam.z * cam.z), -(focal.y * cam.y) / (cam.z * cam.z), 0.0);
             mat3 T = J * mat3(uView);
             mat3 cov2d = T * Vrk * transpose(T);
-
             float mid = (cov2d[0][0] + cov2d[1][1]) * 0.5 + 0.3;
             float radius = length(vec2((cov2d[0][0] - cov2d[1][1]) * 0.5, cov2d[0][1]));
-            float lambda1 = mid + radius;
-            float lambda2 = max(mid - radius, 0.1);
-
-            if (lambda2 <= 0.0) {
-              gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-              return;
-            }
-
+            float lambda1 = mid + radius, lambda2 = max(mid - radius, 0.1);
+            if (lambda2 <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
             vec2 diagonalVector = normalize(vec2(cov2d[0][1], lambda1 - cov2d[0][0] - 0.3));
             if (any(isnan(diagonalVector))) diagonalVector = vec2(1.0, 0.0);
             vec2 majorAxis = min(sqrt(2.0 * lambda1), 1024.0) * diagonalVector;
             vec2 minorAxis = min(sqrt(2.0 * lambda2), 1024.0) * vec2(diagonalVector.y, -diagonalVector.x);
-
-            vColor = vec4(
-              float(cov.w & 0xffu) / 255.0,
-              float((cov.w >> 8u) & 0xffu) / 255.0,
-              float((cov.w >> 16u) & 0xffu) / 255.0,
-              float((cov.w >> 24u) & 0xffu) / 255.0
-            );
+            vColor = vec4(float(cov.w & 0xffu) / 255.0, float((cov.w >> 8u) & 0xffu) / 255.0, float((cov.w >> 16u) & 0xffu) / 255.0, float((cov.w >> 24u) & 0xffu) / 255.0);
             vPos = aQuad;
-
             vec2 vCenter = vec2(pos2d) / pos2d.w;
-            gl_Position = vec4(
-              vCenter + aQuad.x * majorAxis / uViewport + aQuad.y * minorAxis / uViewport,
-              0.0,
-              1.0
-            );
-          }
-        `;
+            gl_Position = vec4(vCenter + aQuad.x * majorAxis / uViewport + aQuad.y * minorAxis / uViewport, 0.0, 1.0);
+          }`;
         const fs = `#version 300 es
-          precision highp float;
-          in vec4 vColor;
-          in vec2 vPos;
-          out vec4 outColor;
+          precision highp float; in vec4 vColor; in vec2 vPos; out vec4 outColor;
           void main() {
-            float A = -dot(vPos, vPos);
-            if (A < -4.0) discard;
-            float B = exp(A) * vColor.a;
-            if (B < 0.004) discard;
+            float A = -dot(vPos, vPos); if (A < -4.0) discard;
+            float B = exp(A) * vColor.a; if (B < 0.004) discard;
             outColor = vec4(vColor.rgb * B, B);
-          }
-        `;
-        const compile = (type, src) => {
-          const sh = gl.createShader(type);
-          gl.shaderSource(sh, src);
-          gl.compileShader(sh);
-          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-            console.error("3DGS Shader error:", gl.getShaderInfoLog(sh));
-          }
-          return sh;
-        };
+          }`;
+        const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
         gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
         gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
@@ -1014,138 +831,69 @@
         this.uViewport = gl.getUniformLocation(prog, "uViewport");
         this.aQuad = gl.getAttribLocation(prog, "aQuad");
         this.aIndex = gl.getAttribLocation(prog, "aIndex");
-
         this.quadBuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, 2, 2, -2, 2]), gl.STATIC_DRAW);
       }
-
-      setMaxLru(n) {
-        this.maxLru = Math.max(1, n || 3);
-      }
-
+      setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
       async loadSplat(url) {
         if (!this.gl || !url) return null;
         if (this.lruCache.has(url)) {
-          const entry = this.lruCache.get(url);
-          this.lruCache.delete(url);
-          this.lruCache.set(url, entry);
-          this.activeKey = url;
-          this.lastSortDir = null;
-          return entry;
+          const e = this.lruCache.get(url);
+          this.lruCache.delete(url); this.lruCache.set(url, e);
+          this.activeKey = url; this.lastSortDir = null; return e;
         }
-
         const pill = document.getElementById("loadingPill");
         pill.style.display = "block";
-        pill.textContent = `正在加载全分辨率 3DGS 高斯泼溅模型 (${url.split("/").pop()})...`;
+        pill.textContent = `正在加载 3DGS 模型 (${url.split("/").pop()})...`;
         try {
           const resp = await fetch(url, { cache: "no-store" });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const buf = await resp.arrayBuffer();
-          const entry = this._uploadSplatBuffer(buf, url);
-
+          const entry = this._uploadSplatBuffer(await resp.arrayBuffer(), url);
           while (this.lruCache.size >= this.maxLru) {
             const oldestKey = this.lruCache.keys().next().value;
             const old = this.lruCache.get(oldestKey);
-            if (old) {
-              this.gl.deleteTexture(old.tex);
-              this.gl.deleteBuffer(old.indexBuf);
-              this.gl.deleteVertexArray(old.vao);
-            }
+            if (old) { this.gl.deleteTexture(old.tex); this.gl.deleteBuffer(old.indexBuf); this.gl.deleteVertexArray(old.vao); }
             this.lruCache.delete(oldestKey);
           }
           this.lruCache.set(url, entry);
-          this.activeKey = url;
-          this.lastSortDir = null;
-          return entry;
-        } finally {
-          pill.style.display = "none";
-        }
+          this.activeKey = url; this.lastSortDir = null; return entry;
+        } finally { pill.style.display = "none"; }
       }
-
       _uploadSplatBuffer(arrayBuffer, url) {
-        const gl = this.gl;
-        const count = Math.floor(arrayBuffer.byteLength / 32);
-        const f32 = new Float32Array(arrayBuffer);
-        const u8 = new Uint8Array(arrayBuffer);
-
+        const gl = this.gl, count = Math.floor(arrayBuffer.byteLength / 32);
+        const f32 = new Float32Array(arrayBuffer), u8 = new Uint8Array(arrayBuffer);
         const sampleStep = Math.max(1, Math.floor(count / 4000));
         const xs = [], ys = [], zs = [];
         for (let i = 0; i < count; i += sampleStep) {
-          const fi = i * 8;
-          const x = f32[fi], y = f32[fi + 1], z = f32[fi + 2];
-          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-            xs.push(x); ys.push(y); zs.push(z);
-          }
+          const fi = i * 8, x = f32[fi], y = f32[fi + 1], z = f32[fi + 2];
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) { xs.push(x); ys.push(y); zs.push(z); }
         }
         xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
         const q = (arr, p) => arr[Math.floor(arr.length * p)] || 0;
         const cx = q(xs, 0.5), cy = q(ys, 0.5), cz = q(zs, 0.5);
-        const span = Math.max(
-          q(xs, 0.92) - q(xs, 0.08),
-          q(ys, 0.92) - q(ys, 0.08),
-          q(zs, 0.92) - q(zs, 0.08),
-          0.001,
-        );
-        const normScale = 5.6 / span;
-        const flipY = (url.includes("park_overview") || url.includes("hospital_campus")) ? -1.0 : 1.0;
-
-        const texW = 2048;
-        const texH = Math.ceil((2 * count) / texW);
-        const texData = new Uint32Array(texW * texH * 4);
-        const texF32 = new Float32Array(texData.buffer);
+        const span = Math.max(q(xs, 0.92) - q(xs, 0.08), q(ys, 0.92) - q(ys, 0.08), q(zs, 0.92) - q(zs, 0.08), 0.001);
+        const normScale = 5.6 / span, flipY = (url.includes("park_overview") || url.includes("hospital_campus")) ? -1.0 : 1.0;
+        const texW = 2048, texH = Math.ceil((2 * count) / texW);
+        const texData = new Uint32Array(texW * texH * 4), texF32 = new Float32Array(texData.buffer);
         const posArr = new Float32Array(count * 3);
-
         for (let i = 0; i < count; i++) {
-          const fi = i * 8;
-          const bi = i * 32;
-          const px = (f32[fi + 0] - cx) * normScale;
-          const py = (f32[fi + 1] - cy) * normScale * flipY;
-          const pz = (f32[fi + 2] - cz) * normScale;
-          posArr[i * 3 + 0] = px;
-          posArr[i * 3 + 1] = py;
-          posArr[i * 3 + 2] = pz;
-
-          texF32[8 * i + 0] = px;
-          texF32[8 * i + 1] = py;
-          texF32[8 * i + 2] = pz;
-
-          const sx = f32[fi + 3] * normScale;
-          const sy = f32[fi + 4] * normScale;
-          const sz = f32[fi + 5] * normScale;
-          let r0 = (u8[bi + 28] - 128) / 128;
-          let r1 = (u8[bi + 29] - 128) / 128;
-          let r2 = (u8[bi + 30] - 128) / 128;
-          let r3 = (u8[bi + 31] - 128) / 128;
+          const fi = i * 8, bi = i * 32;
+          const px = (f32[fi] - cx) * normScale, py = (f32[fi + 1] - cy) * normScale * flipY, pz = (f32[fi + 2] - cz) * normScale;
+          posArr[i * 3] = px; posArr[i * 3 + 1] = py; posArr[i * 3 + 2] = pz;
+          texF32[8 * i] = px; texF32[8 * i + 1] = py; texF32[8 * i + 2] = pz;
+          const sx = f32[fi + 3] * normScale, sy = f32[fi + 4] * normScale, sz = f32[fi + 5] * normScale;
+          let r0 = (u8[bi + 28] - 128) / 128, r1 = (u8[bi + 29] - 128) / 128, r2 = (u8[bi + 30] - 128) / 128, r3 = (u8[bi + 31] - 128) / 128;
           const qLen = Math.hypot(r0, r1, r2, r3) || 1;
           r0 /= qLen; r1 /= qLen; r2 /= qLen; r3 /= qLen;
-
-          const m00 = (1 - 2 * (r2 * r2 + r3 * r3)) * sx;
-          const m01 = (2 * (r1 * r2 - r0 * r3)) * sy;
-          const m02 = (2 * (r1 * r3 + r0 * r2)) * sz;
-
-          const m10 = (2 * (r1 * r2 + r0 * r3)) * sx * flipY;
-          const m11 = (1 - 2 * (r1 * r1 + r3 * r3)) * sy * flipY;
-          const m12 = (2 * (r2 * r3 - r0 * r1)) * sz * flipY;
-
-          const m20 = (2 * (r1 * r3 - r0 * r2)) * sx;
-          const m21 = (2 * (r2 * r3 + r0 * r1)) * sy;
-          const m22 = (1 - 2 * (r1 * r1 + r2 * r2)) * sz;
-
-          const s00 = (m00 * m00 + m01 * m01 + m02 * m02) * 4.0;
-          const s01 = (m00 * m10 + m01 * m11 + m02 * m12) * 4.0;
-          const s02 = (m00 * m20 + m01 * m21 + m02 * m22) * 4.0;
-          const s11 = (m10 * m10 + m11 * m11 + m12 * m12) * 4.0;
-          const s12 = (m10 * m20 + m11 * m21 + m12 * m22) * 4.0;
-          const s22 = (m20 * m20 + m21 * m21 + m22 * m22) * 4.0;
-
-          texData[8 * i + 4] = packHalf2x16(s00, s01);
-          texData[8 * i + 5] = packHalf2x16(s02, s11);
-          texData[8 * i + 6] = packHalf2x16(s12, s22);
-          texData[8 * i + 7] =
-            u8[bi + 24] | (u8[bi + 25] << 8) | (u8[bi + 26] << 16) | (u8[bi + 27] << 24);
+          const m00 = (1 - 2 * (r2 * r2 + r3 * r3)) * sx, m01 = (2 * (r1 * r2 - r0 * r3)) * sy, m02 = (2 * (r1 * r3 + r0 * r2)) * sz;
+          const m10 = (2 * (r1 * r2 + r0 * r3)) * sx * flipY, m11 = (1 - 2 * (r1 * r1 + r3 * r3)) * sy * flipY, m12 = (2 * (r2 * r3 - r0 * r1)) * sz * flipY;
+          const m20 = (2 * (r1 * r3 - r0 * r2)) * sx, m21 = (2 * (r2 * r3 + r0 * r1)) * sy, m22 = (1 - 2 * (r1 * r1 + r2 * r2)) * sz;
+          texData[8 * i + 4] = packHalf2x16((m00 * m00 + m01 * m01 + m02 * m02) * 4, (m00 * m10 + m01 * m11 + m02 * m12) * 4);
+          texData[8 * i + 5] = packHalf2x16((m00 * m20 + m01 * m21 + m02 * m22) * 4, (m10 * m10 + m11 * m11 + m12 * m12) * 4);
+          texData[8 * i + 6] = packHalf2x16((m10 * m20 + m11 * m21 + m12 * m22) * 4, (m20 * m20 + m21 * m21 + m22 * m22) * 4);
+          texData[8 * i + 7] = u8[bi + 24] | (u8[bi + 25] << 8) | (u8[bi + 26] << 16) | (u8[bi + 27] << 24);
         }
-
         const tex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1153,46 +901,26 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, texW, texH, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texData);
-
         const sortedIndices = new Int32Array(count);
         for (let i = 0; i < count; i++) sortedIndices[i] = i;
-
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
-
         gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
         gl.enableVertexAttribArray(this.aQuad);
         gl.vertexAttribPointer(this.aQuad, 2, gl.FLOAT, false, 0, 0);
-
         const indexBuf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, indexBuf);
         gl.bufferData(gl.ARRAY_BUFFER, sortedIndices, gl.DYNAMIC_DRAW);
         gl.enableVertexAttribArray(this.aIndex);
         gl.vertexAttribIPointer(this.aIndex, 1, gl.INT, 0, 0);
         gl.vertexAttribDivisor(this.aIndex, 1);
-
         gl.bindVertexArray(null);
-        return {
-          vao,
-          tex,
-          indexBuf,
-          posArr,
-          depths: new Int32Array(count),
-          sortedIndices,
-          count,
-          totalRaw: count,
-          url,
-        };
+        return { vao, tex, indexBuf, posArr, depths: new Int32Array(count), sortedIndices, count, totalRaw: count, url };
       }
-
       _sortBackToFront(entry, view) {
         const vx = view[2], vy = view[6], vz = view[10];
-        if (this.lastSortDir) {
-          const dot = vx * this.lastSortDir[0] + vy * this.lastSortDir[1] + vz * this.lastSortDir[2];
-          if (dot > 0.9992) return;
-        }
+        if (this.lastSortDir && vx * this.lastSortDir[0] + vy * this.lastSortDir[1] + vz * this.lastSortDir[2] > 0.9992) return;
         this.lastSortDir = [vx, vy, vz];
-
         const { posArr, depths, sortedIndices, count } = entry;
         let minD = Infinity, maxD = -Infinity;
         for (let i = 0; i < count; i++) {
@@ -1201,120 +929,60 @@
           if (depths[i] < minD) minD = depths[i];
           if (depths[i] > maxD) maxD = depths[i];
         }
-
-        const counts = this.countsBuf;
-        counts.fill(0);
-        const range = maxD - minD || 1;
-        const scale = 65535 / range;
-        for (let i = 0; i < count; i++) {
-          const bucket = Math.max(0, Math.min(65535, ((depths[i] - minD) * scale) | 0));
-          depths[i] = bucket;
-          counts[bucket]++;
-        }
+        const counts = this.countsBuf; counts.fill(0);
+        const scale = 65535 / ((maxD - minD) || 1);
+        for (let i = 0; i < count; i++) { const b = Math.max(0, Math.min(65535, ((depths[i] - minD) * scale) | 0)); depths[i] = b; counts[b]++; }
         let total = 0;
-        for (let b = 0; b < 65536; b++) {
-          const c = counts[b];
-          counts[b] = total;
-          total += c;
-        }
-        for (let i = 0; i < count; i++) {
-          sortedIndices[counts[depths[i]]++] = i;
-        }
-
-        const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, entry.indexBuf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, sortedIndices);
+        for (let b = 0; b < 65536; b++) { const c = counts[b]; counts[b] = total; total += c; }
+        for (let i = 0; i < count; i++) sortedIndices[counts[depths[i]]++] = i;
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, entry.indexBuf);
+        this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, sortedIndices);
       }
-
       render(proj, view, w, h) {
         const gl = this.gl;
         if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey);
         if (!entry) return;
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-          this.canvas.width = w;
-          this.canvas.height = h;
-        }
-
+        if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
         this._sortBackToFront(entry, view);
-
         gl.viewport(0, 0, w, h);
         gl.clearColor(0.02, 0.04, 0.09, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.disable(gl.DEPTH_TEST);
-        gl.depthMask(false);
-        gl.enable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
         gl.useProgram(this.prog);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, entry.tex);
         gl.uniform1i(this.uTexture, 0);
         gl.uniformMatrix4fv(this.uProj, false, proj);
         gl.uniformMatrix4fv(this.uView, false, view);
         gl.uniform2f(this.uViewport, w, h);
-
         gl.bindVertexArray(entry.vao);
         gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, entry.count);
         gl.bindVertexArray(null);
       }
     }
 
-    /**
-     * Self-contained WebGL2 Binary glTF 2.0 (.glb) Mesh Renderer:
-     * - Parses GLB header, JSON chunk & BIN chunk with zero external CDN dependencies
-     * - Traverses full node hierarchy (matrix & TRS transforms)
-     * - Renders all meshes with PBR baseColorFactor + emissiveFactor + directional/hemisphere lighting
-     * - Auto-centers and normalizes into the shared 3D viewport camera & LRU cache
-     */
     class WebGLGlbRenderer {
       constructor(gl, canvas) {
-        this.gl = gl;
-        this.canvas = canvas;
-        this.lruCache = new Map();
-        this.activeKey = null;
-        this.maxLru = 3;
+        this.gl = gl; this.canvas = canvas;
+        this.lruCache = new Map(); this.activeKey = null; this.maxLru = 3;
         this._initShaders();
       }
-
       _initShaders() {
-        const gl = this.gl;
-        if (!gl) return;
+        const gl = this.gl; if (!gl) return;
         const vs = `#version 300 es
-          precision highp float;
-          in vec3 aPos;
-          in vec3 aNorm;
-          uniform mat4 uMvp;
-          uniform mat4 uModel;
-          out vec3 vNorm;
-          void main() {
-            vNorm = normalize(mat3(uModel) * aNorm);
-            gl_Position = uMvp * vec4(aPos, 1.0);
-          }
-        `;
+          precision highp float; in vec3 aPos; in vec3 aNorm; uniform mat4 uMvp; uniform mat4 uModel; out vec3 vNorm;
+          void main() { vNorm = normalize(mat3(uModel) * aNorm); gl_Position = uMvp * vec4(aPos, 1.0); }`;
         const fs = `#version 300 es
-          precision highp float;
-          in vec3 vNorm;
-          uniform vec4 uBaseColor;
-          uniform vec3 uEmissive;
-          out vec4 outColor;
+          precision highp float; in vec3 vNorm; uniform vec4 uBaseColor; uniform vec3 uEmissive; out vec4 outColor;
           void main() {
             vec3 n = normalize(vNorm);
-            vec3 l1 = normalize(vec3(0.55, 0.85, 0.45));
-            vec3 l2 = normalize(vec3(-0.6, 0.35, -0.5));
-            float diff1 = max(dot(n, l1), 0.0);
-            float diff2 = max(dot(n, l2), 0.0) * 0.35;
-            float hemi = n.y * 0.22 + 0.55;
-            vec3 col = uBaseColor.rgb * (0.32 * hemi + 0.68 * diff1 + diff2) + uEmissive;
+            float d1 = max(dot(n, normalize(vec3(0.55, 0.85, 0.45))), 0.0);
+            float d2 = max(dot(n, normalize(vec3(-0.6, 0.35, -0.5))), 0.0) * 0.35;
+            vec3 col = uBaseColor.rgb * (0.32 * (n.y * 0.22 + 0.55) + 0.68 * d1 + d2) + uEmissive;
             outColor = vec4(col, uBaseColor.a);
-          }
-        `;
-        const compile = (type, src) => {
-          const sh = gl.createShader(type);
-          gl.shaderSource(sh, src);
-          gl.compileShader(sh);
-          return sh;
-        };
+          }`;
+        const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
         gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
         gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
@@ -1327,22 +995,12 @@
         this.aPos = gl.getAttribLocation(prog, "aPos");
         this.aNorm = gl.getAttribLocation(prog, "aNorm");
       }
-
-      setMaxLru(n) {
-        this.maxLru = Math.max(1, n || 3);
-      }
-
-      _mat4Identity() {
-        return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
-      }
-
+      setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
+      _mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
       _mat4FromTRS(t, r, s) {
-        const [x, y, z, w] = r || [0, 0, 0, 1];
-        const [sx, sy, sz] = s || [1, 1, 1];
-        const [tx, ty, tz] = t || [0, 0, 0];
+        const [x, y, z, w] = r || [0,0,0,1], [sx, sy, sz] = s || [1,1,1], [tx, ty, tz] = t || [0,0,0];
         const x2 = x + x, y2 = y + y, z2 = z + z;
-        const xx = x * x2, xy = x * y2, xz = x * z2;
-        const yy = y * y2, yz = y * z2, zz = z * z2;
+        const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2;
         const wx = w * x2, wy = w * y2, wz = w * z2;
         return new Float32Array([
           (1 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0,
@@ -1351,162 +1009,77 @@
           tx, ty, tz, 1,
         ]);
       }
-
       _readAccessor(gltf, binBuf, accIdx) {
-        const acc = gltf.accessors[accIdx];
-        const bv = gltf.bufferViews[acc.bufferView];
+        const acc = gltf.accessors[accIdx], bv = gltf.bufferViews[acc.bufferView];
         const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-        const typeSizes = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
-        const numComp = typeSizes[acc.type] || 1;
+        const numComp = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 })[acc.type] || 1;
         const compType = acc.componentType;
-        const compBytes = compType === 5126 || compType === 5125 ? 4 : compType === 5123 || compType === 5122 ? 2 : 1;
-        const stride = bv.byteStride || (numComp * compBytes);
-        const count = acc.count;
-
-        const Ctor = compType === 5126 ? Float32Array
-          : compType === 5125 ? Uint32Array
-          : compType === 5123 ? Uint16Array
-          : compType === 5121 ? Uint8Array
-          : Int16Array;
-
-        if (stride === numComp * compBytes) {
-          return new Ctor(binBuf, byteOffset, count * numComp);
-        }
-        const out = new Ctor(count * numComp);
-        const dv = new DataView(binBuf);
+        const compBytes = (compType === 5126 || compType === 5125) ? 4 : (compType === 5123 || compType === 5122) ? 2 : 1;
+        const stride = bv.byteStride || (numComp * compBytes), count = acc.count;
+        const Ctor = compType === 5126 ? Float32Array : compType === 5125 ? Uint32Array : compType === 5123 ? Uint16Array : compType === 5121 ? Uint8Array : Int16Array;
+        if (stride === numComp * compBytes) return new Ctor(binBuf, byteOffset, count * numComp);
+        const out = new Ctor(count * numComp), dv = new DataView(binBuf);
         for (let i = 0; i < count; i++) {
           const base = byteOffset + i * stride;
           for (let c = 0; c < numComp; c++) {
             const off = base + c * compBytes;
-            if (compType === 5126) out[i * numComp + c] = dv.getFloat32(off, true);
-            else if (compType === 5125) out[i * numComp + c] = dv.getUint32(off, true);
-            else if (compType === 5123) out[i * numComp + c] = dv.getUint16(off, true);
-            else out[i * numComp + c] = dv.getUint8(off);
+            out[i * numComp + c] = compType === 5126 ? dv.getFloat32(off, true) : compType === 5125 ? dv.getUint32(off, true) : compType === 5123 ? dv.getUint16(off, true) : dv.getUint8(off);
           }
         }
         return out;
       }
-
       async loadGlb(url) {
         if (!this.gl || !url) return null;
-        if (this.lruCache.has(url)) {
-          const entry = this.lruCache.get(url);
-          this.lruCache.delete(url);
-          this.lruCache.set(url, entry);
-          this.activeKey = url;
-          return entry;
-        }
+        if (this.lruCache.has(url)) { const e = this.lruCache.get(url); this.lruCache.delete(url); this.lruCache.set(url, e); this.activeKey = url; return e; }
         const pill = document.getElementById("loadingPill");
-        pill.style.display = "block";
-        pill.textContent = `正在解析加载 GLB 三维模型 (${url.split("/").pop()})...`;
+        pill.style.display = "block"; pill.textContent = `正在加载 GLB 三维模型 (${url.split("/").pop()})...`;
         try {
-          const resp = await fetch(url);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const buf = await resp.arrayBuffer();
-          const entry = this._parseAndUpload(buf, url);
-          while (this.lruCache.size >= this.maxLru) {
-            const oldestKey = this.lruCache.keys().next().value;
-            const old = this.lruCache.get(oldestKey);
-            if (old) {
-              for (const d of old.draws) {
-                this.gl.deleteVertexArray(d.vao);
-                this.gl.deleteBuffer(d.posBuf);
-                this.gl.deleteBuffer(d.normBuf);
-                if (d.idxBuf) this.gl.deleteBuffer(d.idxBuf);
-              }
-            }
-            this.lruCache.delete(oldestKey);
-          }
-          this.lruCache.set(url, entry);
-          this.activeKey = url;
-          return entry;
-        } finally {
-          pill.style.display = "none";
-        }
+          const resp = await fetch(url); if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const entry = this._parseAndUpload(await resp.arrayBuffer(), url);
+          this.lruCache.set(url, entry); this.activeKey = url; return entry;
+        } finally { pill.style.display = "none"; }
       }
-
       _parseAndUpload(buf, url) {
-        const gl = this.gl;
-        const dv = new DataView(buf);
-        const jsonLen = dv.getUint32(12, true);
-        const jsonBytes = new Uint8Array(buf, 20, jsonLen);
-        const gltf = JSON.parse(new TextDecoder("utf-8").decode(jsonBytes));
-        const binChunkStart = 20 + jsonLen;
-        const binLen = dv.getUint32(binChunkStart, true);
+        const gl = this.gl, dv = new DataView(buf), jsonLen = dv.getUint32(12, true);
+        const gltf = JSON.parse(new TextDecoder("utf-8").decode(new Uint8Array(buf, 20, jsonLen)));
+        const binChunkStart = 20 + jsonLen, binLen = dv.getUint32(binChunkStart, true);
         const binBuf = buf.slice(binChunkStart + 8, binChunkStart + 8 + binLen);
-
-        const draws = [];
-        let minX = Infinity, minY = Infinity, minZ = Infinity;
-        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-        let totalTris = 0;
-
-        // Pre-upload mesh primitives once per mesh
-        const meshCache = new Map();
+        const draws = [], meshCache = new Map();
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity, totalTris = 0;
         const getMeshPrims = (meshIdx) => {
           if (meshCache.has(meshIdx)) return meshCache.get(meshIdx);
-          const mesh = gltf.meshes[meshIdx];
           const prims = [];
-          for (const prim of mesh.primitives || []) {
+          for (const prim of gltf.meshes[meshIdx].primitives || []) {
             if (prim.attributes?.POSITION === undefined) continue;
             const pos = this._readAccessor(gltf, binBuf, prim.attributes.POSITION);
-            let norm;
-            if (prim.attributes.NORMAL !== undefined) {
-              norm = this._readAccessor(gltf, binBuf, prim.attributes.NORMAL);
-            } else {
-              norm = new Float32Array(pos.length);
-              for (let i = 1; i < norm.length; i += 3) norm[i] = 1.0;
-            }
+            let norm = prim.attributes.NORMAL !== undefined ? this._readAccessor(gltf, binBuf, prim.attributes.NORMAL) : new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0));
             const mat = prim.material !== undefined ? gltf.materials?.[prim.material] : null;
             const baseColor = mat?.pbrMetallicRoughness?.baseColorFactor || [0.75, 0.80, 0.86, 1.0];
             const emissive = mat?.emissiveFactor || [0, 0, 0];
-
-            const vao = gl.createVertexArray();
-            gl.bindVertexArray(vao);
-            const posBuf = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
-            gl.enableVertexAttribArray(this.aPos);
-            gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 0, 0);
-
-            const normBuf = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-            gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
-            gl.enableVertexAttribArray(this.aNorm);
-            gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 0, 0);
-
+            const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+            const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(this.aPos); gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 0, 0);
+            const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(this.aNorm); gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 0, 0);
             let idxBuf = null, idxCount = pos.length / 3, idxType = 0;
             if (prim.indices !== undefined) {
               const idx = this._readAccessor(gltf, binBuf, prim.indices);
-              idxBuf = gl.createBuffer();
-              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-              gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-              idxCount = idx.length;
-              idxType = idx instanceof Uint32Array ? gl.UNSIGNED_INT : idx instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE;
+              idxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+              idxCount = idx.length; idxType = idx instanceof Uint32Array ? gl.UNSIGNED_INT : idx instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE;
             }
             gl.bindVertexArray(null);
-
             const pAcc = gltf.accessors[prim.attributes.POSITION];
-            prims.push({
-              vao, posBuf, normBuf, idxBuf, idxCount, idxType,
-              baseColor, emissive,
-              min: pAcc.min || [0, 0, 0],
-              max: pAcc.max || [0, 0, 0],
-            });
+            prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, emissive, min: pAcc.min || [0,0,0], max: pAcc.max || [0,0,0] });
           }
-          meshCache.set(meshIdx, prims);
-          return prims;
+          meshCache.set(meshIdx, prims); return prims;
         };
-
         const visit = (nodeIdx, parentMat) => {
-          const node = gltf.nodes[nodeIdx];
-          if (!node) return;
+          const node = gltf.nodes[nodeIdx]; if (!node) return;
           const local = node.matrix ? new Float32Array(node.matrix) : this._mat4FromTRS(node.translation, node.rotation, node.scale);
           const world = mat4Mul(parentMat, local);
           if (node.mesh !== undefined) {
-            const prims = getMeshPrims(node.mesh);
-            for (const pr of prims) {
-              draws.push({ ...pr, world });
-              totalTris += Math.floor(pr.idxCount / 3);
+            for (const pr of getMeshPrims(node.mesh)) {
+              draws.push({ ...pr, world }); totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
                 const wy = world[1] * corner[0] + world[5] * corner[1] + world[9] * corner[2] + world[13];
@@ -1519,83 +1092,58 @@
           }
           for (const cIdx of node.children || []) visit(cIdx, world);
         };
-
-        const sceneObj = gltf.scenes?.[gltf.scene ?? 0] || { nodes: [] };
-        const ident = this._mat4Identity();
-        for (const rootIdx of sceneObj.nodes || []) visit(rootIdx, ident);
-
-        const cx = (minX + maxX) * 0.5 || 0;
-        const cy = (minY + maxY) * 0.5 || 0;
-        const cz = (minZ + maxZ) * 0.5 || 0;
-        const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
-        const s = 6.2 / span;
-        const normMat = new Float32Array([
-          s, 0, 0, 0,
-          0, s, 0, 0,
-          0, 0, s, 0,
-          -cx * s, -cy * s, -cz * s, 1,
-        ]);
-
-        for (const d of draws) {
-          d.normWorld = mat4Mul(normMat, d.world);
-        }
+        for (const rootIdx of (gltf.scenes?.[gltf.scene ?? 0]?.nodes || [])) visit(rootIdx, this._mat4Identity());
+        const cx = (minX + maxX) * 0.5 || 0, cy = (minY + maxY) * 0.5 || 0, cz = (minZ + maxZ) * 0.5 || 0;
+        const s = 6.2 / Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
+        const normMat = new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, -cx*s,-cy*s,-cz*s,1]);
+        for (const d of draws) d.normWorld = mat4Mul(normMat, d.world);
         return { draws, meshCount: draws.length, totalTris, url };
       }
-
       render(proj, view, w, h) {
-        const gl = this.gl;
-        if (!gl || !this.activeKey) return;
-        const entry = this.lruCache.get(this.activeKey);
-        if (!entry) return;
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-          this.canvas.width = w;
-          this.canvas.height = h;
-        }
-        gl.viewport(0, 0, w, h);
-        gl.clearColor(0.03, 0.06, 0.12, 1.0);
+        const gl = this.gl; if (!gl || !this.activeKey) return;
+        const entry = this.lruCache.get(this.activeKey); if (!entry) return;
+        if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+        gl.viewport(0, 0, w, h); gl.clearColor(0.03, 0.06, 0.12, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-
-        const vp = mat4Mul(proj, view);
-        gl.useProgram(this.prog);
+        gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+        const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
         for (const d of entry.draws) {
-          const mvp = mat4Mul(vp, d.normWorld);
-          gl.uniformMatrix4fv(this.uMvp, false, mvp);
+          gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, d.normWorld));
           gl.uniformMatrix4fv(this.uModel, false, d.normWorld);
           gl.uniform4fv(this.uBaseColor, d.baseColor);
           gl.uniform3fv(this.uEmissive, d.emissive);
           gl.bindVertexArray(d.vao);
-          if (d.idxBuf) {
-            gl.drawElements(gl.TRIANGLES, d.idxCount, d.idxType, 0);
-          } else {
-            gl.drawArrays(gl.TRIANGLES, 0, d.idxCount);
-          }
+          if (d.idxBuf) gl.drawElements(gl.TRIANGLES, d.idxCount, d.idxType, 0);
+          else gl.drawArrays(gl.TRIANGLES, 0, d.idxCount);
         }
         gl.bindVertexArray(null);
       }
     }
 
     // =========================================================================
-    // 2. Studio Application State & API Wiring
+    // 2. Zero-Hardcoding Application State & Semantic Role Resolver
     // =========================================================================
     const state = {
       role: "TENANT_ADMIN",
       customerId: null,
-      dashboardId: "dash-inst-hospital-001",
+      dashboardId: "dash-inst-001",
       navStack: [],
       dashboards: [],
       config: null,
-      activeSceneId: "scene-hospital-001",
+      previewConfig: null, // Live L1 JSON Patch preview config
+      runtimeCtx: null,    // Dynamic scope, siteAttrs, semantic roles, capabilities & telemetryDict
+      activeSceneId: "scene-park-001",
       activeModelType: "splat",
       telemetry: {},
+      alarms: [],
       trendHistory: [],
       ws: null,
       cmdMap: {},
       codeOverrides: [],
       codeRevisions: [],
-      pendingCodeProposal: null,
+      layoutRevisions: [],
+      widgetLibrary: [],
+      pendingBuildProposal: null, // Unified L1 Patch or L2 Sandbox Widget proposal
       cam: { yaw: 0.48, pitch: 0.42, dist: 6.9, targetYaw: 0.48, targetPitch: 0.42, targetDist: 6.9, tx: 0, ty: 0, tz: 0, ttx: 0, tty: 0, ttz: 0 },
       dragging: false,
       dragMoved: false,
@@ -1606,7 +1154,7 @@
     const glCanvasEl = document.getElementById("glCanvas");
     const splatRenderer = new WebGLSplatRenderer(glCanvasEl);
     const glbRenderer = new WebGLGlbRenderer(splatRenderer.gl, glCanvasEl);
-    const _compiledModCache = new Map();
+    const sandboxFrames = new Map(); // frameKey -> { iframe, sig }
     let _toastTimer = null;
 
     function showToast(msg, isErr = false) {
@@ -1618,6 +1166,14 @@
       el.classList.add("show");
       clearTimeout(_toastTimer);
       _toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function formatNum(v, d = 1) {
+      return Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "--";
     }
 
     function authHeaders() {
@@ -1637,28 +1193,676 @@
       return res.json();
     }
 
+    function getActiveConfig() {
+      return state.previewConfig || state.config;
+    }
+
+    // Semantic Role Resolution Helpers (Zero hardcoded device IDs!)
+    function roleDevices(roleName) {
+      const list = state.runtimeCtx?.roles?.[roleName] || [];
+      return list.map((d) => ({ ...d, ...(state.telemetry[d.id] || {}) }));
+    }
+
+    function roleFirst(roleName) {
+      return roleDevices(roleName)[0] || {};
+    }
+
+    function roleSum(roleName, key) {
+      return roleDevices(roleName).reduce((acc, item) => acc + (Number(item[key]) || 0), 0);
+    }
+
+    function roleAvg(roleName, key, onlyRunning = true) {
+      const items = roleDevices(roleName).filter((it) => (!onlyRunning || it.running !== false) && Number.isFinite(Number(it[key])) && Number(it[key]) > 0);
+      if (!items.length) return 0;
+      return items.reduce((acc, it) => acc + Number(it[key]), 0) / items.length;
+    }
+
+    function buildSandboxSnapshotPayload() {
+      const rolesData = {};
+      for (const [rKey, devList] of Object.entries(state.runtimeCtx?.roles || {})) {
+        rolesData[rKey] = devList.map((d) => ({
+          id: d.id,
+          displayName: d.displayName,
+          type: d.type,
+          ...(state.telemetry[d.id] || {}),
+        }));
+      }
+      return {
+        roles: rolesData,
+        siteAttrs: state.runtimeCtx?.siteAttrs || {},
+        telemetry: state.telemetry,
+      };
+    }
+
+    // =========================================================================
+    // 3. Isolated `<iframe sandbox="allow-scripts">` Runtime (Strict Opaque Origin)
+    // =========================================================================
+    function buildSandboxSrcDoc(sourceCode, frameKey) {
+      const safeCodeJson = JSON.stringify(sourceCode);
+      const safeKeyJson = JSON.stringify(frameKey);
+      return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; }
+  body { background: transparent; overflow: hidden; }
+  #root { width: 100%; }
+</style>
+</head>
+<body>
+<div id="root"><div style="font-size:11px;color:#94a3b8;">微件沙箱初始化中...</div></div>
+<script type="module">
+  const FRAME_KEY = ${safeKeyJson};
+  const SOURCE = ${safeCodeJson};
+  const root = document.getElementById("root");
+  let mod = null;
+  let mounted = false;
+  let lastHtml = "";
+
+  function makeCtx(payload) {
+    const roles = (payload && payload.roles) || {};
+    const siteAttrs = (payload && payload.siteAttrs) || {};
+    const telemetry = (payload && payload.telemetry) || {};
+    const roleList = (r) => roles[r] || [];
+    const roleFirst = (r) => roleList(r)[0] || {};
+    const roleSum = (r, k) => roleList(r).reduce((a, x) => a + (Number(x[k]) || 0), 0);
+    const roleAvg = (r, k, onlyRun = true) => {
+      const arr = roleList(r).filter((x) => (!onlyRun || x.running !== false) && Number.isFinite(Number(x[k])) && Number(x[k]) > 0);
+      return arr.length ? arr.reduce((a, x) => a + Number(x[k]), 0) / arr.length : 0;
+    };
+    const formatNum = (v, d = 1) => Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "--";
+    return { roles, siteAttrs, telemetry, roleList, roleFirst, roleSum, roleAvg, formatNum };
+  }
+
+  function notifyHeight() {
+    const h = Math.max(46, Math.ceil(root.scrollHeight) + 2);
+    parent.postMessage({ type: "NGX_SANDBOX_RESIZE", frameKey: FRAME_KEY, height: h }, "*");
+  }
+
+  root.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-action],[data-open-drawer]");
+    if (!btn) return;
+    parent.postMessage({
+      type: "NGX_SANDBOX_ACTION",
+      frameKey: FRAME_KEY,
+      action: btn.dataset.action || "open_drawer",
+      role: btn.dataset.role || null,
+      index: Number(btn.dataset.index || 0),
+      deviceId: btn.dataset.openDrawer || null,
+      devName: btn.dataset.devName || null,
+      sceneId: btn.dataset.sceneId || null,
+    }, "*");
+  });
+
+  async function boot() {
+    try {
+      const blob = new Blob([SOURCE], { type: "text/javascript" });
+      const url = URL.createObjectURL(blob);
+      try { mod = await import(url); } finally { URL.revokeObjectURL(url); }
+      parent.postMessage({ type: "NGX_SANDBOX_READY", frameKey: FRAME_KEY }, "*");
+    } catch (err) {
+      root.innerHTML = '<div style="color:#fca5a5;font-size:11px;">⚠ 沙箱编译熔断：' + String(err.message || err) + '</div>';
+      notifyHeight();
+    }
+  }
+
+  window.addEventListener("message", (ev) => {
+    if (!ev.data || ev.data.type !== "NGX_CTX_UPDATE" || !mod) return;
+    try {
+      const ctx = makeCtx(ev.data.payload);
+      if (typeof mod.mount === "function") {
+        if (!mounted) { mod.mount(root, ctx); mounted = true; }
+        else if (typeof mod.update === "function") { mod.update(root, ctx); }
+      } else if (typeof mod.render === "function") {
+        const html = String(mod.render(ctx) || "");
+        if (html !== lastHtml) { root.innerHTML = html; lastHtml = html; }
+      }
+      notifyHeight();
+    } catch (err) {
+      root.innerHTML = '<div style="color:#fca5a5;font-size:11px;">⚠ 运行时沙箱拦截：' + String(err.message || err) + '</div>';
+      notifyHeight();
+    }
+  });
+
+  new ResizeObserver(notifyHeight).observe(root);
+  boot();
+<\/script>
+</body>
+</html>`;
+    }
+
+    window.addEventListener("message", (ev) => {
+      const data = ev.data;
+      if (!data || typeof data !== "object") return;
+      const entry = sandboxFrames.get(data.frameKey);
+      if (!entry || ev.source !== entry.iframe.contentWindow) return;
+
+      if (data.type === "NGX_SANDBOX_READY") {
+        entry.iframe.contentWindow?.postMessage({ type: "NGX_CTX_UPDATE", payload: buildSandboxSnapshotPayload() }, "*");
+      } else if (data.type === "NGX_SANDBOX_RESIZE") {
+        entry.iframe.style.height = `${Math.min(260, Math.max(48, Number(data.height) || 64))}px`;
+      } else if (data.type === "NGX_SANDBOX_ACTION") {
+        if (data.action === "open_drawer") {
+          if (data.role) {
+            const targetDev = roleDevices(data.role)[data.index || 0];
+            if (targetDev?.id) openDeviceDrawer(targetDev.id, targetDev.displayName);
+            else showToast(`当前区域未绑定角色 ${data.role}`, true);
+          } else if (data.deviceId) {
+            const dm = state.runtimeCtx?.devices?.[data.deviceId];
+            openDeviceDrawer(data.deviceId, dm?.displayName || data.devName || data.deviceId);
+          }
+        } else if (data.action === "switch_scene" && data.sceneId) {
+          state.activeSceneId = data.sceneId;
+          loadActiveSceneSplat();
+        }
+      }
+    });
+
+    function broadcastCtxToSandboxes() {
+      const payload = buildSandboxSnapshotPayload();
+      for (const [key, entry] of sandboxFrames.entries()) {
+        if (!document.body.contains(entry.iframe)) {
+          sandboxFrames.delete(key);
+          continue;
+        }
+        entry.iframe.contentWindow?.postMessage({ type: "NGX_CTX_UPDATE", payload }, "*");
+      }
+    }
+
+    // =========================================================================
+    // 4. 100% Declarative Widget Registry (Zero Hardcoded HTML Cards!)
+    // =========================================================================
+    function renderDeclarativeWidgetCard(w) {
+      const siteAttrs = state.runtimeCtx?.siteAttrs || {};
+      const tDict = state.runtimeCtx?.telemetryDict || {};
+
+      if (w.type === "power-quality-overview") {
+        const m = roleFirst("inlet_meter");
+        const hasMeter = Boolean(m.id);
+        if (!hasMeter) {
+          return `<div class="card"><div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">待绑定</span></div><div style="font-size:12px;color:#94a3b8;">当前区域暂无总进线电能表</div></div>`;
+        }
+        const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
+        const hvacPower = roleSum("heat_pump_units", "system_power_kw");
+        const hasHvac = (w.roleBindings || []).includes("heat_pump_units") && roleDevices("heat_pump_units").length > 0;
+        const pf = m.power_factor, freq = m.frequency_hz;
+        const totalKwh = Number(m.active_energy_kwh ?? m.total_energy_kwh ?? 0);
+        const vUnbal = m.voltage_unbalance_pct, thdu = m.voltage_thd_pct;
+        const unbalLim = Number(siteAttrs.voltageUnbalanceLimitPct ?? 2.0);
+        const thduLim = Number(siteAttrs.thduLimitPct ?? 5.0);
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge" style="color:#38bdf8;">${escapeHtml(m.displayName)}</span></div>
+            <div class="kpi-grid">
+              <div class="kpi-box"><div class="kpi-label">总有功功率</div><div class="kpi-val" style="color:#38bdf8">${formatNum(load, 1)} kW</div></div>
+              <div class="kpi-box">
+                <div class="kpi-label">${hasHvac ? "冷热源总功率" : "视在功率"}</div>
+                <div class="kpi-val" style="color:#4ade80">${hasHvac ? formatNum(hvacPower, 1) + " kW" : formatNum(m.apparent_power_kva, 1) + " kVA"}</div>
+              </div>
+              <div class="kpi-box"><div class="kpi-label">频率 / 功率因数</div><div class="kpi-val" style="color:#c084fc;font-size:14px;">${freq !== undefined ? formatNum(freq, 2) + "Hz / " + formatNum(pf, 3) : "--"}</div></div>
+              <div class="kpi-box"><div class="kpi-label">累计有功电能</div><div class="kpi-val" style="color:#fbbf24;font-size:15px;">${totalKwh ? formatNum(totalKwh / 1000, 1) + " MWh" : "--"}</div></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11px;">
+              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">不平衡度(限${unbalLim}%)</span><div style="font-weight:700;margin-top:2px;color:${Number(vUnbal) > unbalLim ? "#f87171" : "#4ade80"};">${formatNum(vUnbal, 2)} %</div></div>
+              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">谐波THDu(限${thduLim}%)</span><div style="font-weight:700;margin-top:2px;color:${Number(thdu) > thduLim ? "#f87171" : "#4ade80"};">${formatNum(thdu, 2)} %</div></div>
+              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">实时需量</span><div style="font-weight:700;margin-top:2px;color:#38bdf8;">${formatNum(m.realtime_demand_kw, 1)} kW</div></div>
+              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">暂降事件</span><div style="font-weight:700;margin-top:2px;color:#fbbf24;">${m.voltage_sag_count ?? 0} 次</div></div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "three-phase-balance-card") {
+        const m = roleFirst("inlet_meter");
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">Class A</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:11px;">
+              <div class="kpi-box" style="padding:6px;"><div class="kpi-label">Ua / Ia</div><div style="font-weight:700;color:#38bdf8;margin-top:2px;">${formatNum(m.ua_v, 1)}V</div><div style="color:#cbd5e1;">${formatNum(m.ia_a, 1)}A</div></div>
+              <div class="kpi-box" style="padding:6px;"><div class="kpi-label">Ub / Ib</div><div style="font-weight:700;color:#4ade80;margin-top:2px;">${formatNum(m.ub_v, 1)}V</div><div style="color:#cbd5e1;">${formatNum(m.ib_a, 1)}A</div></div>
+              <div class="kpi-box" style="padding:6px;"><div class="kpi-label">Uc / Ic</div><div style="font-weight:700;color:#fbbf24;margin-top:2px;">${formatNum(m.uc_v, 1)}V</div><div style="color:#cbd5e1;">${formatNum(m.ic_a, 1)}A</div></div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "load-trend-chart") {
+        const pts = state.trendHistory;
+        const showHvac = (w.roleBindings || []).includes("heat_pump_units") && roleDevices("heat_pump_units").length > 0;
+        let svgBody = `<text x="130" y="56" text-anchor="middle" fill="#64748b" font-size="11">正在采集实时趋势...</text>`;
+        if (pts.length >= 2) {
+          const maxVal = Math.max(300, ...pts.map((p) => Math.max(p.load, p.hvac)));
+          const coords = (k) => pts.map((p, i) => [(i / (pts.length - 1)) * 246 + 7, 96 - (p[k] / maxVal) * 74]);
+          const toLine = (arr) => arr.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+          const toArea = (arr) => `${toLine(arr)} L${arr[arr.length - 1][0].toFixed(1)},102 L${arr[0][0].toFixed(1)},102 Z`;
+          const loadC = coords("load"), hvacC = coords("hvac");
+          svgBody = `
+            <path d="${toArea(loadC)}" fill="rgba(56,189,248,0.22)" />
+            <path d="${toLine(loadC)}" fill="none" stroke="#38bdf8" stroke-width="2" />
+            ${showHvac ? `<path d="${toArea(hvacC)}" fill="rgba(74,222,128,0.20)" /><path d="${toLine(hvacC)}" fill="none" stroke="#4ade80" stroke-width="2" />` : ""}
+            <text x="8" y="13" fill="#38bdf8" font-size="10">━ 总有功</text>
+            ${showHvac ? `<text x="68" y="13" fill="#4ade80" font-size="10">━ 冷热源功率</text>` : ""}`;
+        }
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span></div>
+            <svg width="100%" height="104" viewBox="0 0 260 104" preserveAspectRatio="none">${svgBody}</svg>
+          </div>`;
+      }
+
+      if (w.type === "energy-breakdown-bars") {
+        const m = roleFirst("inlet_meter");
+        const totalLoad = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
+        const bars = [];
+        if (m.id) bars.push({ label: "总进线", val: totalLoad, col: "#38bdf8" });
+        const colors = ["#4ade80", "#fb923c", "#60a5fa", "#f472b6", "#facc15"];
+        let subSum = 0;
+        roleDevices("heat_pump_units").forEach((u, i) => {
+          const v = Number(u.system_power_kw ?? u.power_kw ?? 0);
+          subSum += v;
+          bars.push({ label: u.displayName.slice(0, 6), val: v, col: colors[i % colors.length] });
+        });
+        const pumpKw = roleSum("circulation_pumps", "pv_power_kw") + roleSum("terminal_fans", "ess_power_kw");
+        if (pumpKw > 0) {
+          subSum += pumpKw;
+          bars.push({ label: "泵与风机", val: pumpKw, col: "#34d399" });
+        }
+        if (w.props?.showOtherLoad !== false && totalLoad > subSum) {
+          bars.push({ label: "其他负荷", val: Math.max(0, totalLoad - subSum), col: "#c084fc" });
+        }
+        const maxV = Math.max(200, ...bars.map((b) => b.val));
+        const svgH = Math.max(56, bars.length * 24 + 8);
+        const rowsSvg = bars.map((it, idx) => {
+          const y = 6 + idx * 24, barW = Math.max(4, (it.val / maxV) * 124);
+          return `
+            <text x="2" y="${y + 12}" fill="#cbd5e1" font-size="10.5">${escapeHtml(it.label)}</text>
+            <rect x="64" y="${y + 2}" width="124" height="11" rx="5" fill="rgba(148,163,184,0.14)" />
+            <rect x="64" y="${y + 2}" width="${barW.toFixed(1)}" height="11" rx="5" fill="${it.col}" />
+            <text x="194" y="${y + 12}" fill="#f8fafc" font-size="10.5" font-weight="600">${it.val.toFixed(0)} kW</text>`;
+        }).join("");
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">${bars.length} 项</span></div>
+            <svg width="100%" height="${svgH}" viewBox="0 0 260 ${svgH}">${rowsSvg}</svg>
+          </div>`;
+      }
+
+      if (w.type === "hvac-cluster-overview") {
+        const units = roleDevices("heat_pump_units");
+        if (!units.length) {
+          return `
+            <div class="card" data-widget-id="${escapeHtml(w.id)}">
+              <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">无主机</span></div>
+              <div style="font-size:12px;color:#94a3b8;">当前所选分区不含冷热源主机设备</div>
+            </div>`;
+        }
+        const onlineUnits = units.filter((u) => u.running !== false);
+        const mode = Number(units[0]?.system_mode ?? 0);
+        const totalThermal = units.reduce((a, u) => a + Number(mode === 1 ? u.heating_load_kw : u.cooling_load_kw || 0), 0);
+        const avgCop = roleAvg("heat_pump_units", "cop");
+        const outTemp = roleAvg("heat_pump_units", "outlet_water_temp_c");
+        const inTemp = roleAvg("heat_pump_units", "inlet_water_temp_c");
+        const sp = units[0]?.cool_setpoint_c ?? (mode === 1 ? 45.0 : 7.0);
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title">
+              <span>${escapeHtml(w.title)}</span>
+              <span class="badge">${mode === 1 ? "制热" : "制冷"} · ${onlineUnits.length}/${units.length}台运行 · ${sp}°C</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi-box"><div class="kpi-label">${mode === 1 ? "群控总制热量" : "群控总制冷量"}</div><div class="kpi-val" style="color:#38bdf8">${formatNum(totalThermal, 1)} kW</div></div>
+              <div class="kpi-box"><div class="kpi-label">群控平均 COP</div><div class="kpi-val" style="color:#4ade80">${avgCop > 0 ? formatNum(avgCop, 2) : "--"}</div></div>
+              <div class="kpi-box"><div class="kpi-label">平均出水温度</div><div class="kpi-val" style="color:#60a5fa">${outTemp > 0 ? formatNum(outTemp, 1) + " °C" : "--"}</div></div>
+              <div class="kpi-box"><div class="kpi-label">平均进水温度</div><div class="kpi-val" style="color:#fb923c">${inTemp > 0 ? formatNum(inTemp, 1) + " °C" : "--"}</div></div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "load-rate-gauge") {
+        const units = roleDevices("heat_pump_units");
+        const ratedKw = Number(siteAttrs.ratedCoolingKw || 430.0);
+        const mode = Number(units[0]?.system_mode ?? 0);
+        const totalThermal = units.reduce((a, u) => a + Number(mode === 1 ? u.heating_load_kw : u.cooling_load_kw || 0), 0);
+        const pct = Math.min(100, Math.max(0, (totalThermal / Math.max(1, ratedKw)) * 100));
+        const r = 36, circ = 2 * Math.PI * r, dash = (pct / 100) * circ;
+        let hottestUnit = units[0] || {};
+        for (const u of units) {
+          if (Number(u.discharge_temp_c || 0) > Number(hottestUnit.discharge_temp_c || 0)) hottestUnit = u;
+        }
+        const anyAlarm = units.some((u) => u.alarm_active === true) || roleFirst("inlet_meter").alarm_active === true;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">核定 ${formatNum(ratedKw, 0)}kW</span></div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <svg width="78" height="78" viewBox="0 0 100 100" style="flex-shrink:0;">
+                <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="8" />
+                <circle cx="50" cy="50" r="${r}" fill="none" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)" />
+                <text x="50" y="49" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">${pct.toFixed(0)}%</text>
+                <text x="50" y="64" text-anchor="middle" fill="#94a3b8" font-size="9">总装机负载率</text>
+              </svg>
+              <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+                <div style="font-size:11px;color:#94a3b8;">最高排气（${escapeHtml(hottestUnit.displayName || "主机")}）</div>
+                <div style="font-size:15px;font-weight:700;color:#f8fafc;">${hottestUnit.discharge_temp_c !== undefined ? formatNum(hottestUnit.discharge_temp_c, 1) + " °C" : "--"}</div>
+                <div style="font-size:11px;font-weight:600;color:${anyAlarm ? "#f87171" : "#4ade80"};">${anyAlarm ? "⚠ 存在活跃告警" : "● 群控与配电正常"}</div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "alarm-ticker-card") {
+        const scopedIds = new Set(Object.keys(state.runtimeCtx?.devices || {}));
+        const active = (state.alarms || []).filter((a) => a.status.startsWith("ACTIVE") && (!scopedIds.size || scopedIds.has(a.originator?.id)));
+        const sevColor = { CRITICAL: "#ef4444", MAJOR: "#f97316", WARNING: "#eab308", MINOR: "#38bdf8" };
+        const body = active.length
+          ? active.slice(0, Number(w.props?.maxItems || 6)).map((a) => {
+              const col = sevColor[a.severity] || "#f87171";
+              return `
+                <div style="background:rgba(15,23,42,0.68);border:1px solid ${col};border-radius:7px;padding:6px 8px;font-size:11px;">
+                  <strong style="color:${col};">[${escapeHtml(a.type)}] ${escapeHtml(a.originatorName)}</strong>
+                  <div style="color:#cbd5e1;margin:3px 0;line-height:1.35;">${escapeHtml(a.details?.message || a.type)}</div>
+                  <div style="display:flex;gap:6px;margin-top:4px;">
+                    ${a.status === "ACTIVE_UNACK" ? `<button data-alarm-ack="${escapeHtml(a.id)}" style="padding:2px 7px;font-size:10px;background:#0284c7;">确认</button>` : ""}
+                    <button data-alarm-clr="${escapeHtml(a.id)}" style="padding:2px 7px;font-size:10px;background:#16a34a;">复位</button>
+                  </div>
+                </div>`;
+            }).join("")
+          : `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前区域无活跃设备告警</div>`;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">${active.length} 条</span></div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;">${body}</div>
+          </div>`;
+      }
+
+      if (w.type === "controlled-devices-card") {
+        const wantedRoles = w.roleBindings && w.roleBindings.length ? w.roleBindings : Object.keys(state.runtimeCtx?.roles || {});
+        const seen = new Set();
+        const devs = [];
+        for (const r of wantedRoles) {
+          for (const d of roleDevices(r)) {
+            if (!seen.has(d.id) && (w.props?.onlyControllable === false || d.controllable)) {
+              seen.add(d.id);
+              devs.push(d);
+            }
+          }
+        }
+        const rows = devs.length
+          ? devs.map((d) => {
+              const run = d.running !== false;
+              const dotColor = run ? "#4ade80" : "#64748b";
+              return `
+                <div class="dev-quick-row" data-open-dev="${escapeHtml(d.id)}" data-open-name="${escapeHtml(d.displayName)}">
+                  <div><span class="status-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></span><span style="color:#f8fafc;">${escapeHtml(d.displayName)}</span></div>
+                  <span style="font-size:11px;color:${run ? "#4ade80" : "#94a3b8"};">${run ? "运行" : "停机"} · ${d.capabilities.length}项能力 ⚙</span>
+                </div>`;
+            }).join("")
+          : `<div style="font-size:11px;color:#94a3b8;">当前区域暂无受控设备</div>`;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">${devs.length} 台</span></div>
+            <div style="display:flex;flex-direction:column;gap:5px;max-height:165px;overflow-y:auto;">${rows}</div>
+          </div>`;
+      }
+
+      // Generic declarative `kpi-card` (supports semantic role aggregation OR legacy dataSourceIds)
+      const roleName = w.props?.role || (w.roleBindings && w.roleBindings[0]) || null;
+      const metricKey = String(w.props?.metricKey || "active_power_kw");
+      const dictEntry = tDict[metricKey] || {};
+      const unit = w.props?.unit !== undefined ? String(w.props.unit) : (dictEntry.unit || "");
+      const prec = Number(w.props?.precision ?? dictEntry.precision ?? 1);
+      const accent = String(w.props?.accentColor || "#38bdf8");
+      const agg = String(w.props?.aggregation || "first");
+      let val = undefined;
+      if (roleName) {
+        const list = roleDevices(roleName);
+        if (agg === "sum") val = roleSum(roleName, metricKey);
+        else if (agg === "avg") val = roleAvg(roleName, metricKey, false);
+        else if (agg === "max") val = list.length ? Math.max(...list.map((x) => Number(x[metricKey]) || 0)) : undefined;
+        else val = list[0]?.[metricKey];
+      } else if (w.props?.entityId) {
+        val = state.telemetry[w.props.entityId]?.[metricKey];
+      }
+      return `
+        <div class="card" data-widget-id="${escapeHtml(w.id)}">
+          <div class="card-title"><span>${escapeHtml(w.title)}</span>${roleName ? `<span class="badge">${escapeHtml(roleName)}</span>` : ""}</div>
+          <div class="kpi-val" style="color:${accent};font-size:21px;">${val !== undefined ? formatNum(val, prec) : "--"} <span style="font-size:12px;color:#94a3b8;">${escapeHtml(unit)}</span></div>
+        </div>`;
+    }
+
+    function renderGlassColumns() {
+      const cfg = getActiveConfig();
+      if (!cfg) return;
+      const leftCol = document.getElementById("leftGlassCol");
+      const rightCol = document.getElementById("rightGlassCol");
+      if (!leftCol || !rightCol) return;
+
+      const widgets = cfg.widgets || [];
+      const leftDeclarative = widgets.filter((w) => (w.slot || w.props?.slot || (w.layout?.x >= 12 ? "right" : "left")) === "left");
+      const rightDeclarative = widgets.filter((w) => (w.slot || w.props?.slot || (w.layout?.x >= 12 ? "right" : "left")) === "right");
+
+      const mountSide = (colEl, sideName, declList) => {
+        let declWrap = colEl.querySelector(".decl-cards-wrap");
+        let sbxWrap = colEl.querySelector(".sbx-cards-wrap");
+        if (!declWrap) {
+          declWrap = document.createElement("div");
+          declWrap.className = "decl-cards-wrap";
+          declWrap.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+          colEl.appendChild(declWrap);
+        }
+        if (!sbxWrap) {
+          sbxWrap = document.createElement("div");
+          sbxWrap.className = "sbx-cards-wrap";
+          sbxWrap.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+          colEl.appendChild(sbxWrap);
+        }
+        declWrap.innerHTML = declList.map(renderDeclarativeWidgetCard).join("");
+        syncSandboxSlot(sbxWrap, sideName);
+      };
+
+      mountSide(leftCol, "left", leftDeclarative);
+      mountSide(rightCol, "right", rightDeclarative);
+      broadcastCtxToSandboxes();
+    }
+
+    function syncSandboxSlot(containerEl, slotName) {
+      const items = [...(state.codeOverrides || [])];
+      const p = state.pendingBuildProposal;
+      if (p && p.track === "l2_widget" && p.valid) {
+        const idx = items.findIndex((x) => x.file_path === p.file_path);
+        const previewItem = { ...p, _preview: true };
+        if (idx >= 0) items[idx] = previewItem;
+        else items.unshift(previewItem);
+      }
+      const subset = items.filter((it) => (it.slot || "left") === slotName);
+      const activeKeys = new Set();
+
+      subset.forEach((it) => {
+        const frameKey = `${state.dashboardId}::${slotName}::${it.file_path}`;
+        const sig = `${it._preview ? "prev" : it.revision}::${it.source_code}`;
+        activeKeys.add(frameKey);
+
+        let cardEl = containerEl.querySelector(`[data-sbx-key="${CSS.escape(frameKey)}"]`);
+        if (!cardEl) {
+          cardEl = document.createElement("div");
+          cardEl.className = "card";
+          cardEl.dataset.sbxKey = frameKey;
+          containerEl.appendChild(cardEl);
+        }
+        cardEl.style.borderColor = it._preview ? "#a855f7" : "rgba(56,189,248,0.42)";
+
+        const existing = sandboxFrames.get(frameKey);
+        if (!existing || existing.sig !== sig) {
+          cardEl.innerHTML = `
+            <div class="card-title">
+              <span>✨ ${escapeHtml(it.title)}</span>
+              <span class="badge" style="color:${it._preview ? "#c084fc" : "#38bdf8"};">${it._preview ? "沙箱热预览" : `L2·v${it.revision || 1}`}</span>
+            </div>`;
+          const iframe = document.createElement("iframe");
+          iframe.className = "sandbox-frame";
+          iframe.setAttribute("sandbox", "allow-scripts");
+          iframe.srcdoc = buildSandboxSrcDoc(it.source_code, frameKey);
+          cardEl.appendChild(iframe);
+          sandboxFrames.set(frameKey, { iframe, sig });
+        }
+      });
+
+      Array.from(containerEl.children).forEach((child) => {
+        if (!activeKeys.has(child.dataset.sbxKey)) {
+          sandboxFrames.delete(child.dataset.sbxKey);
+          child.remove();
+        }
+      });
+    }
+
+    // Event delegation on declarative columns (device drawer + alarm ACK/Clear)
+    ["leftGlassCol", "rightGlassCol"].forEach((cid) => {
+      document.getElementById(cid).addEventListener("click", async (ev) => {
+        const devRow = ev.target.closest("[data-open-dev]");
+        if (devRow) {
+          openDeviceDrawer(devRow.dataset.openDev, devRow.dataset.openName);
+          return;
+        }
+        const ackBtn = ev.target.closest("[data-alarm-ack]");
+        if (ackBtn) {
+          await api(`/api/alarm/${encodeURIComponent(ackBtn.dataset.alarmAck)}/ack`, { method: "POST" });
+          await refreshAlarms();
+          return;
+        }
+        const clrBtn = ev.target.closest("[data-alarm-clr]");
+        if (clrBtn) {
+          await api(`/api/alarm/${encodeURIComponent(clrBtn.dataset.alarmClr)}/clear`, { method: "POST" });
+          await refreshAlarms();
+        }
+      });
+    });
+
+    // =========================================================================
+    // 5. Capability-Driven Device Control Drawer (Zero Hardcoded Device Checks!)
+    // =========================================================================
+    let activeDrawerDeviceId = null;
+
+    function openDeviceDrawer(deviceId, label) {
+      activeDrawerDeviceId = deviceId;
+      const devMeta = state.runtimeCtx?.devices?.[deviceId] || {};
+      const disp = devMeta.displayName || label || deviceId;
+      document.getElementById("drawerDevName").textContent = `⚡ ${disp}`;
+      document.getElementById("drawerCapBadge").textContent = `${devMeta.type || "DEVICE"} · ${(devMeta.capabilities || []).join(" / ") || "只读监测"}`;
+      renderDeviceDrawerContent();
+      renderDeviceDrawerActions();
+      document.getElementById("deviceDrawer").classList.add("open");
+    }
+
+    function closeDeviceDrawer() {
+      activeDrawerDeviceId = null;
+      document.getElementById("deviceDrawer").classList.remove("open");
+    }
+
+    function renderDeviceDrawerContent() {
+      if (!activeDrawerDeviceId) return;
+      const kv = state.telemetry[activeDrawerDeviceId] || {};
+      const devMeta = state.runtimeCtx?.devices?.[activeDrawerDeviceId] || {};
+      const tDict = state.runtimeCtx?.telemetryDict || {};
+      const isRunning = kv.running !== false;
+      const pill = document.getElementById("drawerStatusPill");
+      pill.textContent = isRunning ? "● 运行中" : "○ 已停机";
+      pill.style.color = isRunning ? "#4ade80" : "#94a3b8";
+      pill.style.borderColor = isRunning ? "#16a34a" : "#475569";
+
+      const keysToShow = (devMeta.primaryKeys && devMeta.primaryKeys.length)
+        ? devMeta.primaryKeys.filter((k) => kv[k] !== undefined)
+        : Object.keys(kv).filter((k) => k !== "running" && k !== "alarm_active");
+
+      document.getElementById("drawerMetrics").innerHTML = keysToShow.map((k) => {
+        const meta = tDict[k] || { label: k, unit: "", precision: 1 };
+        const raw = kv[k];
+        const valStr = typeof raw === "number" ? formatNum(raw, meta.precision ?? 1) : String(raw);
+        return `<div class="drawer-chip"><div class="lbl">${escapeHtml(meta.label)}</div><div class="val">${escapeHtml(valStr)} <span style="font-size:11px;color:#94a3b8;">${escapeHtml(meta.unit || "")}</span></div></div>`;
+      }).join("") || `<div style="font-size:12px;color:#94a3b8;">正在读取实时测点...</div>`;
+    }
+
+    function renderDeviceDrawerActions() {
+      if (!activeDrawerDeviceId) return;
+      const devMeta = state.runtimeCtx?.devices?.[activeDrawerDeviceId] || {};
+      const caps = new Set(devMeta.capabilities || []);
+      const spCfg = devMeta.setpointConfig || { key: "cool_setpoint_c", step: 0.5 };
+      const btns = [];
+      if (caps.has("start_stop")) {
+        btns.push(`<button data-rpc="start" class="btn-green" style="padding:6px 14px;font-weight:600;">▶ 启动</button>`);
+        btns.push(`<button data-rpc="stop" class="btn-red" style="padding:6px 14px;font-weight:600;">■ 停止</button>`);
+      }
+      if (caps.has("mode_switch")) {
+        btns.push(`<button data-rpc="mode_cool" class="btn-primary" style="padding:6px 10px;">❄ 制冷</button>`);
+        btns.push(`<button data-rpc="mode_heat" class="btn-amber" style="padding:6px 10px;">☀ 制热</button>`);
+      }
+      if (caps.has("setpoint_adjust")) {
+        btns.push(`<button data-rpc="sp_down" style="padding:6px 9px;">-${spCfg.step}°C</button>`);
+        btns.push(`<button data-rpc="sp_up" style="padding:6px 9px;">+${spCfg.step}°C</button>`);
+      }
+      if (caps.has("fault_reset")) {
+        btns.push(`<button data-rpc="reset" style="padding:6px 10px;background:#7c3aed;">↺ 故障复位</button>`);
+      }
+      btns.push(`<span id="drawerRpcFeedback" style="font-size:12px;color:#94a3b8;margin-left:6px;"></span>`);
+      const actEl = document.getElementById("drawerDynamicActions");
+      actEl.innerHTML = btns.join("");
+      actEl.querySelectorAll("button[data-rpc]").forEach((b) => {
+        b.onclick = () => {
+          const r = b.dataset.rpc;
+          const curSp = Number(state.telemetry[activeDrawerDeviceId]?.[spCfg.key] ?? 7.0);
+          if (r === "start") sendDeviceRpc("start", { running: true });
+          else if (r === "stop") sendDeviceRpc("stop", { running: false });
+          else if (r === "mode_cool") sendDeviceRpc("setMode", { mode: 0 });
+          else if (r === "mode_heat") sendDeviceRpc("setMode", { mode: 1 });
+          else if (r === "sp_down") sendDeviceRpc("setSetpoint", { setpoint_c: +(curSp - spCfg.step).toFixed(1) });
+          else if (r === "sp_up") sendDeviceRpc("setSetpoint", { setpoint_c: +(curSp + spCfg.step).toFixed(1) });
+          else if (r === "reset") sendDeviceRpc("resetAlarm", {});
+        };
+      });
+    }
+
+    async function sendDeviceRpc(method, params = {}) {
+      if (!activeDrawerDeviceId) return;
+      const fb = document.getElementById("drawerRpcFeedback");
+      if (fb) fb.textContent = "指令下发中...";
+      try {
+        const res = await api(`/api/plugins/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
+          method: "POST",
+          body: JSON.stringify({ method, params }),
+        });
+        state.telemetry[activeDrawerDeviceId] = { ...(state.telemetry[activeDrawerDeviceId] || {}), ...(res.latest || {}), running: res.running };
+        if (fb) {
+          fb.textContent = method === "stop" ? "✓ 已停机" : method === "setSetpoint" ? `✓ 设定值已调至 ${params.setpoint_c}°C` : "✓ 指令已生效";
+          fb.style.color = method === "stop" ? "#fbbf24" : "#4ade80";
+        }
+        onTelemetryTick();
+        if (method === "resetAlarm") await refreshAlarms();
+      } catch (err) {
+        if (fb) { fb.textContent = `失败：${err.message}`; fb.style.color = "#f87171"; }
+      }
+    }
+
+    // =========================================================================
+    // 6. Dashboard Loading, WebSocket Bus & 3D Scene Controls
+    // =========================================================================
     function getCurrentScene() {
-      return state.config?.scene3d?.scenes?.find((s) => s.id === state.activeSceneId) || state.config?.scene3d?.scenes?.[0] || null;
+      const cfg = getActiveConfig();
+      return cfg?.scene3d?.scenes?.find((s) => s.id === state.activeSceneId) || cfg?.scene3d?.scenes?.[0] || null;
     }
 
     function proxyToModelSpace(p) {
       if (state.activeSceneId.includes("hospital")) return [p.position[0] * 0.25, p.position[1] * 0.25, p.position[2] * 0.25];
-      if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) return [p.position[0] * 0.48, p.position[1] * 0.35 - 0.35, p.position[2] * 0.48];
+      if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) return [p.position[0] * 0.42, p.position[1] * 0.35 - 0.35, p.position[2] * 0.42];
       if (state.activeSceneId.includes("glb")) return [p.position[0] * 0.22, p.position[1] * 0.22, p.position[2] * 0.22];
-      return [p.position[0] * 0.14, (p.position[1] - 3.5) * 0.14, p.position[2] * 0.14];
+      return [p.position[0] * 0.16, (p.position[1] - 1.5) * 0.16, p.position[2] * 0.16];
     }
 
     async function loadActiveSceneSplat() {
       const scene = getCurrentScene();
       if (!scene) return;
-      const maxLru = state.config?.scene3d?.lruMaxScenes || 3;
+      const maxLru = getActiveConfig()?.scene3d?.lruMaxScenes || 3;
       splatRenderer.setMaxLru(maxLru);
       glbRenderer.setMaxLru(maxLru);
-
       const url = scene.modelUrl || scene.splatUrl;
       const isGlb = scene.modelType === "glb" || (url && url.toLowerCase().endsWith(".glb"));
       state.activeModelType = isGlb ? "glb" : "splat";
-
       if (isGlb) {
         const entry = await glbRenderer.loadGlb(url);
         if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(0)}k 面`;
@@ -1672,25 +1876,28 @@
     function applyRoleView() {
       const isTenant = state.role === "TENANT_ADMIN";
       document.querySelectorAll(".tenant-only").forEach((el) => {
-        if (el.id === "studioRightCol") {
-          if (!isTenant) el.classList.remove("open");
-          return;
-        }
+        if (el.id === "studioRightCol") { if (!isTenant) el.classList.remove("open"); return; }
         el.style.display = isTenant ? "" : "none";
       });
       document.getElementById("customerDashTitle").style.display = isTenant ? "none" : "inline-block";
-      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户工作台" : "3d-ngx 智慧能源大屏";
+      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户设计台" : "3d-ngx 智慧能源大屏";
     }
 
     async function loadDashboard(id, { pushHistory = false, overrideSceneId = null } = {}) {
       try {
         applyRoleView();
+        closeDeviceDrawer();
+        state.previewConfig = null;
+        state.pendingBuildProposal = null;
+        state.trendHistory = [];
+        state.telemetry = {};
+
         const isTenant = state.role === "TENANT_ADMIN";
         const list = await api("/api/dashboards");
         const visibleList = isTenant ? list : list.filter((d) => d.kind === "instance" && d.customer_id === state.customerId);
         state.dashboards = visibleList;
         if (!visibleList.length) {
-          showToast("当前客户暂无分配的大屏实例", true);
+          showToast("当前客户暂无分配的大屏实例，请登录租户控制台为其新建大屏", true);
           return;
         }
 
@@ -1699,42 +1906,42 @@
           state.navStack.push(state.dashboardId);
         }
 
-        const detail = await api(`/api/dashboard/${encodeURIComponent(resolvedId)}`);
+        const [detail, runtimeCtx] = await Promise.all([
+          api(`/api/dashboard/${encodeURIComponent(resolvedId)}`),
+          api(`/api/dashboard/${encodeURIComponent(resolvedId)}/runtime-context`),
+        ]);
         state.dashboardId = detail.id;
         state.config = detail.configuration;
+        state.runtimeCtx = runtimeCtx;
         state.activeSceneId = overrideSceneId || detail.configuration.runtime.activeSceneId;
-        state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
-        state.cam.targetDist = state.activeSceneId.includes("substation") ? 6.2 : 7.4;
 
+        const sc = runtimeCtx.scope || {};
+        document.getElementById("scopeBadge").textContent = sc.siteName ? `${sc.siteName} · ${sc.regionLabel || "全区"}` : (detail.readonly ? "只读基线模板" : "全域拓扑");
         document.getElementById("btnBackNav").style.display = state.navStack.length ? "inline-block" : "none";
         document.getElementById("customerDashTitle").textContent = detail.title;
-        renderDashboardSelector();
 
-        // Highlight "派生实例" only when viewing a readonly baseline template
-        const cloneBtn = document.getElementById("btnClone");
-        if (cloneBtn) cloneBtn.style.display = isTenant && detail.readonly ? "" : "none";
+        const sel = document.getElementById("dashboardSelect");
+        if (sel) {
+          sel.innerHTML = state.dashboards
+            .map((d) => `<option value="${d.id}" ${d.id === state.dashboardId ? "selected" : ""}>${d.readonly ? "[模板] " : ""}${escapeHtml(d.title)}</option>`)
+            .join("");
+        }
+        document.getElementById("btnClone").style.display = isTenant && detail.readonly ? "" : "none";
+        document.getElementById("btnPromoteTpl").style.display = isTenant && !detail.readonly ? "" : "none";
 
-        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadCodeOverrides()]);
+        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadStudioArtifacts(), refreshAlarms()]);
+        renderGlassColumns();
       } catch (err) {
-        showToast(`加载失败：${err.message}`, true);
+        showToast(`加载大屏失败：${err.message}`, true);
       }
     }
 
-    function renderDashboardSelector() {
-      const sel = document.getElementById("dashboardSelect");
-      if (!sel) return;
-      sel.innerHTML = state.dashboards
-        .map((d) => `<option value="${d.id}" ${d.id === state.dashboardId ? "selected" : ""}>${d.readonly ? "[模板] " : ""}${d.title}</option>`)
-        .join("");
-    }
-
     function renderSceneControls() {
-      const cfg = state.config;
-      if (!cfg) return;
+      const cfg = getActiveConfig();
       const bar = document.getElementById("sceneSwitcher");
-      if (cfg.scene3d.scenes.length <= 1) { bar.innerHTML = ""; return; }
+      if (!cfg || (cfg.scene3d?.scenes?.length || 0) <= 1) { bar.innerHTML = ""; return; }
       bar.innerHTML = cfg.scene3d.scenes
-        .map((s) => `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${s.id}">${s.name}</button>`)
+        .map((s) => `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${escapeHtml(s.id)}">${escapeHtml(s.name)}</button>`)
         .join("");
       bar.querySelectorAll("button").forEach((b) => {
         b.onclick = async () => {
@@ -1750,23 +1957,30 @@
       const scene = getCurrentScene();
       const bar = document.getElementById("overlayBar");
       if (!scene) { bar.innerHTML = ""; return; }
-      bar.innerHTML = scene.overlays.map((ov) => {
-        const val = state.telemetry[ov.entityId]?.[ov.telemetryKey];
-        const alarm = state.telemetry[ov.entityId]?.alarm_active === true;
-        return `<div class="overlay-chip ${alarm ? "alarm" : ""}">${ov.label}：<strong>${val !== undefined ? val + " " + ov.unit : "--"}</strong></div>`;
+      bar.innerHTML = (scene.overlays || []).map((ov) => {
+        let targetObj = ov.entityId ? state.telemetry[ov.entityId] : (ov.role ? roleFirst(ov.role) : null);
+        const val = targetObj?.[ov.telemetryKey];
+        const alarm = targetObj?.alarm_active === true;
+        return `<div class="overlay-chip ${alarm ? "alarm" : ""}">${escapeHtml(ov.label)}：<strong>${val !== undefined ? val + " " + escapeHtml(ov.unit || "") : "--"}</strong></div>`;
       }).join("");
     }
 
     async function connectDataBus() {
       if (state.ws) { state.ws.close(); state.ws = null; }
-      if (!state.config) return;
+      const cfg = getActiveConfig();
+      if (!cfg) return;
+      const bindings = cfg.dataSources?.realBindings || [];
+      if (!bindings.length) {
+        document.getElementById("wsBadge").textContent = cfg.meta?.readonly ? "模板槽位预览" : "无绑定设备";
+        return;
+      }
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/api/ws/plugins/telemetry`);
       state.ws = ws;
       ws.onopen = () => {
-        document.getElementById("wsBadge").textContent = "实时 ●";
+        document.getElementById("wsBadge").textContent = "实时遥测 ●";
         state.cmdMap = {};
-        const tsSubCmds = state.config.dataSources.realBindings.map((b, i) => {
+        const tsSubCmds = bindings.map((b, i) => {
           const cmdId = i + 1;
           state.cmdMap[cmdId] = b.entityId;
           return { entityType: b.entityType, entityId: b.entityId, scope: "LATEST_TELEMETRY", cmdId, keys: b.keys.join(",") };
@@ -1781,453 +1995,258 @@
         for (const [k, pts] of Object.entries(frame.data)) {
           if (pts.length) state.telemetry[eid][k] = pts[0][1];
         }
-        updateTelemetryUI();
+        onTelemetryTick();
       };
       ws.onclose = () => { document.getElementById("wsBadge").textContent = "离线"; };
     }
 
-    const CONTROLLED_DEVICES = [
-      { id: "dev-chiller-001", name: "1# 风冷热泵机组" },
-      { id: "dev-chiller-002", name: "2# 风冷热泵机组" },
-      { id: "dev-meter-001", name: "总进线电能质量分析仪" },
-      { id: "dev-inv-001", name: "冷冻水循环泵 #1" },
-      { id: "dev-bms-001", name: "末端新风/排风机 #1" },
-    ];
-
-    let activeDrawerDeviceId = null;
-
-    function openDeviceDrawer(deviceId, label) {
-      activeDrawerDeviceId = deviceId;
-      document.getElementById("drawerDevName").textContent = `⚡ ${label || deviceId}`;
-      document.getElementById("drawerRpcFeedback").textContent = "";
-      document.getElementById("chillerExtraControls").style.display = deviceId.startsWith("dev-chiller") ? "inline-flex" : "none";
-      renderDeviceDrawerContent();
-      document.getElementById("deviceDrawer").classList.add("open");
-    }
-
-    function closeDeviceDrawer() {
-      activeDrawerDeviceId = null;
-      document.getElementById("deviceDrawer").classList.remove("open");
-    }
-
-    function renderDeviceDrawerContent() {
-      if (!activeDrawerDeviceId) return;
-      const kv = state.telemetry[activeDrawerDeviceId] || {};
-      const isRunning = kv.running !== false;
-      const pill = document.getElementById("drawerStatusPill");
-      pill.textContent = isRunning ? "● 运行中" : "○ 已停机";
-      pill.style.color = isRunning ? "#4ade80" : "#94a3b8";
-      pill.style.borderColor = isRunning ? "#16a34a" : "#475569";
-
-      const labels = {
-        cooling_load_kw: ["制冷量", "kW"], heating_load_kw: ["制热量", "kW"],
-        system_power_kw: ["压缩机功率", "kW"], cop: ["能效 COP", ""],
-        inlet_water_temp_c: ["进水温度", "°C"], outlet_water_temp_c: ["出水温度", "°C"],
-        cool_setpoint_c: ["出水设定点", "°C"], discharge_temp_c: ["排气温度", "°C"],
-        alarm_code: ["故障代码", ""], active_power_kw: ["总有功功率", "kW"],
-        reactive_power_kvar: ["无功功率", "kvar"], apparent_power_kva: ["视在功率", "kVA"],
-        power_factor: ["功率因数", ""], frequency_hz: ["电网频率", "Hz"],
-        ua_v: ["Ua", "V"], ub_v: ["Ub", "V"], uc_v: ["Uc", "V"],
-        ia_a: ["Ia", "A"], ib_a: ["Ib", "A"], ic_a: ["Ic", "A"],
-        voltage_unbalance_pct: ["电压不平衡度", "%"], voltage_thd_pct: ["电压谐波 THDu", "%"],
-        realtime_demand_kw: ["实时需量", "kW"], active_energy_kwh: ["有功电能", "kWh"],
-        voltage_sag_count: ["电压暂降", "次"], pv_power_kw: ["水泵功率", "kW"],
-        inverter_temp_c: ["电机温度", "°C"], ess_soc_pct: ["风机开度", "%"], ess_power_kw: ["风机功率", "kW"],
-      };
-      const skip = new Set(["running", "alarm_active", "power_kw", "load_power_kw", "total_energy_kwh", "chilled_supply_temp_c", "chilled_return_temp_c", "hot_supply_temp_c", "unit_status", "system_fault", "system_mode", "current_unbalance_pct", "current_thd_pct"]);
-      const chips = Object.entries(kv)
-        .filter(([k]) => !skip.has(k))
-        .map(([k, v]) => {
-          const [zh, unit] = labels[k] || [k, ""];
-          return `<div class="drawer-chip"><div class="lbl">${zh}</div><div class="val">${v} <span style="font-size:11px;color:#94a3b8;">${unit}</span></div></div>`;
-        }).join("");
-      document.getElementById("drawerMetrics").innerHTML = chips || `<div style="font-size:12px;color:#94a3b8;">等待遥测...</div>`;
-    }
-
-    async function sendDeviceRpc(method, params = {}) {
-      if (!activeDrawerDeviceId) return;
-      const fb = document.getElementById("drawerRpcFeedback");
-      fb.textContent = "下发中...";
-      try {
-        const res = await api(`/api/plugins/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
-          method: "POST",
-          body: JSON.stringify({ method, params }),
-        });
-        state.telemetry[activeDrawerDeviceId] = { ...(state.telemetry[activeDrawerDeviceId] || {}), ...(res.latest || {}), running: res.running };
-        const msgMap = {
-          start: "✓ 已启动",
-          stop: "✓ 已停机",
-          setMode: params.mode === 1 ? "✓ 已切至制热 (45.0°C)" : "✓ 已切至制冷 (7.0°C)",
-          setSetpoint: `✓ 出水设定已调至 ${params.setpoint_c}°C`,
-          resetAlarm: "✓ 已复位故障",
-        };
-        fb.textContent = msgMap[method] || "✓ 执行成功";
-        fb.style.color = method === "stop" ? "#fbbf24" : "#4ade80";
-        updateTelemetryUI();
-        if (method === "resetAlarm") await refreshAlarms();
-      } catch (err) {
-        fb.textContent = `失败：${err.message}`;
-        fb.style.color = "#f87171";
+    function onTelemetryTick() {
+      const m = roleFirst("inlet_meter");
+      const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
+      const hvac = roleSum("heat_pump_units", "system_power_kw");
+      if (load > 0 || hvac > 0) {
+        state.trendHistory.push({ load, hvac });
+        if (state.trendHistory.length > 24) state.trendHistory.shift();
       }
+      renderOverlays();
+      renderGlassColumns();
+      renderDeviceDrawerContent();
     }
 
     async function refreshAlarms() {
-      const box = document.getElementById("tbAlarmList");
-      if (!box) return;
       try {
-        const alarms = await api("/api/alarms?limit=8");
-        const active = alarms.filter((a) => a.status.startsWith("ACTIVE"));
-        if (!active.length) {
-          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃设备告警</div>`;
-          return;
-        }
-        const sevColor = { CRITICAL: "#ef4444", MAJOR: "#f97316", WARNING: "#eab308", MINOR: "#38bdf8" };
-        box.innerHTML = active.map((a) => {
-          const col = sevColor[a.severity] || "#f87171";
-          const msg = a.details?.message || a.type;
-          return `
-            <div style="background:rgba(15,23,42,0.68);border:1px solid ${col};border-radius:7px;padding:6px 8px;font-size:11px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                <strong style="color:${col};">[${a.type}] ${a.originatorName}</strong>
-              </div>
-              <div style="color:#cbd5e1;margin:3px 0;line-height:1.35;">${msg}</div>
-              <div style="display:flex;gap:6px;margin-top:4px;">
-                ${a.status === "ACTIVE_UNACK" ? `<button data-ack="${a.id}" style="padding:2px 7px;font-size:10px;background:#0284c7;">确认</button>` : ""}
-                <button data-clr="${a.id}" style="padding:2px 7px;font-size:10px;background:#16a34a;">复位</button>
-              </div>
-            </div>`;
-        }).join("");
-        box.querySelectorAll("button[data-ack]").forEach((b) => {
-          b.onclick = async () => { await api(`/api/alarm/${b.dataset.ack}/ack`, { method: "POST" }); await refreshAlarms(); };
-        });
-        box.querySelectorAll("button[data-clr]").forEach((b) => {
-          b.onclick = async () => { await api(`/api/alarm/${b.dataset.clr}/clear`, { method: "POST" }); await refreshAlarms(); };
-        });
+        state.alarms = await api("/api/alarms?limit=12");
+        renderGlassColumns();
       } catch {}
     }
 
-    function updateTelemetryUI() {
-      const t = state.telemetry;
-      const m = t["dev-meter-001"] || {};
-      const c1 = t["dev-chiller-001"] || {};
-      const c2 = t["dev-chiller-002"] || {};
-
-      const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
-      const pf = m.power_factor;
-      const freq = m.frequency_hz;
-      const totalKwh = Number(m.active_energy_kwh ?? m.total_energy_kwh ?? 0);
-      const vUnbal = m.voltage_unbalance_pct;
-      const thdu = m.voltage_thd_pct;
-      const demand = m.realtime_demand_kw;
-      const sag = m.voltage_sag_count;
-
-      const ch1Power = Number(c1.system_power_kw ?? c1.power_kw ?? 0);
-      const ch2Power = Number(c2.system_power_kw ?? c2.power_kw ?? 0);
-      const hvacPower = ch1Power + ch2Power;
-      const otherPower = Math.max(0, load - hvacPower);
-
-      const mode1 = Number(c1.system_mode ?? 0);
-      const totalThermal = mode1 === 1
-        ? Number(c1.heating_load_kw ?? 0) + Number(c2.heating_load_kw ?? 0)
-        : Number(c1.cooling_load_kw ?? 0) + Number(c2.cooling_load_kw ?? 0);
-      const cop = c1.cop;
-      const outTemp = c1.outlet_water_temp_c ?? c1.chilled_supply_temp_c;
-      const inTemp = c1.inlet_water_temp_c ?? c1.chilled_return_temp_c;
-      const disTemp = c1.discharge_temp_c;
-      const sp = c1.cool_setpoint_c ?? (mode1 === 1 ? 45.0 : 7.0);
-      const hvacLoadRate = Math.min(100, (totalThermal / 430.0) * 100.0);
-      const alarm = c1.alarm_active === true || c2.alarm_active === true || m.alarm_active === true;
-
-      document.getElementById("kpiLoad").textContent = `${load.toFixed(1)} kW`;
-      document.getElementById("kpiHvacPower").textContent = `${hvacPower.toFixed(1)} kW`;
-      document.getElementById("kpiTotalKwh").textContent = totalKwh ? `${(totalKwh / 1000).toFixed(1)} MWh` : "--";
-      document.getElementById("kpiPf").textContent = (freq !== undefined && pf !== undefined) ? `${freq}Hz / ${pf}` : (pf ?? "--");
-
-      const vEl = document.getElementById("kpiVUnbal");
-      vEl.textContent = vUnbal !== undefined ? `${vUnbal} %` : "-- %";
-      vEl.style.color = vUnbal > 2.0 ? "#f87171" : "#4ade80";
-      const thdEl = document.getElementById("kpiThdu");
-      thdEl.textContent = thdu !== undefined ? `${thdu} %` : "-- %";
-      thdEl.style.color = thdu > 5.0 ? "#f87171" : "#4ade80";
-      document.getElementById("kpiDemand").textContent = demand !== undefined ? `${demand} kW` : "-- kW";
-      document.getElementById("kpiSag").textContent = sag !== undefined ? `${sag} 次` : "-- 次";
-
-      document.getElementById("kpiLoadTypeLabel").textContent = mode1 === 1 ? "机组总制热量" : "机组总制冷量";
-      document.getElementById("kpiCoolLoad").textContent = `${totalThermal.toFixed(1)} kW`;
-      document.getElementById("kpiCop").textContent = cop !== undefined ? `${cop}` : "--";
-      document.getElementById("kpiChilledTemp").textContent = outTemp !== undefined ? `${outTemp} °C` : "--";
-      document.getElementById("kpiHotTemp").textContent = inTemp !== undefined ? `${inTemp} °C` : "--";
-
-      document.getElementById("chillerModeBadge").textContent = `${mode1 === 1 ? "制热" : "制冷"} · 设定 ${sp}°C`;
-      document.getElementById("invTempVal").textContent = disTemp !== undefined ? `${disTemp} °C` : "-- °C";
-      const alarmEl = document.getElementById("alarmStatusVal");
-      alarmEl.textContent = alarm ? `⚠ 告警激活` : "● 机组与配电正常";
-      alarmEl.style.color = alarm ? "#f87171" : "#4ade80";
-
-      renderSocGauge(hvacLoadRate);
-      renderBarChart(load, ch1Power, ch2Power, otherPower);
-      renderDeviceQuickList();
-
-      if (load >= 0 || hvacPower >= 0) {
-        state.trendHistory.push({ load, hvac: hvacPower });
-        if (state.trendHistory.length > 20) state.trendHistory.shift();
-        renderTrendChart();
-      }
-      renderOverlays();
-      renderCodeOverrides();
-      renderDeviceDrawerContent();
-    }
-
-    function renderSocGauge(pctVal) {
-      const svg = document.getElementById("socGaugeSvg");
-      const pct = Math.min(100, Math.max(0, pctVal));
-      const r = 38, circ = 2 * Math.PI * r, dash = (pct / 100) * circ;
-      svg.innerHTML = `
-        <defs><linearGradient id="socGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#4ade80" /></linearGradient></defs>
-        <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="8" />
-        <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#socGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)" />
-        <text x="50" y="48" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">${pct.toFixed(0)}%</text>
-        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">热泵负载率</text>`;
-    }
-
-    function renderBarChart(totalLoad, ch1, ch2, other) {
-      const svg = document.getElementById("barChartSvg");
-      const items = [
-        { label: "总有功", val: totalLoad, c2: "#38bdf8" },
-        { label: "1#热泵", val: ch1, c2: "#4ade80" },
-        { label: "2#热泵", val: ch2, c2: "#fb923c" },
-        { label: "其他", val: other, c2: "#c084fc" },
-      ];
-      const maxV = Math.max(480, ...items.map((i) => i.val));
-      svg.innerHTML = items.map((it, idx) => {
-        const y = 8 + idx * 26;
-        const barW = Math.max(4, (it.val / maxV) * 140);
-        return `
-          <text x="2" y="${y + 13}" fill="#cbd5e1" font-size="11">${it.label}</text>
-          <rect x="50" y="${y + 3}" width="140" height="12" rx="6" fill="rgba(148,163,184,0.14)" />
-          <rect x="50" y="${y + 3}" width="${barW.toFixed(1)}" height="12" rx="6" fill="${it.c2}" />
-          <text x="196" y="${y + 13}" fill="#f8fafc" font-size="11" font-weight="600">${it.val.toFixed(0)} kW</text>`;
-      }).join("");
-    }
-
-    function renderDeviceQuickList() {
-      const el = document.getElementById("deviceQuickList");
-      el.innerHTML = CONTROLLED_DEVICES.map((d) => {
-        const run = (state.telemetry[d.id] || {}).running !== false;
-        const dotColor = run ? "#4ade80" : "#64748b";
-        return `
-          <div class="dev-quick-row" data-dev="${d.id}" data-name="${d.name}">
-            <div><span class="status-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></span><span style="color:#f8fafc;">${d.name}</span></div>
-            <span style="font-size:11px;color:${run ? "#4ade80" : "#94a3b8"};">${run ? "运行" : "停机"} ⚙</span>
-          </div>`;
-      }).join("");
-      el.querySelectorAll(".dev-quick-row").forEach((row) => {
-        row.onclick = () => openDeviceDrawer(row.dataset.dev, row.dataset.name);
-      });
-    }
-
-    function renderTrendChart() {
-      const svg = document.getElementById("trendSvg");
-      const pts = state.trendHistory;
-      if (pts.length < 2) return;
-      const maxVal = Math.max(500, ...pts.map((p) => Math.max(p.load, p.hvac)));
-      const coords = (key) => pts.map((p, i) => [(i / (pts.length - 1)) * 246 + 7, 98 - (p[key] / maxVal) * 76]);
-      const toLine = (arr) => arr.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
-      const toArea = (arr) => `${toLine(arr)} L${arr[arr.length - 1][0].toFixed(1)},104 L${arr[0][0].toFixed(1)},104 Z`;
-      const loadC = coords("load"), hvacC = coords("hvac");
-      svg.innerHTML = `
-        <defs>
-          <linearGradient id="gLoad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.4" /><stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" /></linearGradient>
-          <linearGradient id="gHvac" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4ade80" stop-opacity="0.38" /><stop offset="100%" stop-color="#4ade80" stop-opacity="0.02" /></linearGradient>
-        </defs>
-        <path d="${toArea(loadC)}" fill="url(#gLoad)" /><path d="${toLine(loadC)}" fill="none" stroke="#38bdf8" stroke-width="2" />
-        <path d="${toArea(hvacC)}" fill="url(#gHvac)" /><path d="${toLine(hvacC)}" fill="none" stroke="#4ade80" stroke-width="2" />
-        <text x="8" y="13" fill="#38bdf8" font-size="10">━ 总有功</text>
-        <text x="64" y="13" fill="#4ade80" font-size="10">━ 空调耗电</text>`;
-    }
-
     // =========================================================================
-    // 3. Unified AI WebCoding Runtime (Sandboxed ESM + ErrorBoundary + Rollback)
+    // 7. Dual-Track AI Studio (L1 JSON Patch + L2 Sandbox Widget + Library)
     // =========================================================================
-    async function compileOverrideModule(sourceCode) {
-      if (_compiledModCache.has(sourceCode)) return _compiledModCache.get(sourceCode);
-      const blob = new Blob([sourceCode], { type: "text/javascript" });
-      const url = URL.createObjectURL(blob);
-      try {
-        const mod = await import(url);
-        if (typeof mod.render !== "function") throw new Error("模块未导出 render(ctx)");
-        _compiledModCache.set(sourceCode, mod);
-        return mod;
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    async function loadCodeOverrides() {
+    async function loadStudioArtifacts() {
       if (!state.dashboardId) return;
       try {
         state.codeOverrides = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides`);
         if (state.role === "TENANT_ADMIN") {
-          state.codeRevisions = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/revisions`);
-          renderWcSavedAndRevs();
+          const [cRevs, lRevs, wLib] = await Promise.all([
+            api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/revisions`),
+            api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/revisions`),
+            api("/api/ai-studio/widget-library"),
+          ]);
+          state.codeRevisions = cRevs;
+          state.layoutRevisions = lRevs;
+          state.widgetLibrary = wLib;
+          renderStudioLists();
         }
-        state.pendingCodeProposal = null;
-        renderWcProposal();
-        await renderCodeOverrides();
+        renderBuildProposal();
+        renderGlassColumns();
       } catch {}
     }
 
-    async function renderCodeOverrides() {
-      const leftEl = document.getElementById("codeOverrideLeft");
-      const rightEl = document.getElementById("codeOverrideRight");
-      if (!leftEl || !rightEl) return;
-      const items = [...(state.codeOverrides || [])];
-      if (state.pendingCodeProposal && state.pendingCodeProposal.valid) {
-        const idx = items.findIndex((x) => x.file_path === state.pendingCodeProposal.file_path);
-        const previewItem = { ...state.pendingCodeProposal, _preview: true };
-        if (idx >= 0) items[idx] = previewItem;
-        else items.unshift(previewItem);
-      }
-      const sdkCtx = {
-        telemetry: state.telemetry,
-        formatNum: (v, d = 1) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "--"),
-      };
-      const renderSlot = async (slotName) => {
-        const subset = items.filter((it) => (it.slot || "left") === slotName);
-        const blocks = [];
-        for (const it of subset) {
-          try {
-            const mod = await compileOverrideModule(it.source_code);
-            const innerHtml = String(mod.render(sdkCtx) || "");
-            const border = it._preview ? "#a855f7" : "rgba(56,189,248,0.45)";
-            const badge = it._preview ? "预览中" : `v${it.revision || 1}`;
-            blocks.push(`
-              <div class="kpi-box" style="border-color:${border};background:rgba(15,23,42,0.58);">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-                  <span style="font-size:11px;font-weight:700;color:#e2e8f0;">✨ ${it.title}</span>
-                  <span style="font-size:10px;color:${it._preview ? "#c084fc" : "#38bdf8"};">${badge}</span>
-                </div>
-                ${innerHtml}
-              </div>`);
-          } catch (err) {
-            blocks.push(`
-              <div class="kpi-box" style="border-color:#ef4444;background:rgba(127,29,29,0.35);font-size:11px;">
-                <div style="font-weight:700;color:#fca5a5;">⚠ 沙箱熔断 (${it.file_path})</div>
-                <div style="color:#fecaca;margin-top:3px;">${err.message}</div>
-              </div>`);
-          }
-        }
-        return blocks.join("");
-      };
-      leftEl.innerHTML = await renderSlot("left");
-      rightEl.innerHTML = await renderSlot("right");
-    }
-
-    ["codeOverrideLeft", "codeOverrideRight"].forEach((cid) => {
-      document.getElementById(cid)?.addEventListener("click", (ev) => {
-        const btn = ev.target.closest("[data-open-drawer]");
-        if (btn) openDeviceDrawer(btn.dataset.openDrawer, btn.dataset.devName || btn.dataset.openDrawer);
-      });
-    });
-
-    function renderWcProposal() {
+    function renderBuildProposal() {
       const box = document.getElementById("wcProposalContainer");
       if (!box) return;
-      const p = state.pendingCodeProposal;
+      const p = state.pendingBuildProposal;
       if (!p) { box.innerHTML = ""; return; }
+
+      if (p.track === "l1_patch") {
+        const diffLines = (p.diff || []).map((d) => `${d.change.toUpperCase()} ${d.path}`).join("\n");
+        box.innerHTML = `
+          <div class="diff-box" style="border-color:${p.valid ? "#0284c7" : "#ef4444"};">
+            <div style="font-weight:700;color:${p.valid ? "#38bdf8" : "#f87171"};margin-bottom:4px;">
+              ${p.valid ? "✓ [L1 声明式编排] 已在左右栏实时热预览" : "✗ L1 校验拦截"}
+            </div>
+            <div style="font-size:11px;color:#e2e8f0;margin-bottom:6px;">${escapeHtml(p.summary)}</div>
+            ${(p.errors || []).map((e) => `<div style="color:#f87171;font-size:11px;">• ${escapeHtml(e)}</div>`).join("")}
+            <details style="margin-bottom:6px;">
+              <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 RFC 6902 JSON Patch (${(p.patch || []).length} 项变更)</summary>
+              <pre style="max-height:110px;font-size:10px;margin-top:4px;">${escapeHtml(JSON.stringify(p.patch, null, 2))}\n${escapeHtml(diffLines)}</pre>
+            </details>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-green" style="flex:1;" id="btnApplyL1" ${p.valid ? "" : "disabled"}>确认应用布局 Patch</button>
+              <button id="btnCancelBuild">取消预览</button>
+            </div>
+          </div>`;
+        document.getElementById("btnApplyL1").onclick = async () => {
+          try {
+            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
+              method: "POST",
+              body: JSON.stringify({ patch: p.patch, summary: p.summary, confirmed: true }),
+            });
+            state.config = res.configuration;
+            state.previewConfig = null;
+            state.pendingBuildProposal = null;
+            state.activeSceneId = res.configuration.runtime.activeSceneId;
+            showToast(`已应用 L1 声明式变更 (v${res.revision})`);
+            await Promise.all([loadActiveSceneSplat(), loadStudioArtifacts()]);
+          } catch (err) {
+            showToast(`应用失败：${err.message}`, true);
+          }
+        };
+        document.getElementById("btnCancelBuild").onclick = () => {
+          state.previewConfig = null;
+          state.pendingBuildProposal = null;
+          renderBuildProposal();
+          renderGlassColumns();
+        };
+        return;
+      }
+
+      // L2 Sandboxed Micro-Widget Proposal
+      const reqRoles = (p.manifest?.requiredRoles || []).join(", ") || "自动适配";
       box.innerHTML = `
         <div class="diff-box" style="border-color:${p.valid ? "#a855f7" : "#ef4444"};">
           <div style="font-weight:700;color:${p.valid ? "#c084fc" : "#f87171"};margin-bottom:4px;">
-            ${p.valid ? `✓ 已在${p.slot === "right" ? "右" : "左"}侧栏实时热预览` : "✗ 拦截（只读模板或安检未通过）"}
+            ${p.valid ? `✓ [L2 隔离沙箱微件] 已在${p.slot === "right" ? "右" : "左"}侧栏热预览` : "✗ 沙箱安全拦截"}
           </div>
-          <div style="font-size:11px;color:#e2e8f0;margin-bottom:6px;">${p.summary}</div>
-          ${(p.errors || []).map((e) => `<div style="color:#f87171;font-size:11px;">• ${e}</div>`).join("")}
+          <div style="font-size:11px;color:#e2e8f0;margin-bottom:4px;">${escapeHtml(p.summary)}</div>
+          <div style="font-size:10px;color:#94a3b8;margin-bottom:6px;">绑定语义角色：<code>${escapeHtml(reqRoles)}</code></div>
+          ${(p.errors || []).map((e) => `<div style="color:#f87171;font-size:11px;">• ${escapeHtml(e)}</div>`).join("")}
           <details style="margin-bottom:6px;">
-            <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 / 微调代码与 Diff (${p.file_path})</summary>
+            <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 / 微调沙箱 ESM 代码 (${escapeHtml(p.file_path)})</summary>
             <textarea id="wcCodeEditor" rows="7" style="font-family:monospace;font-size:10px;margin:5px 0;"></textarea>
-            <pre style="max-height:110px;font-size:10px;">${(p.diff || "").replace(/</g, "&lt;")}</pre>
+            <pre style="max-height:100px;font-size:10px;">${escapeHtml(p.diff || "")}</pre>
           </details>
           <div style="display:flex;gap:6px;">
-            <button class="btn-green" style="flex:1;" id="btnWcApply" ${p.valid ? "" : "disabled"}>确认发布</button>
-            <button id="btnWcCancel">取消</button>
+            <button class="btn-green" style="flex:1;" id="btnApplyL2" ${p.valid ? "" : "disabled"}>发布至当前实例</button>
+            <button id="btnCancelBuild">取消</button>
           </div>
         </div>`;
       const ed = document.getElementById("wcCodeEditor");
       if (ed) {
         ed.value = p.source_code;
-        ed.oninput = () => { p.source_code = ed.value; renderCodeOverrides(); };
+        ed.oninput = () => { p.source_code = ed.value; renderGlassColumns(); };
       }
-      document.getElementById("btnWcApply").onclick = async () => {
+      document.getElementById("btnApplyL2").onclick = async () => {
         try {
           const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/apply`, {
             method: "POST",
-            body: JSON.stringify({ slot: p.slot, file_path: p.file_path, title: p.title, source_code: p.source_code, summary: p.summary }),
+            body: JSON.stringify({ slot: p.slot, file_path: p.file_path, title: p.title, source_code: p.source_code, summary: p.summary, manifest: p.manifest }),
           });
-          showToast(`已发布 ${res.title} (v${res.revision})`);
-          await loadCodeOverrides();
+          state.pendingBuildProposal = null;
+          showToast(`已发布沙箱微件「${res.title}」(v${res.revision})`);
+          await loadStudioArtifacts();
         } catch (err) {
           showToast(`发布失败：${err.message}`, true);
         }
       };
-      document.getElementById("btnWcCancel").onclick = () => {
-        state.pendingCodeProposal = null;
-        renderWcProposal();
-        renderCodeOverrides();
+      document.getElementById("btnCancelBuild").onclick = () => {
+        state.pendingBuildProposal = null;
+        renderBuildProposal();
+        renderGlassColumns();
       };
     }
 
-    function renderWcSavedAndRevs() {
+    function renderStudioLists() {
       const savedEl = document.getElementById("wcSavedList");
+      const libEl = document.getElementById("wcLibraryList");
       const revEl = document.getElementById("wcRevList");
+
       savedEl.innerHTML = state.codeOverrides.length
         ? state.codeOverrides.map((o) => `
-          <div class="rev-item" style="padding:6px 8px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="color:#38bdf8;font-size:11px;">${o.title} (v${o.revision})</strong>
+          <div class="rev-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <strong style="color:#38bdf8;font-size:11px;">${escapeHtml(o.title)} (v${o.revision})</strong>
               <span style="display:flex;gap:4px;">
-                <button data-wc-edit="${o.file_path}" style="padding:2px 6px;font-size:10px;">微调</button>
-                <button data-wc-del="${o.file_path}" class="btn-red" style="padding:2px 6px;font-size:10px;">删</button>
+                <button data-wc-pub="${escapeHtml(o.file_path)}" class="btn-primary" style="padding:2px 6px;font-size:10px;" title="沉淀到租户组件库供其他客户复用">⬆ 沉淀复用</button>
+                <button data-wc-edit="${escapeHtml(o.file_path)}" style="padding:2px 6px;font-size:10px;">微调</button>
+                <button data-wc-del="${escapeHtml(o.file_path)}" class="btn-red" style="padding:2px 6px;font-size:10px;">删</button>
               </span>
             </div>
           </div>`).join("")
-        : `<div style="font-size:11px;color:#64748b;">暂无自定义组件，直接输入需求即可生成</div>`;
+        : `<div style="font-size:11px;color:#64748b;">当前实例暂无 L2 沙箱微件</div>`;
+
+      savedEl.querySelectorAll("[data-wc-pub]").forEach((b) => {
+        b.onclick = async () => {
+          const res = await api("/api/ai-studio/widget-library/publish", {
+            method: "POST",
+            body: JSON.stringify({ dashboard_id: state.dashboardId, file_path: b.dataset.wcPub }),
+          });
+          showToast(`已将「${res.title}」沉淀至租户可复用微件库`);
+          await loadStudioArtifacts();
+        };
+      });
       savedEl.querySelectorAll("[data-wc-edit]").forEach((b) => {
         b.onclick = () => {
           const item = state.codeOverrides.find((x) => x.file_path === b.dataset.wcEdit);
           if (!item) return;
-          state.pendingCodeProposal = { ...item, valid: true, errors: [], diff: "", engine: "editor", summary: `微调 ${item.title}` };
-          renderWcProposal();
-          renderCodeOverrides();
+          state.pendingBuildProposal = { ...item, track: "l2_widget", valid: true, errors: [], diff: "", summary: `微调沙箱微件 ${item.title}` };
+          renderBuildProposal();
+          renderGlassColumns();
         };
       });
       savedEl.querySelectorAll("[data-wc-del]").forEach((b) => {
         b.onclick = async () => {
           await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
-          showToast("已移除自定义组件");
-          await loadCodeOverrides();
+          showToast("已移除微件");
+          await loadStudioArtifacts();
         };
       });
-      revEl.innerHTML = state.codeRevisions.length
-        ? state.codeRevisions.slice(0, 6).map((r) => `
-          <div class="rev-item" style="padding:5px 8px;font-size:11px;display:flex;justify-content:space-between;align-items:center;">
-            <span><strong>v${r.revision}</strong> ${r.file_path.split("/").pop()}</span>
-            <button data-wc-rb-file="${r.file_path}" data-wc-rb-rev="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚</button>
+
+      libEl.innerHTML = state.widgetLibrary.length
+        ? state.widgetLibrary.map((lib) => `
+          <div class="rev-item" style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div>
+              <div style="font-size:11px;font-weight:600;color:#c084fc;">${escapeHtml(lib.title)}</div>
+              <div style="font-size:10px;color:#94a3b8;">角色：${escapeHtml((lib.manifest?.requiredRoles || []).join(", ") || "通用")}</div>
+            </div>
+            <button data-lib-install="${escapeHtml(lib.plugin_id)}" class="btn-green" style="padding:3px 8px;font-size:10px;flex-shrink:0;">＋ 安装到本屏</button>
           </div>`).join("")
-        : `<div style="font-size:11px;color:#64748b;">暂无回滚记录</div>`;
+        : `<div style="font-size:11px;color:#64748b;">组件库暂无微件</div>`;
+
+      libEl.querySelectorAll("[data-lib-install]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/widget-library/install`, {
+              method: "POST",
+              body: JSON.stringify({ plugin_id: b.dataset.libInstall }),
+            });
+            showToast(`已将「${res.title}」安装到当前客户大屏并自动绑定语义角色`);
+            await loadStudioArtifacts();
+          } catch (err) {
+            showToast(`安装失败：${err.message}`, true);
+          }
+        };
+      });
+
+      const l1Items = (state.layoutRevisions || []).slice(0, 4).map((r) => `
+        <div class="rev-item" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;"><strong style="color:#38bdf8;">[L1·v${r.revision}]</strong> ${escapeHtml(r.summary.slice(0, 18))}</span>
+          <button data-l1-rb="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚布局</button>
+        </div>`);
+      const l2Items = (state.codeRevisions || []).slice(0, 4).map((r) => `
+        <div class="rev-item" style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;"><strong style="color:#c084fc;">[L2·v${r.revision}]</strong> ${escapeHtml(r.file_path.split("/").pop())}</span>
+          <button data-wc-rb-file="${escapeHtml(r.file_path)}" data-wc-rb-rev="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚微件</button>
+        </div>`);
+      revEl.innerHTML = [...l1Items, ...l2Items].join("") || `<div style="font-size:11px;color:#64748b;">暂无历史版本记录</div>`;
+
+      revEl.querySelectorAll("[data-l1-rb]").forEach((b) => {
+        b.onclick = async () => {
+          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/rollback`, {
+            method: "POST",
+            body: JSON.stringify({ target_revision: Number(b.dataset.l1Rb), reason: "UI rollback" }),
+          });
+          state.config = res.configuration;
+          state.previewConfig = null;
+          showToast(`已回滚整屏声明式布局至 v${b.dataset.l1Rb}`);
+          await Promise.all([loadActiveSceneSplat(), loadStudioArtifacts()]);
+        };
+      });
       revEl.querySelectorAll("[data-wc-rb-rev]").forEach((b) => {
         b.onclick = async () => {
           await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
             method: "POST",
             body: JSON.stringify({ file_path: b.dataset.wcRbFile, target_revision: Number(b.dataset.wcRbRev) }),
           });
-          showToast(`已回滚至 v${b.dataset.wcRbRev}`);
-          await loadCodeOverrides();
+          showToast(`已回滚沙箱微件至 v${b.dataset.wcRbRev}`);
+          await loadStudioArtifacts();
         };
       });
     }
 
     // =========================================================================
-    // 4. Synchronized 60FPS 3D Render Loop + Direct Click Interaction
+    // 8. 60FPS 3D Render Loop + Spatial Proxy Picking
     // =========================================================================
     function renderLoop() {
       const hud = document.getElementById("hudCanvas");
@@ -2260,7 +2279,9 @@
           if (!pt) continue;
           const isAlarm = state.telemetry[p.entityId]?.alarm_active === true;
           const hasJump = p.onClickAction?.type === "navigate_dashboard" && p.onClickAction?.targetDashboardId;
-          const labelText = hasJump ? `${p.label} ↗` : p.label;
+          const devMeta = state.runtimeCtx?.devices?.[p.entityId];
+          const cleanLabel = devMeta?.displayName || p.label;
+          const labelText = hasJump ? `${cleanLabel} ↗` : cleanLabel;
 
           ctx.font = "600 12px -apple-system, sans-serif";
           const bw = Math.max(92, ctx.measureText(labelText).width + 22), bh = 28;
@@ -2277,7 +2298,7 @@
           ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
           ctx.fillText(labelText, pt.sx, by + bh / 2);
 
-          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 20, proxy: p });
+          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 20, proxy: p, cleanLabel });
         }
       }
       requestAnimationFrame(renderLoop);
@@ -2309,12 +2330,11 @@
           if (hb.proxy.entityType === "DEVICE") {
             const [px, py, pz] = proxyToModelSpace(hb.proxy);
             state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz; state.cam.targetDist = 4.6;
-            openDeviceDrawer(hb.proxy.entityId, hb.proxy.label);
+            openDeviceDrawer(hb.proxy.entityId, hb.cleanLabel);
             return;
           }
           const act = hb.proxy.onClickAction;
           if (act?.type === "navigate_dashboard" && act.targetDashboardId) {
-            closeDeviceDrawer();
             loadDashboard(act.targetDashboardId, { pushHistory: true, overrideSceneId: act.targetSceneId || null });
           } else {
             const [px, py, pz] = proxyToModelSpace(hb.proxy);
@@ -2325,94 +2345,26 @@
       }
     });
 
-    // Event Wiring
-    document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
-    document.getElementById("btnDevStart").onclick = () => sendDeviceRpc("start", { running: true });
-    document.getElementById("btnDevStop").onclick = () => sendDeviceRpc("stop", { running: false });
-    document.getElementById("btnModeCool").onclick = () => sendDeviceRpc("setMode", { mode: 0 });
-    document.getElementById("btnModeHeat").onclick = () => sendDeviceRpc("setMode", { mode: 1 });
-    document.getElementById("btnSpDown").onclick = () => sendDeviceRpc("setSetpoint", { setpoint_c: +(Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0) - 0.5).toFixed(1) });
-    document.getElementById("btnSpUp").onclick = () => sendDeviceRpc("setSetpoint", { setpoint_c: +(Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0) + 0.5).toFixed(1) });
-    document.getElementById("btnResetFault").onclick = () => sendDeviceRpc("resetAlarm", {});
-
-    document.getElementById("btnToggleStudio").onclick = () => document.getElementById("studioRightCol").classList.toggle("open");
-    document.getElementById("btnCloseStudio").onclick = () => document.getElementById("studioRightCol").classList.remove("open");
-    document.getElementById("btnBackNav").onclick = () => { const prev = state.navStack.pop(); if (prev) loadDashboard(prev, { pushHistory: false }); };
-    document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
-
-    document.getElementById("btnClone").onclick = async () => {
-      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
-        method: "POST",
-        body: JSON.stringify({ title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`, customer_id: "customer-001" }),
-      });
-      showToast(`已派生可编辑实例：${res.title}`);
-      await loadDashboard(res.id);
-    };
-
-    document.getElementById("btnSetDefaultDash").onclick = async () => {
-      const cur = state.dashboards.find((d) => d.id === state.dashboardId);
-      if (!cur || cur.kind !== "instance" || !cur.customer_id) {
-        showToast("请先切换到一个客户实例，再设为默认大屏", true);
-        return;
-      }
-      const res = await api(`/api/customer/${encodeURIComponent(cur.customer_id)}/default-dashboard`, {
-        method: "PUT",
-        body: JSON.stringify({ dashboard_id: cur.id }),
-      });
-      showToast(`已将「${res.dashboard_title}」设为客户默认大屏`);
-    };
-
-    document.querySelectorAll(".wc-tpl-btn").forEach((b) => {
-      b.onclick = () => {
-        document.getElementById("wcPrompt").value = b.dataset.prompt;
-      };
-    });
-
-    document.getElementById("btnWcPropose").onclick = async () => {
-      const prompt = document.getElementById("wcPrompt").value.trim();
-      if (!prompt) return;
-      const btn = document.getElementById("btnWcPropose");
-      btn.disabled = true;
-      btn.textContent = "AI 正在生成并预览...";
-      try {
-        state.pendingCodeProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/propose`, {
-          method: "POST",
-          body: JSON.stringify({ prompt, slot: "auto" }),
-        });
-        renderWcProposal();
-        await renderCodeOverrides();
-      } catch (err) {
-        showToast(`生成失败：${err.message}`, true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "✨ AI 生成并实时预览";
-      }
-    };
-
     // =========================================================================
-    // 5. Tenant Console (模板库 / 客户卡片 -> 客户大屏管理 + 新建大屏 / 系统设置)
+    // 9. Tenant Console + Dynamic Topology Create Wizard + Promote to Template
     // =========================================================================
     const tenantState = {
       view: "customers",
       customers: [],
       dashboards: [],
+      sceneCatalog: [],
       selectedCustomerId: null,
     };
 
-    const SCENE_CHOICES = [
-      { id: "scene-hospital-001", name: "园区实景全景 (3DGS 高斯泼溅)" },
-      { id: "scene-glb-park-001", name: "科技园实景冷热站 (GLB 三维模型)" },
-      { id: "scene-chiller-001", name: "风冷热泵机房内部 (3DGS)" },
-      { id: "scene-substation-001", name: "1号高压配电室内部 (3DGS)" },
-    ];
-
     async function refreshTenantData() {
-      const [custs, dashes] = await Promise.all([
+      const [custs, dashes, scenes] = await Promise.all([
         api("/api/tenant/customers"),
         api("/api/dashboards"),
+        api("/api/tenant/scene-catalog"),
       ]);
       tenantState.customers = custs;
       tenantState.dashboards = dashes;
+      tenantState.sceneCatalog = scenes;
     }
 
     async function openTenantConsole(view = "customers") {
@@ -2432,14 +2384,13 @@
         else if (view === "customer-dashboards") renderCustomerDashboardsView();
         else if (view === "settings") await loadAndRenderSettings();
       } catch (err) {
-        showToast(`控制台数据加载失败：${err.message}`, true);
+        showToast(`控制台加载失败：${err.message}`, true);
       }
     }
 
     async function enterDesignDashboard(dashId) {
       document.getElementById("tenantConsole").style.display = "none";
       await loadDashboard(dashId);
-      await refreshAlarms();
       if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
     }
 
@@ -2449,17 +2400,16 @@
       grid.innerHTML = templates.map((t) => `
         <div class="entity-card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="badge" style="color:#4ade80;border-color:#16a34a;">基线模板 · 只读</span>
+            <span class="badge" style="color:#4ade80;border-color:#16a34a;">${t.source_template_id ? "🌟 实例沉淀模板 · 只读" : "基线模板 · 只读"}</span>
             <span style="font-size:11px;color:#64748b;">v${t.revision}</span>
           </div>
-          <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${t.title}</div>
-          <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">内置 3D 实景视口、左右透明玻璃统计栏（风冷热泵 + 电能质量）与设备启停控台，派生后支持 AI WebCoding 深度定制。</div>
+          <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${escapeHtml(t.title)}</div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">零设备 ID 耦合，声明式区域卡片 + 语义角色契约；派生客户实例时按所选场站分区自动完成拓扑挂接。</div>
           <div style="display:flex;gap:8px;margin-top:12px;">
-            <button class="btn-primary" style="flex:1;" data-tpl-use="${t.id}">基于此模板新建大屏</button>
-            <button data-tpl-prev="${t.id}">预览</button>
+            <button class="btn-primary" style="flex:1;" data-tpl-use="${escapeHtml(t.id)}">基于此模板新建大屏</button>
+            <button data-tpl-prev="${escapeHtml(t.id)}">预览骨架</button>
           </div>
-        </div>
-      `).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
+        </div>`).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
 
       grid.querySelectorAll("[data-tpl-use]").forEach((b) => {
         b.onclick = () => openCreateDashModal(tenantState.customers[0]?.id || "customer-001", b.dataset.tplUse);
@@ -2471,17 +2421,19 @@
 
     function renderCustomersView() {
       const grid = document.getElementById("customerGrid");
-      grid.innerHTML = tenantState.customers.map((c) => `
-        <div class="entity-card clickable" data-cust-open="${c.id}">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="badge" style="color:#38bdf8;border-color:#0284c7;">🏢 ${c.industry}</span>
-            <span style="font-size:12px;color:#94a3b8;">${c.dashboard_count} 个大屏</span>
-          </div>
-          <div style="font-size:16px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${c.title}</div>
-          <div style="font-size:12px;color:#94a3b8;">默认首页：<strong style="color:#cbd5e1;">${c.default_dashboard_title || "未设定"}</strong></div>
-          <div style="font-size:11px;color:#64748b;margin-top:6px;">场站数量：${(c.sites || []).length} 个 · 点击管理可视化大屏 →</div>
-        </div>
-      `).join("");
+      grid.innerHTML = tenantState.customers.map((c) => {
+        const totalDevs = (c.sites || []).reduce((a, s) => a + (s.deviceCount || 0), 0);
+        return `
+          <div class="entity-card clickable" data-cust-open="${escapeHtml(c.id)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="badge" style="color:#38bdf8;border-color:#0284c7;">🏢 ${escapeHtml(c.industry)}</span>
+              <span style="font-size:12px;color:#94a3b8;">${c.dashboard_count} 个大屏</span>
+            </div>
+            <div style="font-size:16px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${escapeHtml(c.title)}</div>
+            <div style="font-size:12px;color:#94a3b8;">默认首页：<strong style="color:#cbd5e1;">${escapeHtml(c.default_dashboard_title || "未设定")}</strong></div>
+            <div style="font-size:11px;color:#64748b;margin-top:6px;">场站 ${(c.sites || []).length} 个 · 纳管设备 ${totalDevs} 台 · 点击管理大屏 →</div>
+          </div>`;
+      }).join("");
       grid.querySelectorAll("[data-cust-open]").forEach((card) => {
         card.onclick = () => {
           tenantState.selectedCustomerId = card.dataset.custOpen;
@@ -2505,25 +2457,20 @@
               ${isDef ? `<span class="badge" style="color:#fbbf24;border-color:#d97706;">⭐ 客户默认首页</span>` : `<span class="badge">实例大屏</span>`}
               <span style="font-size:11px;color:#64748b;">v${d.revision}</span>
             </div>
-            <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${d.title}</div>
-            <div style="font-size:11px;color:#94a3b8;flex:1;">ID: ${d.id}</div>
+            <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${escapeHtml(d.title)}</div>
+            <div style="font-size:11px;color:#94a3b8;flex:1;">模板来源：${escapeHtml(d.source_template_id || "--")}</div>
             <div style="display:flex;gap:6px;margin-top:12px;">
-              <button class="btn-purple" style="flex:1;" data-enter-design="${d.id}">✨ 进入设计</button>
-              ${!isDef ? `<button data-set-def="${d.id}">设为默认</button>` : ""}
-              <button class="btn-red" data-del-dash="${d.id}">删</button>
+              <button class="btn-purple" style="flex:1;" data-enter-design="${escapeHtml(d.id)}">✨ 进入设计</button>
+              ${!isDef ? `<button data-set-def="${escapeHtml(d.id)}">设为默认</button>` : ""}
+              <button class="btn-red" data-del-dash="${escapeHtml(d.id)}">删</button>
             </div>
           </div>`;
-      }).join("") || `<div style="color:#94a3b8;">该客户暂无大屏实例，点击右上角「+ 新建大屏」创建。</div>`;
+      }).join("") || `<div style="color:#94a3b8;">该客户暂无大屏实例，点击右上角「+ 新建大屏」按真实场站拓扑一键生成。</div>`;
 
-      grid.querySelectorAll("[data-enter-design]").forEach((b) => {
-        b.onclick = () => enterDesignDashboard(b.dataset.enterDesign);
-      });
+      grid.querySelectorAll("[data-enter-design]").forEach((b) => { b.onclick = () => enterDesignDashboard(b.dataset.enterDesign); });
       grid.querySelectorAll("[data-set-def]").forEach((b) => {
         b.onclick = async () => {
-          await api(`/api/customer/${encodeURIComponent(cust.id)}/default-dashboard`, {
-            method: "PUT",
-            body: JSON.stringify({ dashboard_id: b.dataset.setDef }),
-          });
+          await api(`/api/customer/${encodeURIComponent(cust.id)}/default-dashboard`, { method: "PUT", body: JSON.stringify({ dashboard_id: b.dataset.setDef }) });
           showToast("已更新该客户登录后的默认展示大屏");
           await openTenantConsole("customer-dashboards");
         };
@@ -2542,14 +2489,14 @@
       const tplSel = document.getElementById("newDashTemplate");
       const sceneSel = document.getElementById("newDashScene");
 
-      custSel.innerHTML = tenantState.customers.map((c) => `<option value="${c.id}">${c.title}</option>`).join("");
+      custSel.innerHTML = tenantState.customers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)}</option>`).join("");
       if (prefillCustomerId) custSel.value = prefillCustomerId;
 
       const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
-      tplSel.innerHTML = templates.map((t) => `<option value="${t.id}">${t.title}</option>`).join("");
+      tplSel.innerHTML = templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`).join("");
       if (prefillTemplateId) tplSel.value = prefillTemplateId;
 
-      sceneSel.innerHTML = SCENE_CHOICES.map((s) => `<option value="${s.id}">${s.name}</option>`).join("");
+      sceneSel.innerHTML = (tenantState.sceneCatalog || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
       syncModalSites();
       document.getElementById("newDashTitle").value = "";
       document.getElementById("createDashModal").style.display = "flex";
@@ -2560,9 +2507,28 @@
       const cust = tenantState.customers.find((c) => c.id === cid);
       const siteSel = document.getElementById("newDashSite");
       const sites = cust?.sites || [];
-      siteSel.innerHTML = sites.length
-        ? sites.map((s) => `<option value="${s.id}" data-sname="${s.name}">${s.name}（${s.type}）</option>`).join("")
-        : `<option value="site-default" data-sname="默认园区总站">默认园区总站</option>`;
+      siteSel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s.id)}" data-sname="${escapeHtml(s.name)}">${escapeHtml(s.name)}（${escapeHtml(s.type)}）</option>`).join("");
+      syncModalRegions();
+    }
+
+    function syncModalRegions() {
+      const cid = document.getElementById("newDashCustomer").value;
+      const sid = document.getElementById("newDashSite").value;
+      const cust = tenantState.customers.find((c) => c.id === cid);
+      const site = (cust?.sites || []).find((s) => s.id === sid);
+      const regSel = document.getElementById("newDashRegion");
+      const regions = site?.regions || [];
+      regSel.innerHTML = regions.map((r) => `<option value="${escapeHtml(r.id)}" data-rlabel="${escapeHtml(r.regionLabel)}" data-scene="${escapeHtml(r.defaultSceneId || "")}">${escapeHtml(r.name)}</option>`).join("");
+      syncModalDefaultScene();
+    }
+
+    function syncModalDefaultScene() {
+      const regSel = document.getElementById("newDashRegion");
+      const opt = regSel.options[regSel.selectedIndex];
+      const sceneSel = document.getElementById("newDashScene");
+      if (opt?.dataset?.scene && Array.from(sceneSel.options).some((o) => o.value === opt.dataset.scene)) {
+        sceneSel.value = opt.dataset.scene;
+      }
     }
 
     async function loadAndRenderSettings() {
@@ -2572,18 +2538,107 @@
       document.getElementById("setLlmModel").value = s.llm_model || "";
     }
 
-    document.querySelectorAll(".console-nav-btn").forEach((b) => {
-      b.onclick = () => openTenantConsole(b.dataset.cview);
+    // Event Wiring
+    document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
+    document.getElementById("btnToggleStudio").onclick = () => document.getElementById("studioRightCol").classList.toggle("open");
+    document.getElementById("btnCloseStudio").onclick = () => document.getElementById("studioRightCol").classList.remove("open");
+    document.getElementById("btnBackNav").onclick = () => { const prev = state.navStack.pop(); if (prev) loadDashboard(prev, { pushHistory: false }); };
+    document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
+
+    document.getElementById("btnClone").onclick = async () => {
+      const targetCust = tenantState.selectedCustomerId || "customer-001";
+      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
+        method: "POST",
+        body: JSON.stringify({ title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`, customer_id: targetCust }),
+      });
+      showToast(`已基于模板派生客户实例并完成拓扑绑定：${res.title}`);
+      await loadDashboard(res.id);
+    };
+
+    document.getElementById("btnSetDefaultDash").onclick = async () => {
+      const cur = state.dashboards.find((d) => d.id === state.dashboardId);
+      if (!cur || cur.kind !== "instance" || !cur.customer_id) {
+        showToast("请先切换到一个客户实例，再设为默认大屏", true);
+        return;
+      }
+      const res = await api(`/api/customer/${encodeURIComponent(cur.customer_id)}/default-dashboard`, {
+        method: "PUT",
+        body: JSON.stringify({ dashboard_id: cur.id }),
+      });
+      showToast(`已将「${res.dashboard_title}」设为该客户登录默认大屏`);
+    };
+
+    document.getElementById("btnPromoteTpl").onclick = () => {
+      document.getElementById("promoteTplTitle").value = `${state.config?.meta?.name || "精选大屏"}（可复用模板）`;
+      document.getElementById("promoteTplDesc").value = "";
+      document.getElementById("promoteModal").style.display = "flex";
+    };
+    document.getElementById("btnCancelPromote").onclick = () => { document.getElementById("promoteModal").style.display = "none"; };
+    document.getElementById("btnConfirmPromote").onclick = async () => {
+      const title = document.getElementById("promoteTplTitle").value.trim();
+      if (!title) { showToast("请输入新模板名称", true); return; }
+      try {
+        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/promote-template`, {
+          method: "POST",
+          body: JSON.stringify({ title, description: document.getElementById("promoteTplDesc").value.trim() }),
+        });
+        document.getElementById("promoteModal").style.display = "none";
+        showToast(`已剥离具体设备 ID 沉淀为模板「${res.title}」（含 ${res.copied_widget_count} 张声明式卡 + ${res.copied_l2_plugin_count} 个微件）`);
+      } catch (err) {
+        showToast(`沉淀模板失败：${err.message}`, true);
+      }
+    };
+
+    document.querySelectorAll(".wc-tpl-btn").forEach((b) => {
+      b.onclick = () => {
+        document.getElementById("wcPrompt").value = b.dataset.prompt;
+        if (b.dataset.track) document.getElementById("aiTrackSelect").value = b.dataset.track;
+      };
     });
+
+    document.getElementById("btnWcPropose").onclick = async () => {
+      const prompt = document.getElementById("wcPrompt").value.trim();
+      if (!prompt) return;
+      const track = document.getElementById("aiTrackSelect").value;
+      const btn = document.getElementById("btnWcPropose");
+      btn.disabled = true;
+      btn.textContent = "AI 正在分析并构建热预览...";
+      try {
+        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/build`, {
+          method: "POST",
+          body: JSON.stringify({ prompt, track, slot: "auto" }),
+        });
+        state.pendingBuildProposal = res;
+        state.previewConfig = (res.track === "l1_patch" && res.valid) ? res.preview_config : null;
+        if (state.previewConfig?.runtime?.activeSceneId && state.previewConfig.runtime.activeSceneId !== state.activeSceneId) {
+          state.activeSceneId = state.previewConfig.runtime.activeSceneId;
+          await loadActiveSceneSplat();
+        }
+        renderBuildProposal();
+        renderGlassColumns();
+      } catch (err) {
+        showToast(`AI 构建失败：${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ AI 构建并实时热预览";
+      }
+    };
+
+    document.querySelectorAll(".console-nav-btn").forEach((b) => { b.onclick = () => openTenantConsole(b.dataset.cview); });
     document.getElementById("btnConsoleBackCusts").onclick = () => openTenantConsole("customers");
     document.getElementById("btnOpenCreateDash").onclick = () => openCreateDashModal(tenantState.selectedCustomerId);
     document.getElementById("btnCancelCreateDash").onclick = () => { document.getElementById("createDashModal").style.display = "none"; };
     document.getElementById("newDashCustomer").onchange = syncModalSites;
+    document.getElementById("newDashSite").onchange = syncModalRegions;
+    document.getElementById("newDashRegion").onchange = syncModalDefaultScene;
+
     document.getElementById("btnConfirmCreateDash").onclick = async () => {
       const title = document.getElementById("newDashTitle").value.trim();
       if (!title) { showToast("请输入大屏名称", true); return; }
       const siteSel = document.getElementById("newDashSite");
       const siteOpt = siteSel.options[siteSel.selectedIndex];
+      const regSel = document.getElementById("newDashRegion");
+      const regOpt = regSel.options[regSel.selectedIndex];
       try {
         const res = await api("/api/tenant/dashboards/create", {
           method: "POST",
@@ -2593,12 +2648,14 @@
             title,
             site_id: siteSel.value,
             site_name: siteOpt?.dataset?.sname || siteSel.value,
-            region: document.getElementById("newDashRegion").value,
+            root_asset_id: regSel.value,
+            region: regOpt?.dataset?.rlabel || "全区总览",
             active_scene_id: document.getElementById("newDashScene").value,
           }),
         });
         document.getElementById("createDashModal").style.display = "none";
-        showToast(`已创建「${res.title}」，正在进入设计台...`);
+        const boundCnt = res.auto_bind_report?.boundDeviceCount ?? 0;
+        showToast(`已创建「${res.title}」，自动匹配绑定区域内 ${boundCnt} 台真实设备`);
         await enterDesignDashboard(res.id);
         document.getElementById("studioRightCol").classList.add("open");
       } catch (err) {
@@ -2616,7 +2673,7 @@
             llm_model: document.getElementById("setLlmModel").value.trim(),
           }),
         });
-        showToast("系统设置已保存，所有实例的 AI WebCoding 将自动生效");
+        showToast("系统大模型配置已保存");
       } catch (err) {
         showToast(`保存失败：${err.message}`, true);
       }
@@ -2625,7 +2682,6 @@
     document.getElementById("btnBackConsole").onclick = () => openTenantConsole(tenantState.selectedCustomerId ? "customer-dashboards" : "customers");
     document.getElementById("btnConsoleLogout").onclick = () => document.getElementById("btnLogout").click();
 
-    // Login / Logout Flow
     async function enterWithSession(session) {
       state.role = session.role;
       state.customerId = session.customer_id || null;
@@ -2638,8 +2694,7 @@
         await openTenantConsole("customers");
       } else {
         document.getElementById("tenantConsole").style.display = "none";
-        await loadDashboard(session.default_dashboard_id || "dash-inst-hospital-001");
-        await refreshAlarms();
+        await loadDashboard(session.default_dashboard_id || "");
         if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
       }
     }
