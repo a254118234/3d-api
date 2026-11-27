@@ -152,8 +152,11 @@ class EnergySimulator:
             self._forced_alarms[entity_id] = active
             if not active:
                 self._forced_alarm_codes.pop(entity_id, None)
-            elif code:
-                self._forced_alarm_codes[entity_id] = code
+            else:
+                if code:
+                    self._forced_alarm_codes[entity_id] = code
+                if (code or "SW754") != "WP804":
+                    self._device_running[entity_id] = False
 
     def is_device_running(self, entity_id: str) -> bool:
         return self._device_running.get(entity_id, True)

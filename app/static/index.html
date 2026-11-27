@@ -1171,12 +1171,14 @@
           const world = mat4Mul(parentMat, local);
           const nm = node.name || "";
           let equipKey = anc.equipKey || null;
+          let chillerUnitIdx = anc.chillerUnitIdx ?? -1;
           let fanGroupKey = anc.fanGroupKey || null;
           let fanUnitIdx = anc.fanUnitIdx ?? -1;
           let ledUnitIdx = anc.ledUnitIdx ?? -1;
           let isPipeBranch = Boolean(anc.isPipeBranch);
           if (/^[1-9]$/.test(nm) || nm.startsWith("立式管道离心泵") || nm.startsWith("PLC控制柜") || nm.startsWith("Bldg_")) {
             equipKey = nm;
+            if (/^[1-9]$/.test(nm)) chillerUnitIdx = parseInt(nm, 10) - 1;
           }
           const mFan = /^([1-9])_spin_fan(_2)?$/.exec(nm);
           if (mFan) {
@@ -1186,6 +1188,7 @@
           }
           const mLed = /^([1-9])_(status-led|blink_led)/.exec(nm);
           if (mLed) ledUnitIdx = parseInt(mLed[1], 10) - 1;
+          const isFanRim = /^[1-9]_fan-(rim|recess|hub)/.test(nm);
           let pipeMedium = anc.pipeMedium || null;
           if (/^(Pipe_|L-\d+)/.test(nm)) {
             isPipeBranch = true;
@@ -1205,7 +1208,7 @@
                   bc = pipeMedium === "supply" ? [0.784, 0.192, 0.173, bc[3]] : [0.243, 0.486, 0.651, bc[3]];
                 }
               }
-              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium });
+              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, chillerUnitIdx, isFanRim, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium });
               totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
@@ -1217,7 +1220,7 @@
               }
             }
           }
-          const nextAnc = { equipKey, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium };
+          const nextAnc = { equipKey, chillerUnitIdx, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium };
           for (const cIdx of node.children || []) visit(cIdx, world, nextAnc);
         };
         for (const rootIdx of (gltf.scenes?.[gltf.scene ?? 0]?.nodes || [])) visit(rootIdx, this._mat4Identity(), {});
@@ -1323,11 +1326,13 @@
         this._lastSec = nowSec;
         if (!this._fanAngles) this._fanAngles = new Float32Array(12);
         const hpDevs = typeof roleDevices === "function" ? roleDevices("heat_pump_units") : [];
+        const unitStates = [];
         for (let u = 0; u < 9; u++) {
-          const dev = hpDevs[u];
-          const sysSt = Number(dev?.telemetry?.sys_run_state);
-          const isRun = dev ? (Number.isFinite(sysSt) && sysSt > 0 ? [2, 5, 6, 7].includes(sysSt) : dev.running !== false) : (u < 6);
-          if (isRun) this._fanAngles[u] = (this._fanAngles[u] + dt * (11.5 + (u % 3) * 1.2)) % (Math.PI * 2);
+          const ust = typeof resolveChillerUnitState === "function" ? resolveChillerUnitState(u, hpDevs) : { isFault: false, isRun: u < 8 };
+          unitStates.push(ust);
+          if (ust.isRun) {
+            this._fanAngles[u] = (this._fanAngles[u] + dt * (11.5 + (u % 3) * 1.2)) % (Math.PI * 2);
+          }
         }
         const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
         gl.uniform3f(this.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
@@ -1351,12 +1356,12 @@
             const ang = this._fanAngles[d.fanUnitIdx] || 0;
             if (ang !== 0) {
               const c = Math.cos(ang), sn = Math.sin(ang);
-              const px = d.fanPivot[0], py = d.fanPivot[1], pz = d.fanPivot[2];
+              const px = d.fanPivot[0], pz = d.fanPivot[2];
               const rotPiv = new Float32Array([
                 c, 0, -sn, 0,
                 0, 1, 0, 0,
                 sn, 0, c, 0,
-                px - c * px - sn * pz, py, pz + sn * px - c * pz, 1
+                px - c * px - sn * pz, 0, pz + sn * px - c * pz, 1
               ]);
               modelMat = mat4Mul(rotPiv, d.normWorld);
             }
@@ -1371,31 +1376,26 @@
           } else {
             gl.uniform1f(this.uHasTex, 0.0);
           }
-          if (d.ledUnitIdx >= 0) {
-            const dev = hpDevs[d.ledUnitIdx];
-            const sysSt = Number(dev?.telemetry?.sys_run_state);
-            const alarm = Boolean(dev?.telemetry?.alarm_active);
-            const isFault = sysSt === 8 || Number(dev?.telemetry?.sys_fault_level) >= 2;
-            const isStandby = sysSt === 4 || sysSt === 7;
-            const run = dev ? ([2, 5, 6].includes(sysSt) || (!Number.isFinite(sysSt) && dev.running !== false)) : d.ledUnitIdx < 8;
-            if (isFault) {
-              const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * 6.0));
-              gl.uniform4f(this.uBaseColor, 0.878, 0.365, 0.380, 1.0);
-              gl.uniform3f(this.uEmissive, 0.878 * pulse, 0.365 * pulse, 0.380 * pulse);
-            } else if (alarm) {
-              const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * 6.0));
-              gl.uniform4f(this.uBaseColor, 0.949, 0.549, 0.157, 1.0);
-              gl.uniform3f(this.uEmissive, 0.949 * pulse, 0.549 * pulse, 0.157 * pulse);
-            } else if (isStandby) {
-              gl.uniform4f(this.uBaseColor, 0.416, 0.792, 0.639, 1.0);
-              gl.uniform3f(this.uEmissive, 0.145, 0.277, 0.224);
-            } else if (run) {
-              gl.uniform4f(this.uBaseColor, 0.235, 0.812, 0.416, 1.0);
-              gl.uniform3f(this.uEmissive, 0.21, 0.73, 0.37);
+          const uIdx = d.ledUnitIdx >= 0 ? d.ledUnitIdx : (d.fanUnitIdx >= 0 ? d.fanUnitIdx : d.chillerUnitIdx);
+          const uSt = uIdx >= 0 ? unitStates[uIdx] : null;
+          const faultPulse = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(nowSec * 6.5));
+          if (d.ledUnitIdx >= 0 && uSt) {
+            if (uSt.isFault) {
+              gl.uniform4f(this.uBaseColor, 0.98, 0.12, 0.14, 1.0);
+              gl.uniform3f(this.uEmissive, 1.15 * faultPulse, 0.08 * faultPulse, 0.08 * faultPulse);
+            } else if (uSt.isRun) {
+              gl.uniform4f(this.uBaseColor, 0.18, 0.84, 0.42, 1.0);
+              gl.uniform3f(this.uEmissive, 0.22, 0.76, 0.38);
             } else {
-              gl.uniform4f(this.uBaseColor, 0.541, 0.588, 0.639, 1.0);
+              gl.uniform4f(this.uBaseColor, 0.48, 0.53, 0.60, 1.0);
               gl.uniform3f(this.uEmissive, 0.0, 0.0, 0.0);
             }
+          } else if (uSt?.isFault && (d.isFanRim || d.fanGroupKey)) {
+            gl.uniform4f(this.uBaseColor, 0.92, 0.14, 0.16, 1.0);
+            gl.uniform3f(this.uEmissive, 0.65 * faultPulse, 0.05 * faultPulse, 0.05 * faultPulse);
+          } else if (uSt?.isFault) {
+            gl.uniform4f(this.uBaseColor, Math.min(1.0, d.baseColor[0] * 0.7 + 0.36), d.baseColor[1] * 0.45, d.baseColor[2] * 0.45, d.baseColor[3]);
+            gl.uniform3f(this.uEmissive, 0.26 * faultPulse, 0.02, 0.02);
           } else if (hoveredNodeName && d.nodeName === hoveredNodeName) {
             gl.uniform4f(this.uBaseColor, Math.min(1.25, d.baseColor[0] * 1.18), Math.min(1.3, d.baseColor[1] * 1.24), Math.min(1.35, d.baseColor[2] * 1.3), d.baseColor[3]);
             gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08, d.emissive[1] + 0.28, d.emissive[2] + 0.42);
@@ -1507,6 +1507,29 @@
     function roleDevices(roleName) {
       const list = state.runtimeCtx?.roles?.[roleName] || [];
       return list.map((d) => ({ ...d, ...(state.telemetry[d.id] || {}) }));
+    }
+
+    function resolveDeviceVisualState(deviceId, kv = null) {
+      const tele = kv || state.telemetry[deviceId] || {};
+      const sysSt = Number(tele.sys_run_state ?? tele.unit_status);
+      const faultLvl = Number(tele.sys_fault_level ?? tele.system_fault ?? 0);
+      const rawCode = tele.alarm_code && tele.alarm_code !== "NONE" ? String(tele.alarm_code) : "";
+      const activeAlarm = (state.alarms || []).find((a) => {
+        const origId = a?.originator?.id || a?.originator_id;
+        return origId === deviceId && String(a?.status || "").startsWith("ACTIVE");
+      });
+      const isFault = Boolean(tele.alarm_active) || sysSt === 8 || faultLvl >= 1 || Boolean(rawCode) || Boolean(activeAlarm);
+      const faultCode = rawCode || activeAlarm?.details?.code || activeAlarm?.type || (isFault ? "FAULT" : "");
+      const hasExplicitRun = tele.running !== undefined || Number.isFinite(sysSt);
+      const isRun = !isFault && (hasExplicitRun ? (tele.running !== false && ![1, 4, 8].includes(sysSt)) : !String(deviceId || "").endsWith("009"));
+      return { isFault, isRun, faultCode, sysSt };
+    }
+
+    function resolveChillerUnitState(unitIdx, hpDevsOpt = null) {
+      const hpDevs = hpDevsOpt || roleDevices("heat_pump_units");
+      const dev = hpDevs[unitIdx];
+      if (!dev) return { isFault: false, isRun: unitIdx < 8, faultCode: "", devId: null };
+      return { ...resolveDeviceVisualState(dev.id, dev), devId: dev.id, displayName: dev.displayName || `${unitIdx + 1}# 模块机` };
     }
 
     function roleFirst(roleName) {
@@ -2197,11 +2220,24 @@
       const kv = state.telemetry[activeDrawerDeviceId] || {};
       const devMeta = state.runtimeCtx?.devices?.[activeDrawerDeviceId] || {};
       const tDict = state.runtimeCtx?.telemetryDict || {};
-      const isRunning = kv.running !== false;
+      const vst = resolveDeviceVisualState(activeDrawerDeviceId, kv);
       const pill = document.getElementById("drawerStatusPill");
-      pill.textContent = isRunning ? "● 运行中" : "○ 已停机";
-      pill.style.color = isRunning ? "#4ade80" : "#94a3b8";
-      pill.style.borderColor = isRunning ? "#16a34a" : "#475569";
+      if (vst.isFault) {
+        pill.textContent = `● 故障告警${vst.faultCode ? ` (${vst.faultCode})` : ""}`;
+        pill.style.color = "#fecaca";
+        pill.style.background = "rgba(220,38,38,0.28)";
+        pill.style.borderColor = "#ef4444";
+      } else if (vst.isRun) {
+        pill.textContent = "● 运行中（风扇运转）";
+        pill.style.color = "#4ade80";
+        pill.style.background = "transparent";
+        pill.style.borderColor = "#16a34a";
+      } else {
+        pill.textContent = "○ 已停机（风扇停止）";
+        pill.style.color = "#94a3b8";
+        pill.style.background = "transparent";
+        pill.style.borderColor = "#475569";
+      }
 
       const keysToShow = (devMeta.primaryKeys && devMeta.primaryKeys.length)
         ? devMeta.primaryKeys.filter((k) => kv[k] !== undefined)
@@ -2234,13 +2270,14 @@
         btns.push(`<button data-rpc="sp_up" style="padding:6px 9px;">+${spCfg.step}°C</button>`);
       }
       if (caps.has("fault_reset")) {
+        btns.push(`<button data-rpc="sim_fault" style="padding:6px 10px;background:#dc2626;border-color:#ef4444;color:#fff;">⚠ 模拟故障</button>`);
         btns.push(`<button data-rpc="reset" style="padding:6px 10px;background:#7c3aed;">↺ 故障复位</button>`);
       }
       btns.push(`<span id="drawerRpcFeedback" style="font-size:12px;color:#94a3b8;margin-left:6px;"></span>`);
       const actEl = document.getElementById("drawerDynamicActions");
       actEl.innerHTML = btns.join("");
       actEl.querySelectorAll("button[data-rpc]").forEach((b) => {
-        b.onclick = () => {
+        b.onclick = async () => {
           const r = b.dataset.rpc;
           const curSp = Number(state.telemetry[activeDrawerDeviceId]?.[spCfg.key] ?? 7.0);
           if (r === "start") sendDeviceRpc("start", { running: true });
@@ -2250,6 +2287,19 @@
           else if (r === "sp_down") sendDeviceRpc("setSetpoint", { setpoint_c: +(curSp - spCfg.step).toFixed(1) });
           else if (r === "sp_up") sendDeviceRpc("setSetpoint", { setpoint_c: +(curSp + spCfg.step).toFixed(1) });
           else if (r === "reset") sendDeviceRpc("resetAlarm", {});
+          else if (r === "sim_fault") {
+            const fb = document.getElementById("drawerRpcFeedback");
+            if (fb) { fb.textContent = "正在注入高压保护故障..."; fb.style.color = "#fca5a5"; }
+            try {
+              await api(`/api/alarm/simulate?code=SW754&deviceId=${encodeURIComponent(activeDrawerDeviceId)}`, { method: "POST" });
+              state.telemetry[activeDrawerDeviceId] = { ...(state.telemetry[activeDrawerDeviceId] || {}), running: false, sys_run_state: 8, sys_fault_level: 2, alarm_active: true, alarm_code: "SW754" };
+              await refreshAlarms();
+              onTelemetryTick();
+              if (fb) { fb.textContent = "⚠ 已触发 SW754 故障（机柜变红且风扇保护停转）"; fb.style.color = "#f87171"; }
+            } catch (err) {
+              if (fb) { fb.textContent = `触发失败：${err.message}`; fb.style.color = "#f87171"; }
+            }
+          }
         };
       });
     }
@@ -2263,13 +2313,18 @@
           method: "POST",
           body: JSON.stringify({ method, params }),
         });
-        state.telemetry[activeDrawerDeviceId] = { ...(state.telemetry[activeDrawerDeviceId] || {}), ...(res.latest || {}), running: res.running };
+        state.telemetry[activeDrawerDeviceId] = {
+          ...(state.telemetry[activeDrawerDeviceId] || {}),
+          ...(res.latest || {}),
+          running: res.running,
+          ...(method === "resetAlarm" || method === "start" ? { alarm_active: false, alarm_code: "NONE", sys_fault_level: 0 } : {}),
+        };
+        if (method === "resetAlarm" || method === "start") await refreshAlarms();
         if (fb) {
-          fb.textContent = method === "stop" ? "✓ 已停机" : method === "setSetpoint" ? `✓ 设定值已调至 ${params.setpoint_c}°C` : "✓ 指令已生效";
+          fb.textContent = method === "stop" ? "✓ 已停机（风扇已停止）" : method === "start" ? "✓ 已启动（风扇开始运转）" : method === "resetAlarm" ? "✓ 故障已复位" : method === "setSetpoint" ? `✓ 设定值已调至 ${params.setpoint_c}°C` : "✓ 指令已生效";
           fb.style.color = method === "stop" ? "#fbbf24" : "#4ade80";
         }
         onTelemetryTick();
-        if (method === "resetAlarm") await refreshAlarms();
       } catch (err) {
         if (fb) { fb.textContent = `失败：${err.message}`; fb.style.color = "#f87171"; }
       }
@@ -2984,7 +3039,17 @@
       if (state.ws) { state.ws.close(); state.ws = null; }
       const cfg = getActiveConfig();
       if (!cfg) return;
-      const bindings = cfg.dataSources?.realBindings || [];
+      const rawBindings = cfg.dataSources?.realBindings || [];
+      const byEntity = new Map();
+      for (const b of rawBindings) {
+        if (b?.entityId) byEntity.set(b.entityId, { entityType: b.entityType || "DEVICE", entityId: b.entityId, keys: new Set(b.keys || []) });
+      }
+      const stdKeys = ["running", "sys_run_state", "sys_fault_level", "alarm_active", "alarm_code", "water_in_temp", "water_out_temp", "water_delta_t_c", "load_rate", "power_total", "cop", "discharge_temp_c", "cool_setpoint_c"];
+      for (const devId of Object.keys(state.runtimeCtx?.devices || {})) {
+        if (!byEntity.has(devId)) byEntity.set(devId, { entityType: "DEVICE", entityId: devId, keys: new Set(stdKeys) });
+        else stdKeys.forEach((k) => byEntity.get(devId).keys.add(k));
+      }
+      const bindings = Array.from(byEntity.values()).map((b) => ({ ...b, keys: Array.from(b.keys) }));
       if (!bindings.length) {
         document.getElementById("wsBadge").textContent = cfg.meta?.readonly ? "模板槽位预览" : "无绑定设备";
         return;
@@ -3393,7 +3458,36 @@
         }
       }
 
+      // Persistent red 3D fault badges on any faulted chiller cabinet
+      const allBldgs = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
+      for (const cb of allBldgs) {
+        if (cb.hmiRole !== "heat_pump_units") continue;
+        if (state.isolatedEquipKey && cb.nodeName !== state.isolatedEquipKey) continue;
+        const cst = resolveChillerUnitState(cb.hmiIndex || 0);
+        if (!cst.isFault) continue;
+        const fpt = projectPoint(mvp, (cb.min[0] + cb.max[0]) * 0.5, cb.max[1] + 0.08, (cb.min[2] + cb.max[2]) * 0.5, w, h);
+        if (!fpt) continue;
+        const fText = `⚠ ${cb.nodeName}# 故障${cst.faultCode ? ` · ${cst.faultCode}` : ""}`;
+        ctx.save();
+        ctx.font = "700 12px -apple-system, sans-serif";
+        const fbw = Math.max(108, ctx.measureText(fText).width + 22), fbh = 26;
+        const fbx = fpt.sx - fbw / 2, fby = fpt.sy - fbh - 8;
+        ctx.shadowColor = "#ef4444"; ctx.shadowBlur = 16;
+        ctx.fillStyle = "rgba(220, 38, 38, 0.92)"; ctx.strokeStyle = "#fca5a5"; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(fbx, fby, fbw, fbh, 7); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(fText, fpt.sx, fby + fbh / 2);
+        ctx.restore();
+        if (cst.devId) {
+          state.hitBoxes.push({ x: fbx - 4, y: fby - 4, w: fbw + 8, h: fbh + 12, proxy: { id: `fault-${cb.nodeName}`, entityType: "DEVICE", entityId: cst.devId, position: [(cb.min[0]+cb.max[0])*0.5, cb.max[1], (cb.min[2]+cb.max[2])*0.5] }, cleanLabel: cb.name });
+        }
+      }
+
       if (hbldg) {
+        const hbSt = hbldg.hmiRole === "heat_pump_units" ? resolveChillerUnitState(hbldg.hmiIndex || 0) : null;
+        const hbHex = hbSt?.isFault ? "#ef4444" : (hbSt && !hbSt.isRun ? "#94a3b8" : hbldg.hex);
+        const hbSub = hbSt?.isFault ? `⚠ 故障停机 (${hbSt.faultCode || "FAULT"}) · 点击打开抽屉复位` : (hbSt ? (hbSt.isRun ? "● 运行中（风扇运转） · 点击控制启停" : "○ 已停机（风扇停止） · 点击启动机组") : hbldg.hint);
         const rcx = (hbldg.min[0] + hbldg.max[0]) * 0.5;
         const rcy = hbldg.max[1] + 0.12;
         const rcz = (hbldg.min[2] + hbldg.max[2]) * 0.5;
@@ -3403,18 +3497,18 @@
           ctx.font = "700 13px -apple-system, sans-serif";
           const w1 = ctx.measureText(hbldg.name).width;
           ctx.font = "500 11px -apple-system, sans-serif";
-          const w2 = ctx.measureText(hbldg.hint).width;
+          const w2 = ctx.measureText(hbSub).width;
           const bw = Math.max(w1, w2) + 28, bh = 44;
           const bx = rpt.sx - bw / 2, by = rpt.sy - bh - 10;
-          ctx.shadowColor = hbldg.hex; ctx.shadowBlur = 18;
-          ctx.fillStyle = "rgba(8, 17, 34, 0.94)"; ctx.strokeStyle = hbldg.hex; ctx.lineWidth = 2;
+          ctx.shadowColor = hbHex; ctx.shadowBlur = 18;
+          ctx.fillStyle = hbSt?.isFault ? "rgba(69, 10, 10, 0.95)" : "rgba(8, 17, 34, 0.94)"; ctx.strokeStyle = hbHex; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.stroke();
           ctx.shadowBlur = 0;
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
           ctx.font = "700 13px -apple-system, sans-serif"; ctx.fillStyle = "#f8fafc";
           ctx.fillText(hbldg.name, rpt.sx, by + 15);
-          ctx.font = "500 11px -apple-system, sans-serif"; ctx.fillStyle = hbldg.hex;
-          ctx.fillText(hbldg.hint, rpt.sx, by + 32);
+          ctx.font = "500 11px -apple-system, sans-serif"; ctx.fillStyle = hbHex;
+          ctx.fillText(hbSub, rpt.sx, by + 32);
           ctx.restore();
         }
       }

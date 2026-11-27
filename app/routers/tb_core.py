@@ -1203,7 +1203,17 @@ async def _execute_tb_device_rpc(
     interlock_note: Optional[str] = None
 
     if method in ("start", "powerOn"):
+        energy_simulator.set_forced_alarm(device_id, False)
         energy_simulator.set_device_running(device_id, True)
+        ts = now_ms()
+        with get_conn() as conn:
+            conn.execute(
+                """
+                UPDATE alarm SET status = 'CLEARED_ACK', clear_ts = ?, ack_ts = CASE WHEN ack_ts = 0 THEN ? ELSE ack_ts END
+                WHERE originator_id = ? AND status IN ('ACTIVE_UNACK', 'ACTIVE_ACK')
+                """,
+                (ts, ts, device_id),
+            )
         modbus_reg = "40051"
     elif method in ("stop", "powerOff"):
         energy_simulator.set_device_running(device_id, False)
