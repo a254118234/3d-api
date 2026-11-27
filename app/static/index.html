@@ -719,7 +719,10 @@
       <div class="vp-top" id="sceneSwitcher"></div>
       <div class="vp-bottom">
         <div class="overlay-group" id="overlayBar"></div>
-        <span class="badge" id="splatInfoBadge">3D: --</span>
+        <div style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
+          <button id="btnTogglePipes" style="display:none;background:rgba(15,23,42,0.86);border:1px solid rgba(56,189,248,0.55);color:#e0f2fe;padding:4px 10px;border-radius:999px;font-size:11px;cursor:pointer;backdrop-filter:blur(8px);">🔵🟠 室外管网：显示</button>
+          <span class="badge" id="splatInfoBadge">3D: --</span>
+        </div>
       </div>
 
       <!-- Capability-Driven Bottom Control Drawer (Zero Hardcoded Controls!) -->
@@ -1076,16 +1079,46 @@
       _initShaders() {
         const gl = this.gl; if (!gl) return;
         const vs = `#version 300 es
-          precision highp float; in vec3 aPos; in vec3 aNorm; uniform mat4 uMvp; uniform mat4 uModel; out vec3 vNorm;
-          void main() { vNorm = normalize(mat3(uModel) * aNorm); gl_Position = uMvp * vec4(aPos, 1.0); }`;
+          precision highp float;
+          in vec3 aPos; in vec3 aNorm; in vec2 aUv;
+          uniform mat4 uMvp; uniform mat4 uModel;
+          out vec3 vNorm; out vec2 vUv; out vec3 vWorldPos;
+          void main() {
+            vec4 wp = uModel * vec4(aPos, 1.0);
+            vWorldPos = wp.xyz;
+            vNorm = normalize(mat3(uModel) * aNorm);
+            vUv = aUv;
+            gl_Position = uMvp * vec4(aPos, 1.0);
+          }`;
         const fs = `#version 300 es
-          precision highp float; in vec3 vNorm; uniform vec4 uBaseColor; uniform vec3 uEmissive; out vec4 outColor;
+          precision highp float;
+          in vec3 vNorm; in vec2 vUv; in vec3 vWorldPos;
+          uniform vec4 uBaseColor; uniform vec3 uEmissive;
+          uniform sampler2D uTex; uniform float uHasTex;
+          uniform vec3 uEyePos; uniform float uRoughness;
+          uniform float uTime; uniform float uIsPipe;
+          out vec4 outColor;
           void main() {
             vec3 n = normalize(vNorm);
-            float d1 = max(dot(n, normalize(vec3(0.55, 0.85, 0.45))), 0.0);
-            float d2 = max(dot(n, normalize(vec3(-0.6, 0.35, -0.5))), 0.0) * 0.35;
-            vec3 col = uBaseColor.rgb * (0.32 * (n.y * 0.22 + 0.55) + 0.68 * d1 + d2) + uEmissive;
-            outColor = vec4(col, uBaseColor.a);
+            vec3 texCol = uHasTex > 0.5 ? texture(uTex, vUv).rgb : vec3(1.0);
+            vec3 albedo = uBaseColor.rgb * texCol;
+            vec3 sunDir = normalize(vec3(0.55, 0.85, 0.42));
+            vec3 fillDir = normalize(vec3(-0.62, 0.38, -0.52));
+            float dSun = max(dot(n, sunDir), 0.0);
+            float dFill = max(dot(n, fillDir), 0.0);
+            vec3 hemi = mix(vec3(0.24, 0.27, 0.34), vec3(0.58, 0.68, 0.80), n.y * 0.5 + 0.5);
+            float ao = mix(0.76, 1.0, smoothstep(-0.35, 0.45, vWorldPos.y));
+            vec3 V = normalize(uEyePos - vWorldPos);
+            vec3 H = normalize(sunDir + V);
+            float shininess = mix(96.0, 12.0, clamp(uRoughness, 0.05, 1.0));
+            float spec = pow(max(dot(n, H), 0.0), shininess) * (1.0 - clamp(uRoughness, 0.0, 0.95)) * 0.55;
+            vec3 lit = albedo * (hemi * 0.62 + vec3(1.02, 0.98, 0.92) * dSun * 0.72 + vec3(0.52, 0.66, 0.85) * dFill * 0.26) * ao + vec3(spec);
+            vec3 emis = uEmissive;
+            if (uIsPipe > 0.5) {
+              float flow = 0.5 + 0.5 * sin(vUv.y * 6.5 - uTime * 3.8);
+              emis += uBaseColor.rgb * (0.14 + 0.22 * flow);
+            }
+            outColor = vec4(lit + emis, uBaseColor.a);
           }`;
         const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
@@ -1097,8 +1130,15 @@
         this.uModel = gl.getUniformLocation(prog, "uModel");
         this.uBaseColor = gl.getUniformLocation(prog, "uBaseColor");
         this.uEmissive = gl.getUniformLocation(prog, "uEmissive");
+        this.uTex = gl.getUniformLocation(prog, "uTex");
+        this.uHasTex = gl.getUniformLocation(prog, "uHasTex");
+        this.uEyePos = gl.getUniformLocation(prog, "uEyePos");
+        this.uRoughness = gl.getUniformLocation(prog, "uRoughness");
+        this.uTime = gl.getUniformLocation(prog, "uTime");
+        this.uIsPipe = gl.getUniformLocation(prog, "uIsPipe");
         this.aPos = gl.getAttribLocation(prog, "aPos");
         this.aNorm = gl.getAttribLocation(prog, "aNorm");
+        this.aUv = gl.getAttribLocation(prog, "aUv");
       }
       setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
       _mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
@@ -1150,6 +1190,29 @@
         const binChunkStart = 20 + jsonLen, binLen = dv.getUint32(binChunkStart, true);
         const binBuf = buf.slice(binChunkStart + 8, binChunkStart + 8 + binLen);
         const draws = [], meshCache = new Map();
+        // Decode embedded glTF PNG/JPEG textures into WebGLTexture objects
+        const glTextures = (gltf.textures || []).map((texDef) => {
+          const imgDef = gltf.images?.[texDef.source];
+          if (!imgDef || imgDef.bufferView === undefined) return null;
+          const bv = gltf.bufferViews[imgDef.bufferView];
+          const bytes = new Uint8Array(binBuf, bv.byteOffset || 0, bv.byteLength);
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          // 1x1 neutral placeholder while image decodes asynchronously
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([210, 218, 226, 255]));
+          const blob = new Blob([bytes], { type: imgDef.mimeType || "image/png" });
+          createImageBitmap(blob).then((bmp) => {
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            bmp.close?.();
+          }).catch(() => {});
+          return tex;
+        });
         let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity, totalTris = 0;
         const getMeshPrims = (meshIdx) => {
           if (meshCache.has(meshIdx)) return meshCache.get(meshIdx);
@@ -1157,16 +1220,26 @@
           for (const prim of gltf.meshes[meshIdx].primitives || []) {
             if (prim.attributes?.POSITION === undefined) continue;
             const pos = this._readAccessor(gltf, binBuf, prim.attributes.POSITION);
+            const vCount = pos.length / 3;
             let norm = prim.attributes.NORMAL !== undefined ? this._readAccessor(gltf, binBuf, prim.attributes.NORMAL) : new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0));
+            let uv = prim.attributes.TEXCOORD_0 !== undefined ? this._readAccessor(gltf, binBuf, prim.attributes.TEXCOORD_0) : new Float32Array(vCount * 2);
             const mat = prim.material !== undefined ? gltf.materials?.[prim.material] : null;
-            const baseColor = mat?.pbrMetallicRoughness?.baseColorFactor || [0.75, 0.80, 0.86, 1.0];
+            const pbr = mat?.pbrMetallicRoughness || {};
+            const baseColor = pbr.baseColorFactor || [0.75, 0.80, 0.86, 1.0];
+            const roughness = pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.65;
             const emissive = mat?.emissiveFactor || [0, 0, 0];
+            const texIdx = pbr.baseColorTexture?.index;
+            const glTex = (texIdx !== undefined && glTextures[texIdx]) ? glTextures[texIdx] : null;
             const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
             const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
             gl.enableVertexAttribArray(this.aPos); gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 0, 0);
             const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
             gl.enableVertexAttribArray(this.aNorm); gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 0, 0);
-            let idxBuf = null, idxCount = pos.length / 3, idxType = 0;
+            if (this.aUv >= 0) {
+              const uvBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+              gl.enableVertexAttribArray(this.aUv); gl.vertexAttribPointer(this.aUv, 2, gl.FLOAT, false, 0, 0);
+            }
+            let idxBuf = null, idxCount = vCount, idxType = 0;
             if (prim.indices !== undefined) {
               const idx = this._readAccessor(gltf, binBuf, prim.indices);
               idxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
@@ -1174,7 +1247,7 @@
             }
             gl.bindVertexArray(null);
             const pAcc = gltf.accessors[prim.attributes.POSITION];
-            prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, emissive, min: pAcc.min || [0,0,0], max: pAcc.max || [0,0,0] });
+            prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, emissive, glTex, min: pAcc.min || [0,0,0], max: pAcc.max || [0,0,0] });
           }
           meshCache.set(meshIdx, prims); return prims;
         };
@@ -1233,26 +1306,45 @@
             }
           }
         }
-        return { draws, buildings: Array.from(bldgMap.values()), meshCount: draws.length, totalTris, url };
+        const hasPipes = draws.some((d) => d.nodeName && d.nodeName.startsWith("Pipe_"));
+        return { draws, buildings: Array.from(bldgMap.values()), hasPipes, meshCount: draws.length, totalTris, url };
       }
       getActiveBuildings() {
         const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
         return entry?.buildings || [];
       }
-      render(proj, view, w, h, hoveredNodeName = null) {
+      hasActivePipes() {
+        const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
+        return Boolean(entry?.hasPipes);
+      }
+      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true) {
         const gl = this.gl; if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey); if (!entry) return;
         if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-        gl.viewport(0, 0, w, h); gl.clearColor(0.03, 0.06, 0.12, 1.0);
+        gl.viewport(0, 0, w, h); gl.clearColor(0.05, 0.09, 0.16, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
         const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
+        gl.uniform3f(this.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
+        gl.uniform1f(this.uTime, performance.now() * 0.001);
+        gl.uniform1i(this.uTex, 0);
+        gl.activeTexture(gl.TEXTURE0);
         for (const d of entry.draws) {
+          const isPipe = Boolean(d.nodeName && d.nodeName.startsWith("Pipe_"));
+          if (isPipe && !showPipes) continue;
           gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, d.normWorld));
           gl.uniformMatrix4fv(this.uModel, false, d.normWorld);
+          gl.uniform1f(this.uRoughness, d.roughness ?? 0.65);
+          gl.uniform1f(this.uIsPipe, isPipe ? 1.0 : 0.0);
+          if (d.glTex) {
+            gl.bindTexture(gl.TEXTURE_2D, d.glTex);
+            gl.uniform1f(this.uHasTex, 1.0);
+          } else {
+            gl.uniform1f(this.uHasTex, 0.0);
+          }
           if (hoveredNodeName && d.nodeName === hoveredNodeName) {
-            gl.uniform4f(this.uBaseColor, Math.min(1, d.baseColor[0] * 1.25), Math.min(1, d.baseColor[1] * 1.35), Math.min(1, d.baseColor[2] * 1.4), d.baseColor[3]);
-            gl.uniform3f(this.uEmissive, d.emissive[0] + 0.12, d.emissive[1] + 0.36, d.emissive[2] + 0.52);
+            gl.uniform4f(this.uBaseColor, Math.min(1.25, d.baseColor[0] * 1.18), Math.min(1.3, d.baseColor[1] * 1.24), Math.min(1.35, d.baseColor[2] * 1.3), d.baseColor[3]);
+            gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08, d.emissive[1] + 0.28, d.emissive[2] + 0.42);
           } else if (hoveredNodeName && d.nodeName && d.nodeName.startsWith("Bldg_")) {
             gl.uniform4f(this.uBaseColor, d.baseColor[0] * 0.72, d.baseColor[1] * 0.72, d.baseColor[2] * 0.76, d.baseColor[3]);
             gl.uniform3fv(this.uEmissive, d.emissive);
@@ -1298,6 +1390,7 @@
       dragMoved: false,
       lastMouse: { x: 0, y: 0 },
       hitBoxes: [],
+      showPipes: true,
     };
 
     const glCanvasEl = document.getElementById("glCanvas");
@@ -2143,10 +2236,22 @@
       const url = scene.modelUrl || scene.splatUrl;
       const isGlb = scene.modelType === "glb" || (url && url.toLowerCase().endsWith(".glb"));
       state.activeModelType = isGlb ? "glb" : "splat";
+      const pipeBtn = document.getElementById("btnTogglePipes");
       if (isGlb) {
         const entry = await glbRenderer.loadGlb(url);
-        if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(0)}k 面`;
+        if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(1)}k 面`;
+        if (pipeBtn) {
+          pipeBtn.style.display = glbRenderer.hasActivePipes() ? "inline-flex" : "none";
+          pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
+          pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
+          pipeBtn.onclick = () => {
+            state.showPipes = !state.showPipes;
+            pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
+            pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
+          };
+        }
       } else {
+        if (pipeBtn) pipeBtn.style.display = "none";
         const entry = await splatRenderer.loadSplat(url);
         if (entry) document.getElementById("splatInfoBadge").textContent = `3DGS · ${(entry.totalRaw / 1000).toFixed(0)}k 点`;
       }
@@ -2738,7 +2843,7 @@
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
-      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null);
+      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes);
       else splatRenderer.render(proj, view, glW, glH, splatHighlight);
 
       const ctx = hud.getContext("2d");
