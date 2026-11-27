@@ -429,6 +429,92 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    /* Tenant Management Console */
+    .console-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #020617;
+      display: flex;
+    }
+    .console-sidebar {
+      width: 215px;
+      background: #0b1324;
+      border-right: 1px solid #1e293b;
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .console-nav-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .console-nav-btn:hover { background: rgba(56, 189, 248, 0.1); color: #f8fafc; }
+    .console-nav-btn.active { background: rgba(2, 132, 199, 0.25); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .console-main {
+      flex: 1;
+      padding: 26px 32px;
+      overflow-y: auto;
+    }
+    .console-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      gap: 12px;
+    }
+    .console-head h2 { font-size: 20px; color: #f8fafc; }
+    .console-head p { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .entity-card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .entity-card.clickable { cursor: pointer; }
+    .entity-card.clickable:hover { border-color: #38bdf8; transform: translateY(-2px); }
+    .settings-panel {
+      max-width: 560px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-box {
+      width: 440px;
+      max-width: 100%;
+      background: #0f172a;
+      border: 1px solid rgba(124, 58, 237, 0.5);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
   </style>
 </head>
 <body>
@@ -468,8 +554,107 @@
     </div>
   </div>
 
-  <!-- Minimalist Header -->
+  <!-- Full-Screen Tenant Management Console (Templates / Customers / Settings) -->
+  <div id="tenantConsole" class="console-shell" style="display:none;">
+    <aside class="console-sidebar">
+      <div style="font-size:16px;font-weight:700;color:#38bdf8;margin-bottom:16px;">3d-ngx 租户控制台</div>
+      <button class="console-nav-btn active" data-cview="customers">🏢 客户管理</button>
+      <button class="console-nav-btn" data-cview="templates">📦 模板库</button>
+      <button class="console-nav-btn" data-cview="settings">⚙ 系统设置</button>
+      <div style="margin-top:auto;border-top:1px solid #1e293b;padding-top:12px;display:flex;flex-direction:column;gap:8px;">
+        <div id="consoleUserBadge" style="font-size:12px;color:#94a3b8;">--</div>
+        <button id="btnConsoleLogout" style="background:#334155;width:100%;">退出登录</button>
+      </div>
+    </aside>
+    <main class="console-main">
+      <!-- View 1: Template Library -->
+      <section id="cview-templates" style="display:none;">
+        <div class="console-head">
+          <div>
+            <h2>基线模板库</h2>
+            <p>所有基线模板保持只读，基于模板为客户创建实例后即可通过 AI WebCoding 自由定制。</p>
+          </div>
+        </div>
+        <div id="templateGrid" class="card-grid"></div>
+      </section>
+
+      <!-- View 2: Customer Cards -->
+      <section id="cview-customers">
+        <div class="console-head">
+          <div>
+            <h2>客户列表</h2>
+            <p>点击任意客户卡片，进入该客户的可视化大屏管理、新建大屏或配置默认展示首页。</p>
+          </div>
+        </div>
+        <div id="customerGrid" class="card-grid"></div>
+      </section>
+
+      <!-- View 2b: Customer Dashboard Management -->
+      <section id="cview-customer-dashboards" style="display:none;">
+        <div class="console-head">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button id="btnConsoleBackCusts" style="background:#1e293b;">← 返回客户列表</button>
+            <h2 id="custDashHeaderTitle">客户大屏管理</h2>
+          </div>
+          <button id="btnOpenCreateDash" class="btn-purple" style="padding:8px 16px;font-weight:600;">+ 新建大屏</button>
+        </div>
+        <div id="customerDashGrid" class="card-grid"></div>
+      </section>
+
+      <!-- View 3: System Settings (LLM + Tariff) -->
+      <section id="cview-settings" style="display:none;">
+        <div class="console-head">
+          <div>
+            <h2>系统基础设置</h2>
+            <p>统一配置 AI WebCoding 大模型接口与基础业务参数，保存后全平台所有大屏实例自动生效。</p>
+          </div>
+        </div>
+        <div class="settings-panel">
+          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI WebCoding 大模型配置（兼容 OpenAI 接口）</div>
+          <div class="form-row"><label>API Base URL（留空或无 Key 则使用内置离线引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
+          <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
+          <div class="form-row"><label>模型名称（Model）</label><input id="setLlmModel" placeholder="deepseek-chat / qwen-coder-plus / gpt-4o" /></div>
+
+          <div style="font-weight:700;color:#38bdf8;margin:16px 0 10px;">默认峰谷平电价参数（元/kWh）</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+            <div class="form-row"><label>峰段电价</label><input id="setTouPeak" type="number" step="0.01" /></div>
+            <div class="form-row"><label>平段电价</label><input id="setTouFlat" type="number" step="0.01" /></div>
+            <div class="form-row"><label>谷段电价</label><input id="setTouValley" type="number" step="0.01" /></div>
+          </div>
+          <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存系统设置</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create Dashboard Modal (Template + Site + Region + 3D Scene) -->
+  <div id="createDashModal" class="modal-mask" style="display:none;">
+    <div class="modal-box">
+      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:12px;">新建客户可视化大屏</div>
+      <div class="form-row"><label>大屏名称</label><input id="newDashTitle" placeholder="例如：门诊楼空调冷热源与用电大屏" /></div>
+      <div class="form-row"><label>所属客户</label><select id="newDashCustomer"></select></div>
+      <div class="form-row"><label>选择基线模板</label><select id="newDashTemplate"></select></div>
+      <div class="form-row"><label>选择场站</label><select id="newDashSite"></select></div>
+      <div class="form-row">
+        <label>分区域</label>
+        <select id="newDashRegion">
+          <option value="全区总览">全区总览</option>
+          <option value="门诊与办公区">门诊与办公区</option>
+          <option value="冷热源机房区">冷热源机房区</option>
+          <option value="供配电核心区">供配电核心区</option>
+        </select>
+      </div>
+      <div class="form-row"><label>初始 3D 实景底图</label><select id="newDashScene"></select></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button id="btnConfirmCreateDash" class="btn-purple" style="flex:1;padding:8px;font-weight:600;">创建并进入设计</button>
+        <button id="btnCancelCreateDash" style="padding:8px 16px;">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimalist Header (3D Design / Runtime View) -->
   <header>
+    <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;">← 返回控制台</button>
     <span class="brand" id="brandTitle">3d-ngx 租户工作台</span>
     <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回上级</button>
     <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
@@ -600,15 +785,6 @@
           <textarea id="wcPrompt" rows="3" placeholder="用自然语言描述你想给当前大屏定制的卡片或业务逻辑...">写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比</textarea>
           <button class="btn-purple" id="btnWcPropose" style="padding:8px;font-weight:600;">✨ AI 生成并实时预览</button>
           <div id="wcProposalContainer"></div>
-
-          <details style="font-size:11px;color:#94a3b8;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px 8px;">
-            <summary style="cursor:pointer;color:#7dd3fc;">模型 API 配置（可选，留空用内置引擎）</summary>
-            <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px;">
-              <input id="wcBaseUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）" />
-              <input id="wcApiKey" type="password" placeholder="API Key（sk-...）" />
-              <input id="wcModel" placeholder="Model（如 deepseek-chat）" />
-            </div>
-          </details>
 
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
             <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已发布组件</div>
@@ -2201,13 +2377,7 @@
       try {
         state.pendingCodeProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/propose`, {
           method: "POST",
-          body: JSON.stringify({
-            prompt,
-            slot: "auto",
-            llm_base_url: document.getElementById("wcBaseUrl").value.trim() || null,
-            llm_api_key: document.getElementById("wcApiKey").value.trim() || null,
-            llm_model: document.getElementById("wcModel").value.trim() || null,
-          }),
+          body: JSON.stringify({ prompt, slot: "auto" }),
         });
         renderWcProposal();
         await renderCodeOverrides();
@@ -2219,17 +2389,261 @@
       }
     };
 
+    // =========================================================================
+    // 5. Tenant Console (模板库 / 客户卡片 -> 客户大屏管理 + 新建大屏 / 系统设置)
+    // =========================================================================
+    const tenantState = {
+      view: "customers",
+      customers: [],
+      dashboards: [],
+      selectedCustomerId: null,
+    };
+
+    const SCENE_CHOICES = [
+      { id: "scene-hospital-001", name: "园区实景全景 (3DGS 高斯泼溅)" },
+      { id: "scene-glb-park-001", name: "科技园实景冷热站 (GLB 三维模型)" },
+      { id: "scene-chiller-001", name: "风冷热泵机房内部 (3DGS)" },
+      { id: "scene-substation-001", name: "1号高压配电室内部 (3DGS)" },
+    ];
+
+    async function refreshTenantData() {
+      const [custs, dashes] = await Promise.all([
+        api("/api/tenant/customers"),
+        api("/api/dashboards"),
+      ]);
+      tenantState.customers = custs;
+      tenantState.dashboards = dashes;
+    }
+
+    async function openTenantConsole(view = "customers") {
+      tenantState.view = view;
+      document.getElementById("tenantConsole").style.display = "flex";
+      document.getElementById("studioRightCol").classList.remove("open");
+      document.querySelectorAll(".console-nav-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.cview === (view === "customer-dashboards" ? "customers" : view));
+      });
+      await refreshTenantData();
+      ["templates", "customers", "customer-dashboards", "settings"].forEach((v) => {
+        document.getElementById(`cview-${v}`).style.display = v === view ? "block" : "none";
+      });
+      if (view === "templates") renderTemplatesView();
+      else if (view === "customers") renderCustomersView();
+      else if (view === "customer-dashboards") renderCustomerDashboardsView();
+      else if (view === "settings") await loadAndRenderSettings();
+    }
+
+    async function enterDesignDashboard(dashId) {
+      document.getElementById("tenantConsole").style.display = "none";
+      await loadDashboard(dashId);
+      await refreshAlarms();
+      if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+    }
+
+    function renderTemplatesView() {
+      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
+      const grid = document.getElementById("templateGrid");
+      grid.innerHTML = templates.map((t) => `
+        <div class="entity-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="badge" style="color:#4ade80;border-color:#16a34a;">基线模板 · 只读</span>
+            <span style="font-size:11px;color:#64748b;">v${t.revision}</span>
+          </div>
+          <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${t.title}</div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">内置 3D 实景视口、左右透明玻璃统计栏（风冷热泵 + 电能质量）与设备启停控台，派生后支持 AI WebCoding 深度定制。</div>
+          <div style="display:flex;gap:8px;margin-top:12px;">
+            <button class="btn-primary" style="flex:1;" data-tpl-use="${t.id}">基于此模板新建大屏</button>
+            <button data-tpl-prev="${t.id}">预览</button>
+          </div>
+        </div>
+      `).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
+
+      grid.querySelectorAll("[data-tpl-use]").forEach((b) => {
+        b.onclick = () => openCreateDashModal(tenantState.customers[0]?.id || "customer-001", b.dataset.tplUse);
+      });
+      grid.querySelectorAll("[data-tpl-prev]").forEach((b) => {
+        b.onclick = () => enterDesignDashboard(b.dataset.tplPrev);
+      });
+    }
+
+    function renderCustomersView() {
+      const grid = document.getElementById("customerGrid");
+      grid.innerHTML = tenantState.customers.map((c) => `
+        <div class="entity-card clickable" data-cust-open="${c.id}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="badge" style="color:#38bdf8;border-color:#0284c7;">🏢 ${c.industry}</span>
+            <span style="font-size:12px;color:#94a3b8;">${c.dashboard_count} 个大屏</span>
+          </div>
+          <div style="font-size:16px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${c.title}</div>
+          <div style="font-size:12px;color:#94a3b8;">默认首页：<strong style="color:#cbd5e1;">${c.default_dashboard_title || "未设定"}</strong></div>
+          <div style="font-size:11px;color:#64748b;margin-top:6px;">场站数量：${(c.sites || []).length} 个 · 点击管理可视化大屏 →</div>
+        </div>
+      `).join("");
+      grid.querySelectorAll("[data-cust-open]").forEach((card) => {
+        card.onclick = () => {
+          tenantState.selectedCustomerId = card.dataset.custOpen;
+          openTenantConsole("customer-dashboards");
+        };
+      });
+    }
+
+    function renderCustomerDashboardsView() {
+      const cust = tenantState.customers.find((c) => c.id === tenantState.selectedCustomerId) || tenantState.customers[0];
+      if (!cust) return;
+      tenantState.selectedCustomerId = cust.id;
+      document.getElementById("custDashHeaderTitle").textContent = `${cust.title} · 可视化大屏管理`;
+      const list = tenantState.dashboards.filter((d) => d.kind === "instance" && d.customer_id === cust.id);
+      const grid = document.getElementById("customerDashGrid");
+      grid.innerHTML = list.map((d) => {
+        const isDef = cust.default_dashboard_id === d.id;
+        return `
+          <div class="entity-card" style="${isDef ? "border-color:#0284c7;" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              ${isDef ? `<span class="badge" style="color:#fbbf24;border-color:#d97706;">⭐ 客户默认首页</span>` : `<span class="badge">实例大屏</span>`}
+              <span style="font-size:11px;color:#64748b;">v${d.revision}</span>
+            </div>
+            <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${d.title}</div>
+            <div style="font-size:11px;color:#94a3b8;flex:1;">ID: ${d.id}</div>
+            <div style="display:flex;gap:6px;margin-top:12px;">
+              <button class="btn-purple" style="flex:1;" data-enter-design="${d.id}">✨ 进入设计</button>
+              ${!isDef ? `<button data-set-def="${d.id}">设为默认</button>` : ""}
+              <button class="btn-red" data-del-dash="${d.id}">删</button>
+            </div>
+          </div>`;
+      }).join("") || `<div style="color:#94a3b8;">该客户暂无大屏实例，点击右上角「+ 新建大屏」创建。</div>`;
+
+      grid.querySelectorAll("[data-enter-design]").forEach((b) => {
+        b.onclick = () => enterDesignDashboard(b.dataset.enterDesign);
+      });
+      grid.querySelectorAll("[data-set-def]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/customer/${encodeURIComponent(cust.id)}/default-dashboard`, {
+            method: "PUT",
+            body: JSON.stringify({ dashboard_id: b.dataset.setDef }),
+          });
+          showToast("已更新该客户登录后的默认展示大屏");
+          await openTenantConsole("customer-dashboards");
+        };
+      });
+      grid.querySelectorAll("[data-del-dash]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/dashboard/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
+          showToast("已删除大屏实例");
+          await openTenantConsole("customer-dashboards");
+        };
+      });
+    }
+
+    function openCreateDashModal(prefillCustomerId = null, prefillTemplateId = null) {
+      const custSel = document.getElementById("newDashCustomer");
+      const tplSel = document.getElementById("newDashTemplate");
+      const sceneSel = document.getElementById("newDashScene");
+
+      custSel.innerHTML = tenantState.customers.map((c) => `<option value="${c.id}">${c.title}</option>`).join("");
+      if (prefillCustomerId) custSel.value = prefillCustomerId;
+
+      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
+      tplSel.innerHTML = templates.map((t) => `<option value="${t.id}">${t.title}</option>`).join("");
+      if (prefillTemplateId) tplSel.value = prefillTemplateId;
+
+      sceneSel.innerHTML = SCENE_CHOICES.map((s) => `<option value="${s.id}">${s.name}</option>`).join("");
+      syncModalSites();
+      document.getElementById("newDashTitle").value = "";
+      document.getElementById("createDashModal").style.display = "flex";
+    }
+
+    function syncModalSites() {
+      const cid = document.getElementById("newDashCustomer").value;
+      const cust = tenantState.customers.find((c) => c.id === cid);
+      const siteSel = document.getElementById("newDashSite");
+      const sites = cust?.sites || [];
+      siteSel.innerHTML = sites.length
+        ? sites.map((s) => `<option value="${s.id}" data-sname="${s.name}">${s.name}（${s.type}）</option>`).join("")
+        : `<option value="site-default" data-sname="默认园区总站">默认园区总站</option>`;
+    }
+
+    async function loadAndRenderSettings() {
+      const s = await api("/api/tenant/settings");
+      document.getElementById("setLlmBaseUrl").value = s.llm_base_url || "";
+      document.getElementById("setLlmApiKey").value = s.llm_api_key || "";
+      document.getElementById("setLlmModel").value = s.llm_model || "";
+      document.getElementById("setTouPeak").value = s.tou_peak ?? 1.15;
+      document.getElementById("setTouFlat").value = s.tou_flat ?? 0.72;
+      document.getElementById("setTouValley").value = s.tou_valley ?? 0.35;
+    }
+
+    document.querySelectorAll(".console-nav-btn").forEach((b) => {
+      b.onclick = () => openTenantConsole(b.dataset.cview);
+    });
+    document.getElementById("btnConsoleBackCusts").onclick = () => openTenantConsole("customers");
+    document.getElementById("btnOpenCreateDash").onclick = () => openCreateDashModal(tenantState.selectedCustomerId);
+    document.getElementById("btnCancelCreateDash").onclick = () => { document.getElementById("createDashModal").style.display = "none"; };
+    document.getElementById("newDashCustomer").onchange = syncModalSites;
+    document.getElementById("btnConfirmCreateDash").onclick = async () => {
+      const title = document.getElementById("newDashTitle").value.trim();
+      if (!title) { showToast("请输入大屏名称", true); return; }
+      const siteSel = document.getElementById("newDashSite");
+      const siteOpt = siteSel.options[siteSel.selectedIndex];
+      try {
+        const res = await api("/api/tenant/dashboards/create", {
+          method: "POST",
+          body: JSON.stringify({
+            customer_id: document.getElementById("newDashCustomer").value,
+            template_id: document.getElementById("newDashTemplate").value,
+            title,
+            site_id: siteSel.value,
+            site_name: siteOpt?.dataset?.sname || siteSel.value,
+            region: document.getElementById("newDashRegion").value,
+            active_scene_id: document.getElementById("newDashScene").value,
+          }),
+        });
+        document.getElementById("createDashModal").style.display = "none";
+        showToast(`已创建「${res.title}」，正在进入设计台...`);
+        await enterDesignDashboard(res.id);
+        document.getElementById("studioRightCol").classList.add("open");
+      } catch (err) {
+        showToast(`创建失败：${err.message}`, true);
+      }
+    };
+
+    document.getElementById("btnSaveSettings").onclick = async () => {
+      try {
+        await api("/api/tenant/settings", {
+          method: "PUT",
+          body: JSON.stringify({
+            llm_base_url: document.getElementById("setLlmBaseUrl").value.trim(),
+            llm_api_key: document.getElementById("setLlmApiKey").value.trim(),
+            llm_model: document.getElementById("setLlmModel").value.trim(),
+            tou_peak: Number(document.getElementById("setTouPeak").value || 1.15),
+            tou_flat: Number(document.getElementById("setTouFlat").value || 0.72),
+            tou_valley: Number(document.getElementById("setTouValley").value || 0.35),
+          }),
+        });
+        showToast("系统设置已保存，所有实例的 AI WebCoding 将自动生效");
+      } catch (err) {
+        showToast(`保存失败：${err.message}`, true);
+      }
+    };
+
+    document.getElementById("btnBackConsole").onclick = () => openTenantConsole(tenantState.selectedCustomerId ? "customer-dashboards" : "customers");
+    document.getElementById("btnConsoleLogout").onclick = () => document.getElementById("btnLogout").click();
+
     // Login / Logout Flow
     async function enterWithSession(session) {
       state.role = session.role;
       state.customerId = session.customer_id || null;
       state.navStack = [];
       document.getElementById("userDisplayBadge").textContent = `${session.username}`;
+      document.getElementById("consoleUserBadge").textContent = `${session.display_name}`;
       document.getElementById("loginScreen").style.display = "none";
       sessionStorage.setItem("3dngx_session", JSON.stringify(session));
-      await loadDashboard(session.default_dashboard_id || "dash-inst-hospital-001");
-      await refreshAlarms();
-      if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+      if (session.role === "TENANT_ADMIN") {
+        await openTenantConsole("customers");
+      } else {
+        document.getElementById("tenantConsole").style.display = "none";
+        await loadDashboard(session.default_dashboard_id || "dash-inst-hospital-001");
+        await refreshAlarms();
+        if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+      }
     }
 
     async function doLogin(username, password) {
@@ -2264,6 +2678,7 @@
     document.getElementById("btnLogout").onclick = () => {
       sessionStorage.removeItem("3dngx_session");
       if (state.ws) { state.ws.close(); state.ws = null; }
+      document.getElementById("tenantConsole").style.display = "none";
       document.getElementById("loginScreen").style.display = "flex";
       document.getElementById("loginErr").textContent = "";
     };

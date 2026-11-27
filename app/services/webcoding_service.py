@@ -354,9 +354,13 @@ async def propose_code_override(
             ).fetchone()
 
     existing_code = existing_row["source_code"] if existing_row else ""
-    resolved_key = (llm_api_key or os.environ.get("LLM_API_KEY") or "").strip()
-    resolved_base = (llm_base_url or os.environ.get("LLM_BASE_URL") or "https://api.deepseek.com/v1").strip()
-    resolved_model = (llm_model or os.environ.get("LLM_MODEL") or "deepseek-chat").strip()
+    with get_conn() as conn:
+        t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = 'tenant-001'").fetchone()
+    t_settings = (json.loads(t_row["additional_info"] or "{}") if t_row else {}).get("settings") or {}
+
+    resolved_key = (llm_api_key or t_settings.get("llm_api_key") or os.environ.get("LLM_API_KEY") or "").strip()
+    resolved_base = (llm_base_url or t_settings.get("llm_base_url") or os.environ.get("LLM_BASE_URL") or "https://api.deepseek.com/v1").strip()
+    resolved_model = (llm_model or t_settings.get("llm_model") or os.environ.get("LLM_MODEL") or "deepseek-chat").strip()
 
     engine = "builtin-webcoding"
     llm_warning: Optional[str] = None
