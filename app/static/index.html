@@ -3721,28 +3721,91 @@
       bodyEl.textContent = "加载中...";
       try {
         const res = await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files`);
-        const files = res?.data?.files || [];
+        const files = Array.isArray(res) ? res : (res?.files || res?.data?.files || []);
+        if (!files.length) {
+          listEl.innerHTML = `<div style="color:#94a3b8;font-size:12px;padding:8px;">该模板暂无关联文件资源</div>`;
+          bodyEl.textContent = "暂无可预览内容";
+          return;
+        }
+        const fmtSize = (bytes) => {
+          const n = Number(bytes || 0);
+          if (!n) return "";
+          return n >= 1024 * 1024 ? ` · ${(n / (1024 * 1024)).toFixed(2)} MB` : ` · ${(n / 1024).toFixed(1)} KB`;
+        };
         const loadItem = async (f) => {
           listEl.querySelectorAll("[data-fname]").forEach((el) => {
             el.style.borderColor = el.dataset.fname === f.name ? "#38bdf8" : "#1e293b";
             el.style.background = el.dataset.fname === f.name ? "rgba(14,165,233,0.16)" : "rgba(15,23,42,0.7)";
           });
-          headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · ${escapeHtml(f.kind)} · ${(Number(f.size || 0) / 1024).toFixed(1)} KB</span>`;
-          if (f.kind === "pdf" || f.kind === "glb") {
-            const linkUrl = f.downloadUrl || (f.kind === "pdf" ? "/docs/30RBRQ065-750VHS-manual.pdf" : "/models/tianjiao.glb");
-            bodyEl.innerHTML = `<div style="padding:12px;color:#cbd5e1;">二进制资源文件：<strong>${escapeHtml(f.name)}</strong><br/><br/><a href="${escapeHtml(linkUrl)}" target="_blank" rel="noreferrer" style="color:#38bdf8;">↗ 在新窗口打开或下载该资源</a></div>`;
+          if (f.kind === "pdf") {
+            const pdfUrl = f.downloadUrl || "/docs/30RBRQ065-750VHS-manual.pdf";
+            headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · PDF 手册${fmtSize(f.size)}</span>
+              <a href="${escapeHtml(pdfUrl)}" target="_blank" rel="noreferrer" style="color:#38bdf8;text-decoration:none;font-size:12px;">↗ 新窗口打开 / 下载 PDF</a>`;
+            bodyEl.style.padding = "0";
+            bodyEl.innerHTML = `<iframe src="${escapeHtml(pdfUrl)}" style="width:100%;height:100%;min-height:62vh;border:none;background:#020617;"></iframe>`;
             return;
           }
+          bodyEl.style.padding = "14px";
+          if (f.kind === "glb") {
+            const glbUrl = f.downloadUrl || `/models/${encodeURIComponent(f.name)}`;
+            headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · 纯 GLB 三维模型${fmtSize(f.size)}</span>
+              <a href="${escapeHtml(glbUrl)}" download="${escapeHtml(f.name)}" style="color:#38bdf8;text-decoration:none;font-size:12px;">⬇ 下载 GLB 模型</a>`;
+            bodyEl.innerHTML = `<div style="padding:18px;color:#cbd5e1;line-height:1.8;">
+              <div style="font-size:14px;color:#f8fafc;font-weight:600;margin-bottom:8px;">🧊 三维二进制模型资产：${escapeHtml(f.name)}</div>
+              <div>• 文件体积：${fmtSize(f.size).replace(" · ", "") || "已内置挂载"}</div>
+              <div>• 挂载路径：<code>${escapeHtml(glbUrl)}</code>（100% 纯 GLB 网格与材质，零高斯泼溅）</div>
+              <div style="margin-top:14px;"><a href="${escapeHtml(glbUrl)}" download="${escapeHtml(f.name)}" style="display:inline-block;padding:6px 12px;border-radius:6px;border:1px solid #38bdf8;color:#38bdf8;text-decoration:none;">⬇ 下载 ${escapeHtml(f.name)}</a></div>
+            </div>`;
+            return;
+          }
+          headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · ${escapeHtml(f.ext || f.kind || "text").toUpperCase()}${fmtSize(f.size)}</span>`;
           bodyEl.textContent = "正在读取文件内容...";
           const cRes = await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files/content?name=${encodeURIComponent(f.name)}`);
-          bodyEl.textContent = cRes?.data?.content ?? "";
+          const rawText = cRes?.content ?? cRes?.data?.content ?? "";
+          bodyEl.textContent = rawText;
+          headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · ${escapeHtml(f.ext || f.kind || "text").toUpperCase()}${fmtSize(cRes?.size || f.size)}</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              ${f.editable !== false ? `<button id="btnEditTplFile" style="padding:3px 9px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;">✏️ 在线编辑</button>` : ""}
+              <button id="btnDlTplFile" style="padding:3px 9px;font-size:11px;">⬇ 下载</button>
+            </div>`;
+          document.getElementById("btnDlTplFile")?.addEventListener("click", () => {
+            const blob = new Blob([rawText], { type: "text/plain;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = f.name.split("/").pop() || f.name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          });
+          document.getElementById("btnEditTplFile")?.addEventListener("click", () => {
+            bodyEl.style.padding = "10px";
+            bodyEl.innerHTML = `<textarea id="tplFileEditorArea" style="width:100%;height:62vh;background:#020617;color:#e2e8f0;border:1px solid #38bdf8;border-radius:6px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
+            const ta = document.getElementById("tplFileEditorArea");
+            ta.value = rawText;
+            headEl.innerHTML = `<span>✏️ 正在编辑：<strong>${escapeHtml(f.name)}</strong></span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button id="btnSaveTplFile" class="btn-primary" style="padding:3px 10px;font-size:11px;">💾 保存修改</button>
+                <button id="btnCancelTplFile" style="padding:3px 9px;font-size:11px;">取消</button>
+              </div>`;
+            document.getElementById("btnCancelTplFile").onclick = () => loadItem(f);
+            document.getElementById("btnSaveTplFile").onclick = async () => {
+              const updated = ta.value;
+              await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files/content`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: f.name, content: updated }),
+              });
+              f.size = new Blob([updated]).size;
+              showToast(`已保存 ${f.name}`);
+              await loadItem(f);
+            };
+          });
         };
         listEl.innerHTML = files.map((f) => {
           const isSkill = /SKILL\.md|^references\/|README-母本|^models\//.test(f.name);
-          const badgeColor = isSkill ? "#f59e0b" : f.kind === "json" ? "#38bdf8" : "#4ade80";
-          const badgeText = isSkill ? "SKILL套件" : (f.kind || "FILE").toUpperCase();
-          return `<button data-fname="${escapeHtml(f.name)}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid #1e293b;background:rgba(15,23,42,0.7);display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#e2e8f0;">${escapeHtml(f.name)}</span>
+          const badgeColor = isSkill ? "#f59e0b" : f.ext === "json" ? "#38bdf8" : f.kind === "glb" ? "#c084fc" : f.kind === "pdf" ? "#fb7185" : "#4ade80";
+          const badgeText = isSkill ? "SKILL套件" : (f.ext || f.kind || "FILE").toUpperCase();
+          return `<button data-fname="${escapeHtml(f.name)}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid #1e293b;background:rgba(15,23,42,0.7);display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#e2e8f0;" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
             <span style="font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid ${badgeColor};color:${badgeColor};flex:none;">${badgeText}</span>
           </button>`;
         }).join("");
@@ -3760,6 +3823,11 @@
     }
     document.getElementById("btnCloseTplFiles")?.addEventListener("click", () => {
       document.getElementById("tplFilesModal").style.display = "none";
+    });
+    document.getElementById("tplFilesModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "tplFilesModal") {
+        document.getElementById("tplFilesModal").style.display = "none";
+      }
     });
     document.getElementById("btnDrawerIsolate")?.addEventListener("click", () => {
       if (!activeDrawerDeviceId) return;

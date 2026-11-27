@@ -201,9 +201,19 @@ def _default_template_markdown_files(tpl_title: str, tpl_desc: str, template_id:
 
 1. 严禁写死具体设备 ID、厂商名称或具体型号编号，一律使用设备中文 `label` 与标准点位 `code`。
 2. 院区总览聚焦医院宏观冷热负荷供需、供回水干管均温与设备投运率，微观压缩机/冷媒/变频器参数下钻至「风冷热泵冷热机柜组」场景。
-3. 增改卡片优先使用注册表标准组件（`metric-card`、`device-list`、`bar-compare`）。
+3. 增改卡片优先使用注册表标准组件（`metric-card`、`device-list`、`bar-compare`），保留纯 GLB 建筑全楼体高亮与室外冷热干管开关联动。
 """
-    return {"SKILL.md": skill_md, "requirements.md": req_md}
+    campus_model_md = """# 山西省第五人民医院院区 · 1:500 CAD 重建纯 GLB 模型规范
+
+- **模型文件**：`/models/shanxi_5th_hospital.glb`（纯 GLB 几何与立面贴图，零高斯泼溅）
+- **核心单体楼宇**：门诊医技综合楼、住院部大楼、感染性疾病楼、后勤保障楼、室外风冷热泵冷热机站
+- **管网图层**：室外冷冻/采暖供水干管（红 `#C8312C`）与回水干管（蓝 `#3E7CA6`），支持顶栏显隐与下钻联动至 9 模块冷热机柜组场景
+"""
+    return {
+        "SKILL.md": skill_md,
+        "requirements.md": req_md,
+        "models/山西省第五人民医院院区.md": campus_model_md,
+    }
 
 
 def _resolve_instance_scope(conn: Any, row: Any, cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -654,7 +664,16 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
             "editable": False,
             "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
         })
-    files.append({"name": extra.get("glbFileName") or "model.glb", "kind": "glb", "ext": "glb", "editable": False})
+    glb_name = extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in template_id else "tianjiao.glb")
+    glb_path = _resolve_builtin_glb_path(f"{template_id} {glb_name}")
+    files.append({
+        "name": glb_name,
+        "kind": "glb",
+        "ext": "glb",
+        "size": glb_path.stat().st_size if glb_path.is_file() else 0,
+        "editable": False,
+        "downloadUrl": f"/models/{glb_name}",
+    })
     return {"files": files}
 
 
