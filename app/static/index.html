@@ -362,6 +362,67 @@
       display: none;
     }
     #studioRightCol.open { display: flex !important; }
+    /* Far-Left Slide-Out Reusable Widget Library Drawer */
+    #btnWidgetLibTab {
+      position: fixed;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 44;
+      background: rgba(11, 22, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-left: none;
+      border-radius: 0 10px 10px 0;
+      padding: 12px 7px;
+      color: #7dd3fc;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.35;
+      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+    #btnWidgetLibTab:hover { background: rgba(2, 132, 199, 0.35); color: #fff; }
+    #widgetLibDrawer {
+      position: fixed;
+      top: 52px;
+      left: 0;
+      bottom: 10px;
+      width: 310px;
+      z-index: 46;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(-105%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
+    }
+    #widgetLibDrawer.open { transform: translateX(0); }
+    .widget-lib-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: border-color 0.15s, transform 0.15s;
+      flex-shrink: 0;
+    }
+    .widget-lib-card:hover { border-color: #38bdf8; transform: translateY(-1px); }
+    .widget-thumb-wrap {
+      position: relative;
+      background: #020617;
+      border-bottom: 1px solid #1e293b;
+      line-height: 0;
+    }
+    .widget-thumb-badge {
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      font-size: 10px;
+      line-height: 1.2;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(2, 6, 23, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
     .dev-quick-row {
       display: flex;
       justify-content: space-between;
@@ -628,7 +689,8 @@
     <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生客户实例</button>
     <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
     <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
-    <button class="btn-purple tenant-only" id="btnToggleStudio" style="margin-left:auto;">✨ AI 双轨构建</button>
+    <button class="btn-primary tenant-only" id="btnToggleWidgetLib" style="margin-left:auto;">📚 微件库 (<span id="widgetLibCount">0</span>)</button>
+    <button class="btn-purple tenant-only" id="btnToggleStudio">✨ AI 双轨构建</button>
     <span class="badge" id="wsBadge" style="color:#4ade80;">连接中</span>
     <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;">--</span>
     <button id="btnLogout" style="background:#334155;">退出</button>
@@ -636,6 +698,20 @@
 
   <!-- Full-Bleed 3D Viewport + 100% Declarative Glass Columns (Zero Hardcoded Cards!) -->
   <div class="workspace" id="mainWorkspace">
+    <!-- Far-Left Slide-Out Reusable Widget Library Drawer (With Visual Thumbnails) -->
+    <button id="btnWidgetLibTab" class="tenant-only" title="展开/收起租户可复用微件库">📚<br/>微<br/>件<br/>库</button>
+    <aside id="widgetLibDrawer" class="tenant-only">
+      <div class="card" style="flex:1;background:rgba(10,18,34,0.95);border-color:#0284c7;border-radius:0 12px 12px 0;height:100%;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13px;color:#38bdf8;">📚 租户可复用微件库</strong>
+          <button id="btnCloseWidgetLib" style="padding:3px 8px;background:#1e293b;">收起 ✕</button>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">跨客户一键安装，自动绑定当前客户语义角色</div>
+        <input id="wcLibSearch" placeholder="搜索微件名称或语义角色..." style="width:100%;margin-bottom:10px;" />
+        <div class="scroll-box" id="wcLibraryList" style="gap:10px;"></div>
+      </div>
+    </aside>
+
     <div class="viewport-wrap" id="viewportFull">
       <canvas id="glCanvas"></canvas>
       <canvas id="hudCanvas"></canvas>
@@ -707,11 +783,6 @@
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
             <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已挂载 L2 沙箱微件（可沉淀复用）</div>
             <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;"></div>
-          </div>
-
-          <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">📚 租户可复用微件库（跨客户一键安装）</div>
-            <div id="wcLibraryList" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
 
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
@@ -2017,11 +2088,116 @@
     function applyRoleView() {
       const isTenant = state.role === "TENANT_ADMIN";
       document.querySelectorAll(".tenant-only").forEach((el) => {
-        if (el.id === "studioRightCol") { if (!isTenant) el.classList.remove("open"); return; }
+        if (el.id === "studioRightCol" || el.id === "widgetLibDrawer") { if (!isTenant) el.classList.remove("open"); return; }
         el.style.display = isTenant ? "" : "none";
       });
       document.getElementById("customerDashTitle").style.display = isTenant ? "none" : "inline-block";
       document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户设计台" : "3d-ngx 智慧能源大屏";
+    }
+
+    function buildWidgetThumbnailSvg(lib) {
+      const text = `${lib.title || ""} ${lib.plugin_id || ""} ${(lib.manifest?.requiredRoles || []).join(" ")}`.toLowerCase();
+      if (/温差|水力|防冻|hydronic|delta|freeze/.test(text)) {
+        return `<svg viewBox="0 0 240 86" width="100%" height="86" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="th1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.28"/><stop offset="100%" stop-color="#020617" stop-opacity="0.9"/></linearGradient></defs>
+          <rect width="240" height="86" rx="6" fill="url(#th1)"/>
+          <path d="M12 58 Q48 28 84 44 T156 34 T228 46" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
+          <path d="M12 68 Q48 52 84 62 T156 54 T228 60" fill="none" stroke="#fb923c" stroke-width="2" stroke-dasharray="4 3"/>
+          <rect x="14" y="10" width="66" height="22" rx="4" fill="rgba(15,23,42,0.85)" stroke="#38bdf8" stroke-opacity="0.5"/>
+          <text x="22" y="25" fill="#7dd3fc" font-size="11" font-weight="700">ΔT 5.0°C</text>
+          <rect x="158" y="10" width="68" height="22" rx="4" fill="rgba(15,23,42,0.85)" stroke="#4ade80" stroke-opacity="0.5"/>
+          <text x="166" y="25" fill="#4ade80" font-size="10" font-weight="600">防冻正常</text>
+        </svg>`;
+      }
+      if (/压缩机|冷媒|排气|变频|诊断|compressor|drive|fault/.test(text)) {
+        return `<svg viewBox="0 0 240 86" width="100%" height="86" xmlns="http://www.w3.org/2000/svg">
+          <rect width="240" height="86" rx="6" fill="#091326"/>
+          <circle cx="44" cy="44" r="24" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="6"/>
+          <circle cx="44" cy="44" r="24" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="105 151" transform="rotate(-90 44 44)"/>
+          <text x="44" y="48" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">78°C</text>
+          <rect x="84" y="16" width="140" height="12" rx="4" fill="rgba(56,189,248,0.16)"/><rect x="84" y="16" width="102" height="12" rx="4" fill="#38bdf8"/>
+          <rect x="84" y="37" width="140" height="12" rx="4" fill="rgba(74,222,128,0.16)"/><rect x="84" y="37" width="118" height="12" rx="4" fill="#4ade80"/>
+          <rect x="84" y="58" width="140" height="12" rx="4" fill="rgba(251,146,60,0.16)"/><rect x="84" y="58" width="84" height="12" rx="4" fill="#fb923c"/>
+        </svg>`;
+      }
+      if (/峰谷|电价|电费|成本|tariff|cost/.test(text)) {
+        return `<svg viewBox="0 0 240 86" width="100%" height="86" xmlns="http://www.w3.org/2000/svg">
+          <rect width="240" height="86" rx="6" fill="#0c1324"/>
+          <polyline points="12,68 48,68 48,46 92,46 92,20 144,20 144,46 184,46 184,26 228,26" fill="none" stroke="#fbbf24" stroke-width="2.4"/>
+          <rect x="14" y="10" width="82" height="24" rx="5" fill="rgba(251,191,36,0.16)" stroke="#fbbf24" stroke-opacity="0.5"/>
+          <text x="22" y="26" fill="#fde047" font-size="12" font-weight="700">¥ 428 / h</text>
+          <text x="150" y="72" fill="#94a3b8" font-size="10">峰 1.15 · 谷 0.35</text>
+        </svg>`;
+      }
+      if (/配电|三相|谐波|不平衡|电能|power|meter|pq/.test(text)) {
+        return `<svg viewBox="0 0 240 86" width="100%" height="86" xmlns="http://www.w3.org/2000/svg">
+          <rect width="240" height="86" rx="6" fill="#081426"/>
+          <rect x="20" y="26" width="22" height="48" rx="4" fill="#38bdf8"/>
+          <rect x="52" y="30" width="22" height="44" rx="4" fill="#4ade80"/>
+          <rect x="84" y="24" width="22" height="50" rx="4" fill="#c084fc"/>
+          <text x="24" y="20" fill="#94a3b8" font-size="9">Ua</text><text x="56" y="20" fill="#94a3b8" font-size="9">Ub</text><text x="88" y="20" fill="#94a3b8" font-size="9">Uc</text>
+          <rect x="124" y="14" width="102" height="26" rx="5" fill="rgba(15,23,42,0.85)" stroke="#38bdf8" stroke-opacity="0.4"/>
+          <text x="132" y="31" fill="#38bdf8" font-size="11" font-weight="700">PF 0.97</text>
+          <rect x="124" y="46" width="102" height="26" rx="5" fill="rgba(15,23,42,0.85)" stroke="#4ade80" stroke-opacity="0.4"/>
+          <text x="132" y="63" fill="#4ade80" font-size="10" font-weight="600">不平衡 0.8%</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 240 86" width="100%" height="86" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="th5" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7c3aed" stop-opacity="0.26"/><stop offset="100%" stop-color="#020617" stop-opacity="0.92"/></linearGradient></defs>
+        <rect width="240" height="86" rx="6" fill="url(#th5)"/>
+        <circle cx="46" cy="43" r="24" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="6"/>
+        <circle cx="46" cy="43" r="24" fill="none" stroke="#4ade80" stroke-width="6" stroke-dasharray="116 151" transform="rotate(-90 46 43)"/>
+        <text x="46" y="47" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">COP 3.6</text>
+        <path d="M86 64 L114 48 L142 54 L174 30 L224 22" fill="none" stroke="#c084fc" stroke-width="2.2"/>
+        <circle cx="174" cy="30" r="3.5" fill="#38bdf8"/><circle cx="224" cy="22" r="3.5" fill="#4ade80"/>
+        <text x="86" y="22" fill="#e2e8f0" font-size="10" font-weight="600">语义角色实时联动</text>
+      </svg>`;
+    }
+
+    function renderWidgetLibraryDrawer() {
+      const libEl = document.getElementById("wcLibraryList");
+      const cntEl = document.getElementById("widgetLibCount");
+      const q = (document.getElementById("wcLibSearch")?.value || "").trim().toLowerCase();
+      const all = state.widgetLibrary || [];
+      if (cntEl) cntEl.textContent = String(all.length);
+      if (!libEl) return;
+      const filtered = q
+        ? all.filter((lib) => `${lib.title || ""} ${lib.plugin_id || ""} ${(lib.manifest?.requiredRoles || []).join(" ")}`.toLowerCase().includes(q))
+        : all;
+
+      libEl.innerHTML = filtered.length
+        ? filtered.map((lib) => {
+            const roles = (lib.manifest?.requiredRoles || []).join(" · ") || "通用语义角色";
+            const slotLabel = (lib.slot || lib.manifest?.defaultSlot) === "right" ? "右侧栏" : "左侧栏";
+            return `
+              <div class="widget-lib-card">
+                <div class="widget-thumb-wrap">
+                  ${buildWidgetThumbnailSvg(lib)}
+                  <span class="widget-thumb-badge">${slotLabel}</span>
+                </div>
+                <div style="padding:8px 10px;display:flex;flex-direction:column;gap:5px;">
+                  <div style="font-size:12px;font-weight:700;color:#f8fafc;">${escapeHtml(lib.title)}</div>
+                  <div style="font-size:10px;color:#94a3b8;">语义绑定：${escapeHtml(roles)}</div>
+                  <button data-lib-install="${escapeHtml(lib.plugin_id)}" class="btn-green" style="width:100%;padding:5px 8px;font-size:11px;font-weight:600;margin-top:2px;">＋ 一键安装到本屏</button>
+                </div>
+              </div>`;
+          }).join("")
+        : `<div style="font-size:12px;color:#64748b;padding:12px 4px;">${all.length ? "未找到匹配的微件" : "组件库暂无微件，可在右侧 AI 构建后点击「⬆ 沉淀复用」加入"}</div>`;
+
+      libEl.querySelectorAll("[data-lib-install]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/widget-library/install`, {
+              method: "POST",
+              body: JSON.stringify({ plugin_id: b.dataset.libInstall }),
+            });
+            showToast(`已将「${res.title}」安装到当前客户大屏并自动绑定语义角色`);
+            await loadStudioArtifacts();
+          } catch (err) {
+            showToast(`安装失败：${err.message}`, true);
+          }
+        };
+      });
     }
 
     async function loadDashboard(id, { pushHistory = false, overrideSceneId = null } = {}) {
@@ -2346,31 +2522,7 @@
         };
       });
 
-      libEl.innerHTML = state.widgetLibrary.length
-        ? state.widgetLibrary.map((lib) => `
-          <div class="rev-item" style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <div>
-              <div style="font-size:11px;font-weight:600;color:#c084fc;">${escapeHtml(lib.title)}</div>
-              <div style="font-size:10px;color:#94a3b8;">角色：${escapeHtml((lib.manifest?.requiredRoles || []).join(", ") || "通用")}</div>
-            </div>
-            <button data-lib-install="${escapeHtml(lib.plugin_id)}" class="btn-green" style="padding:3px 8px;font-size:10px;flex-shrink:0;">＋ 安装到本屏</button>
-          </div>`).join("")
-        : `<div style="font-size:11px;color:#64748b;">组件库暂无微件</div>`;
-
-      libEl.querySelectorAll("[data-lib-install]").forEach((b) => {
-        b.onclick = async () => {
-          try {
-            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/widget-library/install`, {
-              method: "POST",
-              body: JSON.stringify({ plugin_id: b.dataset.libInstall }),
-            });
-            showToast(`已将「${res.title}」安装到当前客户大屏并自动绑定语义角色`);
-            await loadStudioArtifacts();
-          } catch (err) {
-            showToast(`安装失败：${err.message}`, true);
-          }
-        };
-      });
+      renderWidgetLibraryDrawer();
 
       const l1Items = (state.layoutRevisions || []).slice(0, 4).map((r) => `
         <div class="rev-item" style="display:flex;justify-content:space-between;align-items:center;">
@@ -2680,6 +2832,7 @@
       }
       document.getElementById("tenantConsole").style.display = "flex";
       document.getElementById("studioRightCol").classList.remove("open");
+      document.getElementById("widgetLibDrawer").classList.remove("open");
       document.querySelectorAll(".console-nav-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.cview === (view === "customer-dashboards" ? "customers" : view));
       });
@@ -2854,6 +3007,11 @@
     document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
     document.getElementById("btnToggleStudio").onclick = () => document.getElementById("studioRightCol").classList.toggle("open");
     document.getElementById("btnCloseStudio").onclick = () => document.getElementById("studioRightCol").classList.remove("open");
+    const toggleWidgetLibDrawer = () => document.getElementById("widgetLibDrawer").classList.toggle("open");
+    document.getElementById("btnToggleWidgetLib").onclick = toggleWidgetLibDrawer;
+    document.getElementById("btnWidgetLibTab").onclick = toggleWidgetLibDrawer;
+    document.getElementById("btnCloseWidgetLib").onclick = () => document.getElementById("widgetLibDrawer").classList.remove("open");
+    document.getElementById("wcLibSearch").oninput = () => renderWidgetLibraryDrawer();
     document.getElementById("btnBackNav").onclick = () => { const prev = state.navStack.pop(); if (prev) loadDashboard(prev, { pushHistory: false }); };
     document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
 
