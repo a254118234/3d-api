@@ -35,20 +35,20 @@ def _synthesize_patch_from_prompt(
         ops.append(JsonPatchOp(op="replace", path="/runtime/dataMode", value="real"))
         reasons.append("将 runtime.dataMode 切换为 real（实时遥测业务态）")
 
-    # 2. Active 3D scene switch (30RQ / YDPQ200 / GLB / Hospital 3DGS)
+    # 2. Active 3D scene switch (风冷热泵 / 电能质量分析仪 / GLB / Hospital 3DGS)
     scenes = cfg.get("scene3d", {}).get("scenes", [])
-    if any(k in lower for k in ("冷机", "热泵", "风冷热泵", "机房", "空调", "30rq", "chiller")):
+    if any(k in lower for k in ("冷机", "热泵", "风冷热泵", "机房", "空调", "chiller", "chiller")):
         target = next((s["id"] for s in scenes if "chiller" in s["id"]), None)
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 场景为 {target}（30RQ 风冷热泵机房）")
-    elif any(k in lower for k in ("配电室", "电房", "电能质量", "ydpq", "substation")):
+            reasons.append(f"切换当前 3D 场景为 {target}（风冷热泵机房）")
+    elif any(k in lower for k in ("配电室", "电房", "电能质量", "pq", "substation")):
         target = next((s["id"] for s in scenes if "substation" in s["id"]), None)
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 场景为 {target}（1号高压配电室 · YDPQ200）")
+            reasons.append(f"切换当前 3D 场景为 {target}（1号高压配电室 · 电能质量分析仪）")
     elif any(k in lower for k in ("glb", "科技园", "天骄", "冷热站")):
         target = next((s["id"] for s in scenes if "glb" in s["id"]), None)
         if target:
@@ -86,12 +86,12 @@ def _synthesize_patch_from_prompt(
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "YDPQ200 电压谐波 THDu",
+                "title": "电网电压谐波 THDu",
                 "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-meter-001"],
                 "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "voltage_thd_pct", "unit": "%", "precision": 2, "accentColor": "#f59e0b"},
             }
-            reasons.append(f"在左侧新增「YDPQ200 电压谐波 THDu」透明数字卡片（{wid}）")
+            reasons.append(f"在左侧新增「电网电压谐波 THDu」透明数字卡片（{wid}）")
         elif any(k in lower for k in ("不平衡", "unbalance")):
             widget = {
                 "id": wid,
@@ -106,7 +106,7 @@ def _synthesize_patch_from_prompt(
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "YDPQ200 实时用电需量",
+                "title": "实时用电需量",
                 "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-meter-001"],
                 "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "realtime_demand_kw", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
@@ -116,42 +116,42 @@ def _synthesize_patch_from_prompt(
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "1# 30RQ 排气温度",
+                "title": "1# 风冷热泵排气温度",
                 "layout": {"x": 19, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-chiller-001"],
                 "props": {"slot": "right", "entityId": "dev-chiller-001", "metricKey": "discharge_temp_c", "unit": "°C", "precision": 1, "accentColor": "#fb923c"},
             }
-            reasons.append(f"在右侧新增「1# 30RQ 排气温度」监控卡片（{wid}）")
+            reasons.append(f"在右侧新增「1# 风冷热泵排气温度」监控卡片（{wid}）")
         elif any(k in lower for k in ("cop", "能效", "水温", "出水")):
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "2# 30RQ130VHS 实时 COP",
+                "title": "2# 风冷热泵机组 实时 COP",
                 "layout": {"x": 19, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-chiller-002"],
                 "props": {"slot": "right", "entityId": "dev-chiller-002", "metricKey": "cop", "unit": "", "precision": 2, "accentColor": "#4ade80"},
             }
-            reasons.append(f"在右侧新增「2# 30RQ130VHS 实时 COP」卡片（{wid}）")
+            reasons.append(f"在右侧新增「2# 风冷热泵机组 实时 COP」卡片（{wid}）")
         elif any(k in lower for k in ("告警", "alarm")):
             widget = {
                 "id": wid,
                 "type": "alarm-list-panel",
-                "title": "30RQ 故障码联动监控",
+                "title": "风冷热泵故障码联动监控",
                 "layout": {"x": 19, "y": 22, "w": 5, "h": 6, "zIndex": 3},
                 "dataSourceIds": ["ds-chiller-001", "ds-meter-001"],
                 "props": {"slot": "right", "entityId": "dev-chiller-001", "metricKey": "alarm_code", "unit": "", "accentColor": "#ef4444"},
             }
-            reasons.append(f"在右侧新增「30RQ 故障码联动监控」卡片（{wid}）")
+            reasons.append(f"在右侧新增「风冷热泵故障码联动监控」卡片（{wid}）")
         else:
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "YDPQ200 无功功率",
+                "title": "系统无功功率",
                 "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-meter-001"],
                 "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "reactive_power_kvar", "unit": "kvar", "precision": 1, "accentColor": "#a855f7"},
             }
-            reasons.append(f"在左侧新增「YDPQ200 无功功率」卡片（{wid}）")
+            reasons.append(f"在左侧新增「系统无功功率」卡片（{wid}）")
         ops.append(JsonPatchOp(op="add", path="/widgets/-", value=widget))
 
     # 6. Update LRU cache size

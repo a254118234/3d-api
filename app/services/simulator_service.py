@@ -82,10 +82,10 @@ class TelemetryBroker:
 class EnergySimulator:
     """
     Real-spec HVAC & Power Quality simulator aligned with:
-    - 30RQ300VHS / 30RQ130VHS (AC890) Air-Cooled Scroll Heat Pump Chiller
+    - 风冷热泵机组 / 风冷热泵机组  Air-Cooled Scroll Heat Pump Chiller
       Nominal Cooling: 12C in / 7C out, 300kW (92.8kW input) & 130kW (35.8kW input), R410A
       Nominal Heating: 40C in / 45C out, 300kW (88.0kW input) & 136kW (38.2kW input)
-    - YDPQ200 Class A Power Quality Analyzer
+    - 电能质量分析仪 Class A Power Quality Analyzer
       3-phase voltage/current, active/reactive/apparent power, PF, 50Hz freq,
       voltage/current unbalance (<2% / <10%), THDu/THDi, demand, sag events.
     """
@@ -262,12 +262,12 @@ class EnergySimulator:
         ts = now_ms()
         wave = 0.65 + 0.25 * math.sin((self._tick_count % 180) / 180.0 * 2 * math.pi)
 
-        # 1. 30RQ300VHS (300kW / 92.8kW) & 30RQ130VHS (130kW / 35.8kW)
+        # 1. 风冷热泵机组 (300kW / 92.8kW) & 风冷热泵机组 (130kW / 35.8kW)
         ch1 = self._sim_chiller("dev-chiller-001", 300.0, 92.8, 300.0, 88.0, wave)
         ch2 = self._sim_chiller("dev-chiller-002", 130.0, 35.8, 136.0, 38.2, wave * 0.92)
         hvac_power = round(ch1["system_power_kw"] + ch2["system_power_kw"], 2)
 
-        # 2. YDPQ200 Class A Power Quality Analyzer (Main Feeder & HVAC Feeder)
+        # 2. 电能质量分析仪 Class A Power Quality Analyzer (Main Feeder & HVAC Feeder)
         meter_running = self.is_device_running("dev-meter-001")
         base_building_kw = round(260.0 + 42.0 * math.sin(self._tick_count * 0.08) + random.uniform(-6.0, 6.0), 2)
         total_active_kw = round((base_building_kw + hvac_power) if meter_running else 0.0, 2)
@@ -296,12 +296,12 @@ class EnergySimulator:
         if v_unbal > 2.0:
             self.create_tb_alarm(
                 "dev-meter-001", "DEVICE", "PQ_UNBALANCE_HIGH", "MAJOR",
-                {"message": f"YDPQ200 监测到三相电压不平衡度 {v_unbal}% 超过风冷热泵机组 2.0% 限值", "value": v_unbal, "limit": 2.0},
+                {"message": f"电能质量分析仪监测到三相电压不平衡度 {v_unbal}% 超过风冷热泵机组 2.0% 限值", "value": v_unbal, "limit": 2.0},
             )
         if ch1["alarm_active"]:
             self.create_tb_alarm(
                 "dev-chiller-001", "DEVICE", ch1["alarm_code"], "CRITICAL",
-                {"message": f"1# 30RQ300VHS 触发 {ch1['alarm_code']} 故障（排气温度 {ch1['discharge_temp_c']}℃）", "code": ch1["alarm_code"]},
+                {"message": f"1# 风冷热泵机组 触发 {ch1['alarm_code']} 故障（排气温度 {ch1['discharge_temp_c']}℃）", "code": ch1["alarm_code"]},
             )
 
         batch: Dict[str, Dict[str, Any]] = {

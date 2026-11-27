@@ -511,10 +511,10 @@
       </div>
     </div>
 
-    <!-- Left Floating Translucent Statistics Column: YDPQ200 Power Quality & Electricity -->
+    <!-- Left Floating Translucent Statistics Column: 电能质量分析仪 Power Quality & Electricity -->
     <div class="glass-col glass-left" id="leftGlassCol">
       <div class="card">
-        <div class="card-title"><span>YDPQ200 电能质量总览</span><span id="modePill" class="badge">Class A</span></div>
+        <div class="card-title"><span>电能质量与用电总览</span><span id="modePill" class="badge">Class A</span></div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label">总有功功率</div>
@@ -554,10 +554,10 @@
       </div>
     </div>
 
-    <!-- Right Floating Translucent Statistics Column: 30RQ + IoT Alarms -->
+    <!-- Right Floating Translucent Statistics Column: 风冷热泵 + IoT Alarms -->
     <div class="glass-col glass-right" id="rightGlassCol">
       <div class="card">
-        <div class="card-title"><span>30RQ300/130VHS 指标</span><span class="badge">AC890</span></div>
+        <div class="card-title"><span>风冷热泵指标</span><span class="badge">HVAC</span></div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div>
@@ -1822,9 +1822,9 @@
     }
 
     const CONTROLLED_DEVICES = [
-      { id: "dev-chiller-001", name: "1# 30RQ300VHS", type: "风冷热泵" },
-      { id: "dev-chiller-002", name: "2# 30RQ130VHS", type: "风冷热泵" },
-      { id: "dev-meter-001", name: "总进线 YDPQ200", type: "Class A 电能分析仪" },
+      { id: "dev-chiller-001", name: "1# 风冷热泵机组", type: "风冷热泵" },
+      { id: "dev-chiller-002", name: "2# 风冷热泵机组", type: "风冷热泵" },
+      { id: "dev-meter-001", name: "总进线电能质量分析仪", type: "Class A 电能分析仪" },
       { id: "dev-inv-001", name: "冷冻水循环泵 #1", type: "空调水泵" },
       { id: "dev-bms-001", name: "末端新风/排风机 #1", type: "空调末端" },
     ];
@@ -2005,7 +2005,7 @@
       const inTemp = c1.inlet_water_temp_c ?? c1.chilled_return_temp_c;
       const disTemp = c1.discharge_temp_c;
       const sp = c1.cool_setpoint_c ?? (mode1 === 1 ? 45.0 : 7.0);
-      // Rated total capacity = 300kW (30RQ300VHS) + 130kW (30RQ130VHS) = 430kW
+      // Rated total capacity = 300kW (风冷热泵机组) + 130kW (风冷热泵机组) = 430kW
       const hvacLoadRate = Math.min(100, (totalThermal / 430.0) * 100.0);
       const alarm = c1.alarm_active === true || c2.alarm_active === true || m.alarm_active === true;
 
@@ -2034,7 +2034,7 @@
       if (mb) mb.textContent = `${mode1 === 1 ? "制热" : "制冷"} · 设定 ${sp}°C`;
       document.getElementById("invTempVal").textContent = disTemp !== undefined ? `${disTemp} °C` : "-- °C";
       const alarmEl = document.getElementById("alarmStatusVal");
-      alarmEl.textContent = alarm ? `⚠ 告警激活 (${c1.alarm_code && c1.alarm_code !== "NONE" ? c1.alarm_code : "PQ"})` : "● 30RQ 与 YDPQ200 正常";
+      alarmEl.textContent = alarm ? `⚠ 告警激活 (${c1.alarm_code && c1.alarm_code !== "NONE" ? c1.alarm_code : "PQ"})` : "● 热泵与电能质量 正常";
       alarmEl.style.color = alarm ? "#f87171" : "#4ade80";
 
       renderSocGauge(hvacLoadRate);
@@ -2094,7 +2094,7 @@
           stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"
           transform="rotate(-90 50 50)" />
         <text x="50" y="48" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">${pct.toFixed(0)}%</text>
-        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">30RQ 负载率</text>
+        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">热泵负载率</text>
       `;
     }
 
@@ -2103,8 +2103,8 @@
       if (!svg) return;
       const items = [
         { label: "总有功", val: totalLoad, c2: "#38bdf8" },
-        { label: "1#30RQ", val: ch1, c2: "#4ade80" },
-        { label: "2#30RQ", val: ch2, c2: "#fb923c" },
+        { label: "1#热泵", val: ch1, c2: "#4ade80" },
+        { label: "2#热泵", val: ch2, c2: "#fb923c" },
         { label: "其他", val: other, c2: "#c084fc" },
       ];
       const maxV = Math.max(480, ...items.map((i) => i.val));

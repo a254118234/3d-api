@@ -270,7 +270,7 @@ def test_hvac_pq_alarms_and_modbus_rpc(client: TestClient):
     types = {a["type"] for a in alarms}
     assert "PQ_UNBALANCE_HIGH" in types
 
-    # 2. Simulate real 30RQ SW754 alarm, ACK, then CLEAR
+    # 2. Simulate real 风冷热泵 SW754 alarm, ACK, then CLEAR
     sim = client.post("/api/alarm/simulate?code=SW754").json()
     assert sim["code"] == "SW754"
     assert sim["originatorId"] == "dev-chiller-001"
@@ -281,7 +281,7 @@ def test_hvac_pq_alarms_and_modbus_rpc(client: TestClient):
     clr = client.post(f"/api/alarm/{sim['alarmId']}/clear").json()
     assert clr["status"] == "CLEARED_ACK"
 
-    # 3. 30RQ Modbus RPC: switch to heating (40052=1) & update setpoint (40063)
+    # 3. 风冷热泵 Modbus RPC: switch to heating (40052=1) & update setpoint (40063)
     mode_res = client.post(
         "/api/plugins/rpc/twoway/dev-chiller-001",
         json={"method": "setMode", "params": {"mode": 1}},

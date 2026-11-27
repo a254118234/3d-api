@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS dashboard_revision (
 CREATE INDEX IF NOT EXISTS idx_dashboard_revision_lookup
     ON dashboard_revision (dashboard_id, revision DESC);
 
--- 4. IoT-Platform Alarms Layer (30RQ / YDPQ200 Real Fault Codes)
+-- 4. IoT-Platform Alarms Layer (风冷热泵 / 电能质量分析仪 Real Fault Codes)
 CREATE TABLE IF NOT EXISTS alarm (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -295,7 +295,7 @@ def _build_baseline_dashboard_config(
                         "voltage_unbalance_pct", "current_unbalance_pct", "voltage_thd_pct", "current_thd_pct",
                         "realtime_demand_kw", "active_energy_kwh", "total_energy_kwh", "voltage_sag_count", "alarm_active"
                     ],
-                    "alias": "总进线 YDPQ200 电能质量分析仪",
+                    "alias": "总进线 电能质量分析仪",
                 },
                 {
                     "id": "ds-bms-001",
@@ -321,7 +321,7 @@ def _build_baseline_dashboard_config(
                         "chilled_supply_temp_c", "chilled_return_temp_c", "hot_supply_temp_c",
                         "cool_setpoint_c", "discharge_temp_c", "alarm_active", "alarm_code"
                     ],
-                    "alias": "1# 30RQ300VHS 风冷热泵机组",
+                    "alias": "1# 风冷热泵机组",
                 },
                 {
                     "id": "ds-chiller-002",
@@ -333,7 +333,7 @@ def _build_baseline_dashboard_config(
                         "chilled_supply_temp_c", "chilled_return_temp_c", "hot_supply_temp_c",
                         "cool_setpoint_c", "discharge_temp_c", "alarm_active", "alarm_code"
                     ],
-                    "alias": "2# 30RQ130VHS 风冷热泵机组",
+                    "alias": "2# 风冷热泵机组",
                 },
             ],
             "demoSnapshotRef": "data/demo_snapshot.json",
@@ -874,17 +874,17 @@ def seed_db() -> None:
                 ("ap-pv", "tenant-001", "空调末端楼宇", "rc-pv", "办公/门诊楼空调末端与水泵站"),
                 ("ap-sub", "tenant-001", "高压配电室", "rc-sub", "10kV/0.4kV 配电房与 Class A 电能质量监测"),
                 ("ap-ess", "tenant-001", "水力模块站", "rc-ess", "冷冻/热水循环泵与定压补水装置"),
-                ("ap-hvac", "tenant-001", "风冷热泵机房", "rc-hvac", "30RQ300/130VHS 变频涡旋风冷热泵机组区"),
+                ("ap-hvac", "tenant-001", "风冷热泵机房", "rc-hvac", "风冷热泵 变频涡旋风冷热泵机组区"),
             ],
         )
         conn.executemany(
             "INSERT INTO device_profile (id, tenant_id, name, type, transport_type) VALUES (?, ?, ?, ?, ?)",
             [
                 ("dp-inv", "tenant-001", "空调循环水泵", "HVAC_PUMP", "MODBUS"),
-                ("dp-meter", "tenant-001", "YDPQ200 电能质量分析仪", "POWER_QUALITY_ANALYZER", "MODBUS_TCP"),
+                ("dp-meter", "tenant-001", "电能质量分析仪", "POWER_QUALITY_ANALYZER", "MODBUS_TCP"),
                 ("dp-bms", "tenant-001", "冷却/末端风机", "HVAC_FAN", "MODBUS"),
                 ("dp-env", "tenant-001", "室外环境温湿度站", "ENV_SENSOR", "DEFAULT"),
-                ("dp-chiller", "tenant-001", "30RQ VHS 变频风冷热泵", "HVAC_30RQ_VHS", "MODBUS_RTU"),
+                ("dp-chiller", "tenant-001", "变频风冷热泵 变频风冷热泵", "HVAC_HEAT_PUMP", "MODBUS_RTU"),
             ],
         )
 
@@ -892,31 +892,31 @@ def seed_db() -> None:
         conn.executemany(
             "INSERT INTO asset (id, tenant_id, customer_id, asset_profile_id, name, type, label) VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
-                ("asset-park-001", "tenant-001", "customer-001", "ap-park", "天骄科技园空调与用电中心", "综合能源园区", "30RQ + YDPQ200 示范站"),
+                ("asset-park-001", "tenant-001", "customer-001", "ap-park", "天骄科技园空调与用电中心", "综合能源园区", "风冷热泵 + 电能质量分析仪 示范站"),
                 ("asset-pv-001", "tenant-001", "customer-001", "ap-pv", "A区空调末端与水泵房", "空调末端楼宇", "冷冻水一次泵站"),
-                ("asset-sub-001", "tenant-001", "customer-001", "ap-sub", "1号高压配电室（YDPQ200）", "高压配电室", "Class A 电能质量监测站"),
+                ("asset-sub-001", "tenant-001", "customer-001", "ap-sub", "1号高压配电室（电能质量监测）", "高压配电室", "Class A 电能质量监测站"),
                 ("asset-ess-001", "tenant-001", "customer-001", "ap-ess", "1号水力模块与定压站", "水力模块站", "水力模块集成区"),
-                ("asset-hvac-001", "tenant-001", "customer-001", "ap-hvac", "30RQ 风冷热泵机房", "风冷热泵机房", "30RQ300VHS + 30RQ130VHS"),
+                ("asset-hvac-001", "tenant-001", "customer-001", "ap-hvac", "风冷热泵机房", "风冷热泵机房", "双机风冷热泵机组"),
                 ("asset-park-002", "tenant-001", "customer-002", "ap-park", "苏州高新空调托管园区", "综合能源园区", "客户隔离测试园区"),
             ],
         )
 
-        # Devices (aligned with 30RQ300/130VHS & YDPQ200 manuals)
+        # Devices (aligned with 风冷热泵 & 电能质量分析仪 manuals)
         conn.executemany(
             "INSERT INTO device (id, tenant_id, customer_id, device_profile_id, name, type, label) VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
                 ("dev-inv-001", "tenant-001", "customer-001", "dp-inv", "冷冻水循环泵 #1", "HVAC_PUMP", "变频离心水泵 22kW"),
                 ("dev-inv-002", "tenant-001", "customer-001", "dp-inv", "冷冻水循环泵 #2", "HVAC_PUMP", "变频离心水泵 22kW"),
-                ("dev-meter-001", "tenant-001", "customer-001", "dp-meter", "总进线 YDPQ200 电能质量分析仪", "POWER_QUALITY_ANALYZER", "Class A 级 · 1024点/周波 · 2~63次谐波 · 0.2S"),
+                ("dev-meter-001", "tenant-001", "customer-001", "dp-meter", "总进线 电能质量分析仪", "POWER_QUALITY_ANALYZER", "Class A 级 · 1024点/周波 · 2~63次谐波 · 0.2S"),
                 ("dev-bms-001", "tenant-001", "customer-001", "dp-bms", "末端新风/排风机 #1", "HVAC_FAN", "变频风柜 15kW"),
                 ("dev-env-001", "tenant-001", "customer-001", "dp-env", "室外环境温湿度站", "ENV_SENSOR", "室外干湿球温度（上限48℃）"),
-                ("dev-chiller-001", "tenant-001", "customer-001", "dp-chiller", "1# 30RQ300VHS 风冷热泵机组", "HVAC_30RQ_VHS", "制冷300kW(92.8kW) / 制热300kW(88kW) · R410A · AC890"),
-                ("dev-chiller-002", "tenant-001", "customer-001", "dp-chiller", "2# 30RQ130VHS 风冷热泵机组", "HVAC_30RQ_VHS", "制冷130kW(35.8kW) / 制热136kW(38.2kW) · R410A · AC890"),
-                ("dev-meter-002", "tenant-001", "customer-002", "dp-meter", "苏州园区 YDPQ200", "POWER_QUALITY_ANALYZER", "隔离客户电能质量分析仪"),
+                ("dev-chiller-001", "tenant-001", "customer-001", "dp-chiller", "1# 风冷热泵机组", "HVAC_HEAT_PUMP", "制冷300kW(92.8kW) / 制热300kW(88kW) · R410A"),
+                ("dev-chiller-002", "tenant-001", "customer-001", "dp-chiller", "2# 风冷热泵机组", "HVAC_HEAT_PUMP", "制冷130kW(35.8kW) / 制热136kW(38.2kW) · R410A"),
+                ("dev-meter-002", "tenant-001", "customer-002", "dp-meter", "苏州园区 电能质量分析仪", "POWER_QUALITY_ANALYZER", "隔离客户电能质量分析仪"),
             ],
         )
 
-        # Seed 2 realistic IoT alarms aligned with 30RQ & YDPQ200 manuals
+        # Seed 2 realistic IoT alarms aligned with 风冷热泵 & 电能质量分析仪 manuals
         conn.executemany(
             """
             INSERT INTO alarm (id, tenant_id, customer_id, originator_id, originator_type, type, severity, status, start_ts, end_ts, ack_ts, clear_ts, details)
@@ -931,7 +931,7 @@ def seed_db() -> None:
                     "ACTIVE_UNACK",
                     ts - 180000,
                     ts - 180000,
-                    json.dumps({"message": "YDPQ200 监测到三相电压不平衡度 2.18% 超过30RQ 2.0% 保护限值", "value": 2.18, "limit": 2.0}, ensure_ascii=False),
+                    json.dumps({"message": "电能质量分析仪监测到三相电压不平衡度 2.18% 超过风冷热泵 2.0% 保护限值", "value": 2.18, "limit": 2.0}, ensure_ascii=False),
                 ),
                 (
                     "alarm-seed-rt823",
@@ -941,7 +941,7 @@ def seed_db() -> None:
                     "ACTIVE_ACK",
                     ts - 600000,
                     ts - 600000,
-                    json.dumps({"message": "1# 30RQ300VHS 历史排气温度偏高预警（RT823，Modbus 40057 可复位）", "code": "RT823", "modbusResetReg": "40057"}, ensure_ascii=False),
+                    json.dumps({"message": "1# 风冷热泵机组 历史排气温度偏高预警（RT823，Modbus 40057 可复位）", "code": "RT823", "modbusResetReg": "40057"}, ensure_ascii=False),
                 ),
             ],
         )

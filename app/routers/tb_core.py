@@ -867,7 +867,7 @@ async def send_device_rpc(
     payload: Dict[str, Any] = Body(...),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """IoT-Platform two-way RPC endpoint for 30RQ & YDPQ200 control."""
+    """IoT-Platform two-way RPC endpoint for 风冷热泵 & 电能质量分析仪 control."""
     with get_conn() as conn:
         dev = conn.execute(
             "SELECT * FROM device WHERE id = ? AND tenant_id = ?",
@@ -884,13 +884,13 @@ async def send_device_rpc(
     elif method == "stop":
         energy_simulator.set_device_running(device_id, False)
     elif method == "setMode":
-        # 30RQ Modbus 40052: 0=制冷, 1=制热
+        # 风冷热泵 Modbus 40052: 0=制冷, 1=制热
         energy_simulator.set_chiller_mode(device_id, int(params.get("mode", 0)))
     elif method == "setSetpoint":
-        # 30RQ Modbus 40062/40063: 出水设定温度
+        # 风冷热泵 Modbus 40062/40063: 出水设定温度
         energy_simulator.set_chiller_setpoint(device_id, float(params.get("setpoint_c", 7.0)))
     elif method == "resetAlarm":
-        # 30RQ Modbus 40057: 外机报警复位
+        # 风冷热泵 Modbus 40057: 外机报警复位
         energy_simulator.set_forced_alarm(device_id, False)
         ts = now_ms()
         with get_conn() as conn:
@@ -1005,13 +1005,13 @@ async def simulate_real_alarm(
     code: str = Query(default="SW754", description="SW754 | RT823 | VF115 | PQ_UNBALANCE_HIGH | PQ_THDU_HIGH"),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """Trigger a real 30RQ or YDPQ200 fault alarm in IoT alarm table."""
+    """Trigger a real 风冷热泵 or 电能质量分析仪 fault alarm in IoT alarm table."""
     catalog = {
-        "SW754": ("dev-chiller-001", "CRITICAL", "1# 30RQ300VHS：SW754 A回路高压开关故障（检查翅片冷凝器散热与风机）"),
-        "RT823": ("dev-chiller-001", "CRITICAL", "1# 30RQ300VHS：RT823 A1压缩机排气温度过高（>96℃，请检查冷媒与膨胀阀）"),
-        "VF115": ("dev-chiller-002", "CRITICAL", "2# 30RQ130VHS：VF115 变频器IPM模块温度过高（>98℃停机保护）"),
-        "PQ_UNBALANCE_HIGH": ("dev-meter-001", "MAJOR", "总进线 YDPQ200：三相电压不平衡度超限（>2.0%，将联动触发风冷热泵机组报警）"),
-        "PQ_THDU_HIGH": ("dev-meter-001", "WARNING", "总进线 YDPQ200：电压总谐波畸变率 THDu 越限（>5.0%，Class A 监测）"),
+        "SW754": ("dev-chiller-001", "CRITICAL", "1# 风冷热泵机组：SW754 A回路高压开关故障（检查翅片冷凝器散热与风机）"),
+        "RT823": ("dev-chiller-001", "CRITICAL", "1# 风冷热泵机组：RT823 A1压缩机排气温度过高（>96℃，请检查冷媒与膨胀阀）"),
+        "VF115": ("dev-chiller-002", "CRITICAL", "2# 风冷热泵机组：VF115 变频器IPM模块温度过高（>98℃停机保护）"),
+        "PQ_UNBALANCE_HIGH": ("dev-meter-001", "MAJOR", "总进线电能质量分析仪：三相电压不平衡度超限（>2.0%，将联动触发风冷热泵机组报警）"),
+        "PQ_THDU_HIGH": ("dev-meter-001", "WARNING", "总进线电能质量分析仪：电压总谐波畸变率 THDu 越限（>5.0%，Class A 监测）"),
     }
     dev_id, severity, msg = catalog.get(code, catalog["SW754"])
     energy_simulator.set_forced_alarm(dev_id, True)
