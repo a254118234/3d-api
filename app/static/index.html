@@ -3722,6 +3722,7 @@
       try {
         const res = await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files`);
         const files = Array.isArray(res) ? res : (res?.files || res?.data?.files || []);
+        document.getElementById("tplFilesModalTitle").textContent = `📂 模板资源与 SKILL 套件 · ${title || templateId}（共 ${files.length} 份资源）`;
         if (!files.length) {
           listEl.innerHTML = `<div style="color:#94a3b8;font-size:12px;padding:8px;">该模板暂无关联文件资源</div>`;
           bodyEl.textContent = "暂无可预览内容";
@@ -3802,8 +3803,9 @@
         };
         listEl.innerHTML = files.map((f) => {
           const isSkill = /SKILL\.md|^references\/|README-母本|^models\//.test(f.name);
-          const badgeColor = isSkill ? "#f59e0b" : f.ext === "json" ? "#38bdf8" : f.kind === "glb" ? "#c084fc" : f.kind === "pdf" ? "#fb7185" : "#4ade80";
-          const badgeText = isSkill ? "SKILL套件" : (f.ext || f.kind || "FILE").toUpperCase();
+          const isDict = f.kind === "dict" || /^dictionaries\//.test(f.name);
+          const badgeColor = isSkill ? "#f59e0b" : isDict ? "#2dd4bf" : f.ext === "json" ? "#38bdf8" : f.kind === "glb" ? "#c084fc" : f.kind === "pdf" ? "#fb7185" : "#4ade80";
+          const badgeText = isSkill ? "SKILL套件" : isDict ? "运行字典" : f.kind === "pdf" ? "图纸/手册" : f.kind === "glb" ? "GLB模型" : f.ext === "json" ? "母本契约" : (f.ext || f.kind || "FILE").toUpperCase();
           return `<button data-fname="${escapeHtml(f.name)}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid #1e293b;background:rgba(15,23,42,0.7);display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;">
             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#e2e8f0;" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
             <span style="font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid ${badgeColor};color:${badgeColor};flex:none;">${badgeText}</span>

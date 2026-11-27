@@ -197,22 +197,81 @@ def _default_template_markdown_files(tpl_title: str, tpl_desc: str, template_id:
         pack_files["requirements.md"] = req_md
         return pack_files
 
-    skill_md = f"""# {tpl_title} · AI 搭建技能约束 (SKILL)
+    skill_md = f"""---
+name: campus-hvac-3d-showcase
+description: 综合医院/园区级冷热源纯 GLB 三维总览场景搭建、管网联动与二级机房下钻标准规范
+---
 
-1. 严禁写死具体设备 ID、厂商名称或具体型号编号，一律使用设备中文 `label` 与标准点位 `code`。
-2. 院区总览聚焦医院宏观冷热负荷供需、供回水干管均温与设备投运率，微观压缩机/冷媒/变频器参数下钻至「风冷热泵冷热机柜组」场景。
-3. 增改卡片优先使用注册表标准组件（`metric-card`、`device-list`、`bar-compare`），保留纯 GLB 建筑全楼体高亮与室外冷热干管开关联动。
+# {tpl_title} · 三维构建与 AI 双轨编排规范 (SKILL)
+
+## 1. 三条架构与视觉硬红线
+1. **100% 纯 GLB 几何模型**：严禁加载 `.splat` / `.ply` 高斯泼溅资产；统一使用 1:500 CAD 重建的 `shanxi_5th_hospital.glb`，保持清晰建筑立面轮廓与低显存开销。
+2. **零设备 UUID 硬编码**：所有卡片、3D 标签与告警联动一律绑定语义角色（`inlet_meter`、`heat_pump_units`、`circulating_pumps`）与标准点位 `code`，派生新院区实例时由拓扑自动绑定器完成挂接。
+3. **极简顶栏与全楼体 GPU 悬停高亮**：3D 视口上方禁止堆叠横向场景切换卡片条；室外冷热干管支持供水红 `#C8312C` / 回水蓝 `#3E7CA6` 显隐切换，点击室外冷热机站触发 **3 秒（3000ms）WebGL2 真 3D 体积光智能装配过场**下钻至「风冷热泵冷热机柜组」二级场景。
+
+## 2. 院区宏观监控指标体系
+- **总进线与能效宏观层**：冷热站实时总有功功率 `power_total` (kW)、进线电压三相不平衡度、总供冷/供热负荷率 `load_rate` (%)、综合能效比 `cop`。
+- **室外冷热干管水力层**：总供水温度 `water_out_temp` (°C)、总回水温度 `water_in_temp` (°C)、干管供回水温差 `water_delta_t_c` (标准包络 2.8~8.0°C)。
+- **分楼宇冷热供需与告警层**：门诊医技楼、住院部大楼、感染楼、后勤楼分区负荷状态及活跃告警聚合，微观压缩机/四通阀/电子膨胀阀参数一律下钻至二级机柜组大屏查看。
+
+## 3. AI 双轨构建（L1 + L2）准则
+- **L1 声明式编排**：通过 RFC 6902 JSON Patch 调整左右悬浮玻璃栏槽位、角色绑定或标题，变更前必须生成 Diff 预览并写入版本回滚栈。
+- **L2 隔离沙箱微件**：定制复杂 ECharts 图表或 SVG 管网图时输出 ES Module 至 `sandbox="allow-scripts"` 隔离容器，仅通过 `postMessage` 只读接收标准遥测快照。
+"""
+    readme_md = f"""# {tpl_title} · 母本说明 (README)
+
+本模板包为园区/医院总览级三维数字孪生母本（`campus-daynight-v1@1.0.0`），与二级机房母本 `tpl-chiller-unit`（`hvac-hud-v1@1.0.0`）组成完整的「院区宏观总览 → 3 秒真 3D 过场下钻 → 9 模块风冷热泵机柜组精益诊断」双层标准交付包。
+
+## 母本目录结构
+- `SKILL.md`：园区级纯 GLB 三维视觉红线、语义角色规范与 AI 双轨构建准则
+- `references/layout-spec.md`：左右 22% 悬浮毛玻璃栏 + 中央全幅 3D 视口栅格规范
+- `references/pipeline-pitfalls.md`：1:500 CAD 建筑白模拔高、室外埋地/架空供回水管网防闪烁避坑指南
+- `references/bootstrap-checklist.md`：新医院/园区实例克隆、场站拓扑挂接与下钻跳转 10 项验收清单
+- `models/山西省第五人民医院院区.md`：GLB 建筑单体网格命名、室外机站锚点与相机预设
+- `template.json` / `scada3d-seed.json` / `binding-plan.json` / `object-binding.json` / `scene-jumps.json`：完整声明式骨架、主数据母本种子与三维下钻契约
+- `dictionaries/core-dictionaries.json` & `dictionaries/fault-codes.json`：双工况诊断阈值字典与手册 §18 故障码映射
+"""
+    layout_spec_md = """# 院区总览三维大屏布局规范 (layout-spec)
+
+1. **视口比例**：100vw × 100vh 全屏三维底图，左侧栏与右侧栏各宽 `340px`（`backdrop-filter: blur(14px)`），中央保留完整院区建筑群鸟瞰视野。
+2. **相机默认姿态**：`fov = 40°`，鸟瞰俯仰角 `32°~38°`，完整框入北侧住院大楼、中部医技门诊楼、东侧室外冷热源机站及院区环路。
+3. **左栏职责**：全院冷热源总功率 KPI、进线电能质量（YDPQ200）谐波与三相平衡监测、主机群投运状态列表。
+4. **右栏职责**：室外供回水干管温差与水力包络诊断、分楼宇负荷率对比、活跃故障告警闭环处置与一键下钻入口。
+"""
+    pitfalls_md = """# 院区 CAD 转纯 GLB 与管网渲染避坑指南 (pipeline-pitfalls)
+
+1. **CAD 原点漂移归零**：DWG 施工图常带城市大地坐标（百万级偏移），导出 GLB 前必须将院区几何中心平移至 `(0, 0, 0)`，否则 WebGL 深度缓冲精度丢失会导致屋顶与路面剧烈闪烁。
+2. **室外管网抬高与材质区分**：供水红（`#C8312C`）与回水蓝（`#3E7CA6`）干管底部至少高于院区路面 `0.18m`，避免与道路网格共面 Z-fighting。
+3. **整栋楼宇悬停高亮**：对同一建筑单体的裙房、主塔楼与屋顶女儿墙归入同一父节点分组，确保鼠标悬停时整栋建筑同步高亮而非零碎面片闪烁。
+"""
+    checklist_md = """# 新客户院区场景派生与交付验收清单 (bootstrap-checklist)
+
+- [ ] 1. 在 ThingsBoard 侧创建客户及 `综合能源园区` 根资产与下属机房/楼宇子资产
+- [ ] 2. 从 `tpl-sx5h-campus` 派生院区总览实例，确认 `auto_bind_report` 已自动匹配 `inlet_meter` 与 `heat_pump_units`
+- [ ] 3. 从 `tpl-chiller-unit` 派生二级冷热机柜组实例，并在 `scene-jumps.json` 校验下钻目标 ID
+- [ ] 4. 检查院区各单体楼宇鼠标悬停高亮、室外供回水干管显隐开关正常
+- [ ] 5. 点击「进入冷热机柜组」验证 3000ms WebGL2 真 3D 过场动画与返回上级导航栈闭环
 """
     campus_model_md = """# 山西省第五人民医院院区 · 1:500 CAD 重建纯 GLB 模型规范
 
-- **模型文件**：`/models/shanxi_5th_hospital.glb`（纯 GLB 几何与立面贴图，零高斯泼溅）
-- **核心单体楼宇**：门诊医技综合楼、住院部大楼、感染性疾病楼、后勤保障楼、室外风冷热泵冷热机站
-- **管网图层**：室外冷冻/采暖供水干管（红 `#C8312C`）与回水干管（蓝 `#3E7CA6`），支持顶栏显隐与下钻联动至 9 模块冷热机柜组场景
+- **模型文件**：`/models/shanxi_5th_hospital.glb`（纯 GLB 几何与建筑立面纹理贴图，零高斯泼溅）
+- **原始图纸依据**：`提取自空调机房改造图纸.pdf`（1:500 总平面及室外空调冷热水管网改造图）
+- **核心单体楼宇节点**：
+  - `Building_Outpatient`：门诊医技综合楼
+  - `Building_Inpatient`：住院部主楼
+  - `Building_Infection`：感染性疾病楼
+  - `Building_Logistics`：后勤保障与配电中心（内置 YDPQ200 进线电能质量监测）
+  - `Station_HVAC_Chiller`：室外模块化风冷热泵冷热机站（支持点击下钻至 `tpl-chiller-unit`）
+- **管网图层**：室外冷冻/采暖供水干管（红 `#C8312C`）与回水干管（蓝 `#3E7CA6`），支持顶栏一键显隐与流向指示
 """
     return {
         "SKILL.md": skill_md,
-        "requirements.md": req_md,
+        "README-母本.md": readme_md,
+        "references/layout-spec.md": layout_spec_md,
+        "references/pipeline-pitfalls.md": pitfalls_md,
+        "references/bootstrap-checklist.md": checklist_md,
         "models/山西省第五人民医院院区.md": campus_model_md,
+        "requirements.md": req_md,
     }
 
 
@@ -618,11 +677,127 @@ def delete_scene_template(template_id: str, auth: AuthContext = Depends(require_
     return {"ok": True, "deleted": template_id}
 
 
+def _build_runtime_contract_files(template_id: str, row: Any, cfg: Dict[str, Any]) -> Dict[str, str]:
+    from app.services.topology_service import load_tb_core_dictionaries, query_tb_fault_codes
+    from app.services.webcoding_service import list_widget_library
+
+    tenant_id = row["tenant_id"] or "tenant-001"
+    extra = cfg.get("ngxTemplateMeta") or {}
+    is_campus = "campus" in template_id or "院区" in (row["title"] or "")
+    style_pack_id = "campus-daynight-v1" if is_campus else "hvac-hud-v1"
+    pack_def = next((p for p in STYLE_PACKS_CATALOG["packs"] if p["packId"] == style_pack_id), STYLE_PACKS_CATALOG["packs"][0])
+
+    with get_conn() as conn:
+        core_dict = load_tb_core_dictionaries(conn, tenant_id)
+        fault_dict = query_tb_fault_codes(conn, tenant_id)
+    widget_lib = list_widget_library(tenant_id)
+
+    contracts: Dict[str, str] = {}
+    if is_campus:
+        contracts["scada3d-seed.json"] = json.dumps({
+            "schemaVersion": "1.0.0",
+            "templateId": template_id,
+            "siteArchetype": "综合能源医院院区",
+            "assets": [
+                {"role": "site_root", "type": "综合能源园区", "label": "医院院区总览"},
+                {"role": "chiller_station", "type": "冷热源机房", "label": "室外模块化风冷热泵机站", "drillDownTemplateId": "tpl-chiller-unit"},
+                {"role": "power_room", "type": "高压配电室", "label": "后勤配电中心"},
+                {"role": "hvac_Zone_buildings", "type": "空调末端楼宇", "buildings": ["门诊医技综合楼", "住院部主楼", "感染性疾病楼", "后勤保障楼"]},
+            ],
+            "semanticInterfaces": cfg.get("interfaces", []),
+        }, ensure_ascii=False, indent=2)
+        contracts["template.json"] = json.dumps({
+            "schemaVersion": cfg.get("schemaVersion", "2.0.0"),
+            "meta": cfg.get("meta", {}),
+            "interfaces": cfg.get("interfaces", []),
+            "runtime": cfg.get("runtime", {}),
+            "scene3d": cfg.get("scene3d", {}),
+            "widgets": cfg.get("widgets", []),
+        }, ensure_ascii=False, indent=2)
+        contracts["binding-plan.json"] = json.dumps({
+            "schemaVersion": "1.0.0",
+            "strategy": "semantic-role-auto-bind",
+            "zeroHardcodedDeviceIds": True,
+            "roleMappings": [
+                {"role": "inlet_meter", "deviceType": "POWER_QUALITY_ANALYZER", "requiredKeys": ["power_total", "voltage_unbalance_pct", "thd_current_pct"]},
+                {"role": "heat_pump_units", "deviceType": "HVAC_HEAT_PUMP", "cardinality": "1..N", "requiredKeys": ["water_in_temp", "water_out_temp", "water_delta_t_c", "load_rate", "cop"]},
+                {"role": "circulating_pumps", "deviceType": "HVAC_PUMP", "cardinality": "1..N", "requiredKeys": ["freq_hz", "power_kw", "running"]},
+            ],
+        }, ensure_ascii=False, indent=2)
+        contracts["scene-form.json"] = json.dumps({
+            "schemaVersion": "1.0.0",
+            "defaultViewType": "area",
+            "stylePack": "campus-daynight-v1@1.0.0",
+            "requireSiteSelection": True,
+            "autoBindSubAssets": True,
+        }, ensure_ascii=False, indent=2)
+        contracts["object-binding.json"] = json.dumps({
+            "schemaVersion": "1.0.0",
+            "glbFile": "shanxi_5th_hospital.glb",
+            "meshBindings": [
+                {"nodePrefix": "Building_Outpatient", "label": "门诊医技综合楼", "hoverHighlight": "whole-building"},
+                {"nodePrefix": "Building_Inpatient", "label": "住院部主楼", "hoverHighlight": "whole-building"},
+                {"nodePrefix": "Building_Infection", "label": "感染性疾病楼", "hoverHighlight": "whole-building"},
+                {"nodePrefix": "Station_HVAC_Chiller", "label": "室外风冷热泵冷热机站", "action": "drilldown-chiller-scene"},
+                {"nodePrefix": "Pipe_Supply", "medium": "chilled_or_hot_supply", "color": "#C8312C"},
+                {"nodePrefix": "Pipe_Return", "medium": "chilled_or_hot_return", "color": "#3E7CA6"},
+            ],
+        }, ensure_ascii=False, indent=2)
+        contracts["scene-jumps.json"] = json.dumps({
+            "schemaVersion": "1.0.0",
+            "jumps": [
+                {
+                    "triggerNode": "Station_HVAC_Chiller",
+                    "buttonLabel": "进入冷热机柜组",
+                    "targetTemplateId": "tpl-chiller-unit",
+                    "transition": {"engine": "webgl2-volumetric-assembly", "durationMs": 3000},
+                }
+            ],
+        }, ensure_ascii=False, indent=2)
+
+    contracts["style-pack.json"] = json.dumps({
+        **pack_def,
+        "lighting": {"keyLight": "#FFFFFF", "keyIntensity": 1.3, "skyAmbient": "#8A96A0", "toneMapping": "ACES", "exposure": 1.05, "fovDeg": 35 if not is_campus else 40},
+        "hudViewport": {"clearColor": "#0B1728", "opaqueGroundSlab": False, "adaptiveBaseGrid": {"major": "#3B5A80", "minor": "#22344D"}},
+        "transition3d": {"enabled": True, "durationMs": 3000, "mode": "webgl2-aiot-smart-assembly"},
+    }, ensure_ascii=False, indent=2)
+    contracts["dictionaries/core-dictionaries.json"] = json.dumps(core_dict, ensure_ascii=False, indent=2)
+    contracts["dictionaries/fault-codes.json"] = json.dumps(fault_dict, ensure_ascii=False, indent=2)
+    contracts["widgets-catalog.json"] = json.dumps({
+        "schemaVersion": "1.0.0",
+        "totalWidgets": len(widget_lib),
+        "items": [
+            {
+                "id": w.get("id"),
+                "title": w.get("title"),
+                "track": w.get("track"),
+                "category": w.get("category"),
+                "slot": w.get("default_slot") or w.get("slot"),
+                "description": w.get("description"),
+            }
+            for w in widget_lib
+        ],
+    }, ensure_ascii=False, indent=2)
+    if is_campus:
+        contracts["manifest.json"] = json.dumps({
+            "packageFormat": "idt-twin-template-package/v1",
+            "templateId": template_id,
+            "templateName": row["title"],
+            "templateVersion": extra.get("templateVersion") or "1.0.0",
+            "skillName": "campus-hvac-3d-showcase",
+            "pureGlb": True,
+            "glbFileName": extra.get("glbFileName") or "shanxi_5th_hospital.glb",
+        }, ensure_ascii=False, indent=2)
+    return contracts
+
+
 def _merged_template_text_files(template_id: str, row: Any, cfg: Dict[str, Any]) -> Dict[str, str]:
     defaults = _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", ""), template_id)
+    runtime_contracts = _build_runtime_contract_files(template_id, row, cfg)
     saved = dict((cfg.get("ngxTemplateMeta") or {}).get("textFiles") or {})
-    # Merge defaults first, then user-saved overrides (except legacy short SKILL.md placeholder < 1200 chars)
     merged = dict(defaults)
+    for k, v in runtime_contracts.items():
+        merged.setdefault(k, v)
     for k, v in saved.items():
         if k == "SKILL.md" and k in defaults and len(str(v)) < 1200 < len(defaults["SKILL.md"]):
             continue
@@ -647,24 +822,53 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
     for fname in ordered_keys:
         ext = Path(fname).suffix.lstrip(".").lower() or "md"
         content_bytes = len(text_files[fname].encode("utf-8"))
+        if "SKILL" in fname or fname.startswith(("references/", "models/")) or "母本" in fname:
+            kind = "skill"
+        elif fname.startswith("dictionaries/"):
+            kind = "dict"
+        else:
+            kind = "pack"
         files.append({
             "name": fname,
-            "kind": "skill" if ("SKILL" in fname or fname.startswith(("references/", "models/")) or "母本" in fname) else "pack",
+            "kind": kind,
             "ext": ext,
             "size": content_bytes,
             "editable": ext in {"md", "json", "css", "js", "txt", "svg", "html"},
         })
-    if "chiller" in template_id or "机柜" in row["title"] or "机组" in row["title"]:
+    is_campus = "campus" in template_id or "院区" in (row["title"] or "")
+    if is_campus:
+        cad_p = Path("/Volumes/Data/workspace/平面图/提取自空调机房改造图纸.pdf")
+        if cad_p.is_file():
+            files.append({
+                "name": "提取自空调机房改造图纸.pdf",
+                "kind": "pdf",
+                "ext": "pdf",
+                "size": cad_p.stat().st_size,
+                "editable": False,
+                "downloadUrl": "/docs/campus-cad-plan.pdf",
+            })
+    else:
         pdf_p = Path("/Volumes/Data/workspace/设备文档/30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf")
+        if pdf_p.is_file():
+            files.append({
+                "name": "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf",
+                "kind": "pdf",
+                "ext": "pdf",
+                "size": pdf_p.stat().st_size,
+                "editable": False,
+                "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
+            })
+    pq_pdf = Path("/Volumes/Data/workspace/设备文档/YDPQ200电能质量分析仪-雅达技术说明书.pdf")
+    if pq_pdf.is_file():
         files.append({
-            "name": "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf",
+            "name": "YDPQ200电能质量分析仪-雅达技术说明书.pdf",
             "kind": "pdf",
             "ext": "pdf",
-            "size": pdf_p.stat().st_size if pdf_p.is_file() else 0,
+            "size": pq_pdf.stat().st_size,
             "editable": False,
-            "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
+            "downloadUrl": "/docs/YDPQ200-manual.pdf",
         })
-    glb_name = extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in template_id else "tianjiao.glb")
+    glb_name = extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if is_campus else "tianjiao.glb")
     glb_path = _resolve_builtin_glb_path(f"{template_id} {glb_name}")
     files.append({
         "name": glb_name,

@@ -53,6 +53,24 @@ app.include_router(tb_core.router)
 app.include_router(tb_energy_ngx.router)
 app.include_router(ai_studio.router)
 app.include_router(ws_telemetry.router)
+CAMPUS_CAD_PDF = Path("/Volumes/Data/workspace/平面图/提取自空调机房改造图纸.pdf")
+YDPQ200_MANUAL_PDF = Path("/Volumes/Data/workspace/设备文档/YDPQ200电能质量分析仪-雅达技术说明书.pdf")
+
+
+@app.get("/docs/campus-cad-plan.pdf", include_in_schema=False)
+def serve_campus_cad_pdf() -> FileResponse:
+    if not CAMPUS_CAD_PDF.is_file():
+        raise HTTPException(status_code=404, detail="Campus CAD PDF not found")
+    return FileResponse(CAMPUS_CAD_PDF, media_type="application/pdf")
+
+
+@app.get("/docs/YDPQ200-manual.pdf", include_in_schema=False)
+def serve_ydpq200_manual_pdf() -> FileResponse:
+    if not YDPQ200_MANUAL_PDF.is_file():
+        raise HTTPException(status_code=404, detail="YDPQ200 manual PDF not found")
+    return FileResponse(YDPQ200_MANUAL_PDF, media_type="application/pdf")
+
+
 if NGX_PUBLIC_MODELS_DIR.exists():
     app.mount("/models", StaticFiles(directory=str(NGX_PUBLIC_MODELS_DIR)), name="public-models")
 if NGX_PUBLIC_DOCS_DIR.exists():
