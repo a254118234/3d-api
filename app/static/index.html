@@ -863,10 +863,12 @@
         const vs = `#version 300 es
           precision highp float; precision highp int;
           uniform highp usampler2D uTexture; uniform mat4 uProj; uniform mat4 uView; uniform vec2 uViewport;
+          uniform vec3 uHighlightMin; uniform vec3 uHighlightMax; uniform vec4 uHighlightColor;
           in vec2 aQuad; in int aIndex; out vec4 vColor; out vec2 vPos;
           void main() {
             uvec4 cen = texelFetch(uTexture, ivec2((uint(aIndex) & 0x3ffu) << 1, uint(aIndex) >> 10), 0);
-            vec4 cam = uView * vec4(uintBitsToFloat(cen.xyz), 1.0);
+            vec3 worldPos = uintBitsToFloat(cen.xyz);
+            vec4 cam = uView * vec4(worldPos, 1.0);
             vec4 pos2d = uProj * cam;
             float clip = 1.2 * pos2d.w;
             if (cam.z > -0.15 || pos2d.z < -clip || pos2d.x < -clip || pos2d.x > clip || pos2d.y < -clip || pos2d.y > clip) {
@@ -887,7 +889,18 @@
             if (any(isnan(diagonalVector))) diagonalVector = vec2(1.0, 0.0);
             vec2 majorAxis = min(sqrt(2.0 * lambda1), 1024.0) * diagonalVector;
             vec2 minorAxis = min(sqrt(2.0 * lambda2), 1024.0) * vec2(diagonalVector.y, -diagonalVector.x);
-            vColor = vec4(float(cov.w & 0xffu) / 255.0, float((cov.w >> 8u) & 0xffu) / 255.0, float((cov.w >> 16u) & 0xffu) / 255.0, float((cov.w >> 24u) & 0xffu) / 255.0);
+            vec4 col = vec4(float(cov.w & 0xffu) / 255.0, float((cov.w >> 8u) & 0xffu) / 255.0, float((cov.w >> 16u) & 0xffu) / 255.0, float((cov.w >> 24u) & 0xffu) / 255.0);
+            if (uHighlightColor.a > 0.001) {
+              vec3 inLo = step(uHighlightMin, worldPos);
+              vec3 inHi = step(worldPos, uHighlightMax);
+              float inBldg = inLo.x * inLo.y * inLo.z * inHi.x * inHi.y * inHi.z;
+              if (inBldg > 0.5) {
+                col.rgb = mix(clamp(col.rgb * 1.42 + uHighlightColor.rgb * 0.28, 0.0, 1.0), uHighlightColor.rgb, uHighlightColor.a);
+              } else {
+                col.rgb *= 0.66;
+              }
+            }
+            vColor = col;
             vPos = aQuad;
             vec2 vCenter = vec2(pos2d) / pos2d.w;
             gl_Position = vec4(vCenter + aQuad.x * majorAxis / uViewport + aQuad.y * minorAxis / uViewport, 0.0, 1.0);
@@ -909,6 +922,9 @@
         this.uProj = gl.getUniformLocation(prog, "uProj");
         this.uView = gl.getUniformLocation(prog, "uView");
         this.uViewport = gl.getUniformLocation(prog, "uViewport");
+        this.uHighlightMin = gl.getUniformLocation(prog, "uHighlightMin");
+        this.uHighlightMax = gl.getUniformLocation(prog, "uHighlightMax");
+        this.uHighlightColor = gl.getUniformLocation(prog, "uHighlightColor");
         this.aQuad = gl.getAttribLocation(prog, "aQuad");
         this.aIndex = gl.getAttribLocation(prog, "aIndex");
         this.quadBuf = gl.createBuffer();
@@ -1018,7 +1034,7 @@
         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, entry.indexBuf);
         this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, sortedIndices);
       }
-      render(proj, view, w, h) {
+      render(proj, view, w, h, highlightSpec = null) {
         const gl = this.gl;
         if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey);
@@ -1036,6 +1052,15 @@
         gl.uniformMatrix4fv(this.uProj, false, proj);
         gl.uniformMatrix4fv(this.uView, false, view);
         gl.uniform2f(this.uViewport, w, h);
+        if (highlightSpec) {
+          gl.uniform3fv(this.uHighlightMin, highlightSpec.min);
+          gl.uniform3fv(this.uHighlightMax, highlightSpec.max);
+          gl.uniform4fv(this.uHighlightColor, highlightSpec.color);
+        } else {
+          gl.uniform3f(this.uHighlightMin, 0, 0, 0);
+          gl.uniform3f(this.uHighlightMax, 0, 0, 0);
+          gl.uniform4f(this.uHighlightColor, 0, 0, 0, 0);
+        }
         gl.bindVertexArray(entry.vao);
         gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, entry.count);
         gl.bindVertexArray(null);
@@ -1158,8 +1183,9 @@
           const local = node.matrix ? new Float32Array(node.matrix) : this._mat4FromTRS(node.translation, node.rotation, node.scale);
           const world = mat4Mul(parentMat, local);
           if (node.mesh !== undefined) {
+            const nodeName = node.name || "";
             for (const pr of getMeshPrims(node.mesh)) {
-              draws.push({ ...pr, world }); totalTris += Math.floor(pr.idxCount / 3);
+              draws.push({ ...pr, world, nodeName }); totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
                 const wy = world[1] * corner[0] + world[5] * corner[1] + world[9] * corner[2] + world[13];
@@ -1176,10 +1202,44 @@
         const cx = (minX + maxX) * 0.5 || 0, cy = (minY + maxY) * 0.5 || 0, cz = (minZ + maxZ) * 0.5 || 0;
         const s = 6.2 / Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
         const normMat = new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, -cx*s,-cy*s,-cz*s,1]);
-        for (const d of draws) d.normWorld = mat4Mul(normMat, d.world);
-        return { draws, meshCount: draws.length, totalTris, url };
+        const bldgMap = new Map();
+        for (const d of draws) {
+          d.normWorld = mat4Mul(normMat, d.world);
+          if (d.nodeName && d.nodeName.startsWith("Bldg_")) {
+            let b = bldgMap.get(d.nodeName);
+            if (!b) {
+              const displayName = d.nodeName.replace(/^Bldg_[^_]+_/, "");
+              const isHvac = /热泵|冷热/.test(displayName);
+              const isSub = /配电/.test(displayName);
+              b = {
+                nodeName: d.nodeName,
+                name: displayName,
+                min: [Infinity, Infinity, Infinity],
+                max: [-Infinity, -Infinity, -Infinity],
+                hex: isHvac ? "#4ade80" : isSub ? "#fbbf24" : "#38bdf8",
+                hint: isHvac ? "点击进入冷热源机房 ↗" : isSub ? "点击进入高压配电室 ↗" : "点击聚焦整栋楼体",
+                targetSceneId: isHvac ? "scene-chiller-001" : isSub ? "scene-substation-001" : null,
+              };
+              bldgMap.set(d.nodeName, b);
+            }
+            const nw = d.normWorld;
+            for (const c3 of [d.min, d.max]) {
+              const nx = nw[0]*c3[0] + nw[4]*c3[1] + nw[8]*c3[2] + nw[12];
+              const ny = nw[1]*c3[0] + nw[5]*c3[1] + nw[9]*c3[2] + nw[13];
+              const nz = nw[2]*c3[0] + nw[6]*c3[1] + nw[10]*c3[2] + nw[14];
+              if (nx < b.min[0]) b.min[0] = nx; if (nx > b.max[0]) b.max[0] = nx;
+              if (ny < b.min[1]) b.min[1] = ny; if (ny > b.max[1]) b.max[1] = ny;
+              if (nz < b.min[2]) b.min[2] = nz; if (nz > b.max[2]) b.max[2] = nz;
+            }
+          }
+        }
+        return { draws, buildings: Array.from(bldgMap.values()), meshCount: draws.length, totalTris, url };
       }
-      render(proj, view, w, h) {
+      getActiveBuildings() {
+        const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
+        return entry?.buildings || [];
+      }
+      render(proj, view, w, h, hoveredNodeName = null) {
         const gl = this.gl; if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey); if (!entry) return;
         if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -1190,8 +1250,16 @@
         for (const d of entry.draws) {
           gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, d.normWorld));
           gl.uniformMatrix4fv(this.uModel, false, d.normWorld);
-          gl.uniform4fv(this.uBaseColor, d.baseColor);
-          gl.uniform3fv(this.uEmissive, d.emissive);
+          if (hoveredNodeName && d.nodeName === hoveredNodeName) {
+            gl.uniform4f(this.uBaseColor, Math.min(1, d.baseColor[0] * 1.25), Math.min(1, d.baseColor[1] * 1.35), Math.min(1, d.baseColor[2] * 1.4), d.baseColor[3]);
+            gl.uniform3f(this.uEmissive, d.emissive[0] + 0.12, d.emissive[1] + 0.36, d.emissive[2] + 0.52);
+          } else if (hoveredNodeName && d.nodeName && d.nodeName.startsWith("Bldg_")) {
+            gl.uniform4f(this.uBaseColor, d.baseColor[0] * 0.72, d.baseColor[1] * 0.72, d.baseColor[2] * 0.76, d.baseColor[3]);
+            gl.uniform3fv(this.uEmissive, d.emissive);
+          } else {
+            gl.uniform4fv(this.uBaseColor, d.baseColor);
+            gl.uniform3fv(this.uEmissive, d.emissive);
+          }
           gl.bindVertexArray(d.vao);
           if (d.idxBuf) gl.drawElements(gl.TRIANGLES, d.idxCount, d.idxType, 0);
           else gl.drawArrays(gl.TRIANGLES, 0, d.idxCount);
@@ -2564,110 +2632,86 @@
     // 8. 60FPS 3D Render Loop + Spatial Proxy Picking
     // =========================================================================
     state.hoveredProxyId = null;
+    state.hoveredBuilding = null;
+    state.lastCam = { eye: [0, 3, 6], invVP: null, w: 1, h: 1 };
 
-    function proxyScaleToModelSpace(p) {
-      const s = p.scale || [3.0, 2.4, 3.0];
-      let k = 0.14;
-      if (state.activeSceneId.includes("hospital")) k = 0.24;
-      else if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) k = 0.42;
-      else if (state.activeSceneId.includes("glb")) k = 0.22;
-      return [
-        Math.max(0.45, Math.min(2.4, (s[0] || 3) * k)),
-        Math.max(0.38, Math.min(1.6, (s[1] || 2.4) * k)),
-        Math.max(0.45, Math.min(2.4, (s[2] || 3) * k)),
-      ];
+    // Real 3D building volumes measured from hospital_campus.splat (normalized model space)
+    const CAMPUS_BUILDINGS = [
+      { id: "bldg-main", name: "中央核心主楼（门诊 / 住院大楼）", min: [-0.85, -0.12, -1.45], max: [1.45, 0.85, 2.35], color: [0.22, 0.74, 0.97], hex: "#38bdf8", hint: "点击聚焦整栋核心主楼", targetSceneId: null },
+      { id: "bldg-nw-energy", name: "西北冷热源能源楼", min: [-2.65, -0.12, -2.85], max: [-0.45, 0.85, -1.35], color: [0.29, 0.87, 0.50], hex: "#4ade80", hint: "点击进入冷热源热泵机房 ↗", targetSceneId: "scene-chiller-001" },
+      { id: "bldg-west-sub", name: "西侧高压配电综合楼", min: [-2.85, -0.12, -0.95], max: [-1.75, 0.55, 1.85], color: [0.98, 0.75, 0.14], hex: "#fbbf24", hint: "点击进入高压配电室 ↗", targetSceneId: "scene-substation-001" },
+      { id: "bldg-ne-aux", name: "东北设备副楼", min: [1.40, -0.12, -2.85], max: [2.85, 0.72, -1.85], color: [0.75, 0.52, 0.99], hex: "#c084fc", hint: "点击聚焦东北设备副楼", targetSceneId: null },
+      { id: "bldg-se-wing", name: "东南南翼辅楼", min: [2.15, -0.12, 0.45], max: [2.90, 0.60, 2.35], color: [0.22, 0.74, 0.97], hex: "#38bdf8", hint: "点击聚焦东南南翼辅楼", targetSceneId: null },
+    ];
+
+    function mat4Invert(m) {
+      const inv = new Float32Array(16);
+      inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+      inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+      inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+      inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+      inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+      inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+      inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+      inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+      inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+      inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+      inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+      inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+      inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+      inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+      inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+      inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+      let det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
+      if (Math.abs(det) < 1e-8) return null;
+      det = 1.0 / det;
+      for (let i = 0; i < 16; i++) inv[i] *= det;
+      return inv;
     }
 
-    function projectProxyBox3D(mvp, p, w, h) {
-      const [cx, cy, cz] = proxyToModelSpace(p);
-      const [sx, sy, sz] = proxyScaleToModelSpace(p);
-      const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
-      const corners3D = [
-        [cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz],
-        [cx + hx, cy - hy, cz + hz], [cx - hx, cy - hy, cz + hz],
-        [cx - hx, cy + hy, cz - hz], [cx + hx, cy + hy, cz - hz],
-        [cx + hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz + hz],
-      ];
-      const pts = [];
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const [x, y, z] of corners3D) {
-        const pr = projectPoint(mvp, x, y, z, w, h);
-        if (!pr) return null;
-        pts.push(pr);
-        if (pr.sx < minX) minX = pr.sx;
-        if (pr.sx > maxX) maxX = pr.sx;
-        if (pr.sy < minY) minY = pr.sy;
-        if (pr.sy > maxY) maxY = pr.sy;
-      }
-      return { pts, bounds: { x: minX, y: minY, w: maxX - minX, h: maxY - minY } };
+    function screenToWorldRay(mx, my, w, h, invVP, eye) {
+      if (!invVP) return null;
+      const nx = (mx / w) * 2 - 1, ny = 1 - (my / h) * 2;
+      const x = invVP[0]*nx + invVP[4]*ny + invVP[8] + invVP[12];
+      const y = invVP[1]*nx + invVP[5]*ny + invVP[9] + invVP[13];
+      const z = invVP[2]*nx + invVP[6]*ny + invVP[10] + invVP[14];
+      const cw = invVP[3]*nx + invVP[7]*ny + invVP[11] + invVP[15] || 1;
+      let dx = x / cw - eye[0], dy = y / cw - eye[1], dz = z / cw - eye[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      return { o: eye, d: [dx / len, dy / len, dz / len] };
     }
 
-    function draw3DBuildingHighlight(ctx, box3d, colorRgb, isHovered, pulse) {
-      const pts = box3d.pts;
-      const faces = [
-        [0, 1, 2, 3], // bottom footprint
-        [4, 5, 6, 7], // roof
-        [0, 1, 5, 4], // front
-        [1, 2, 6, 5], // right
-        [2, 3, 7, 6], // back
-        [3, 0, 4, 7], // left
-      ];
-      const edges = [
-        [0,1],[1,2],[2,3],[3,0],
-        [4,5],[5,6],[6,7],[7,4],
-        [0,4],[1,5],[2,6],[3,7],
-      ];
-
-      ctx.save();
-      if (!isHovered) {
-        // Subtle ground footprint contour so buildings remain clean when idle
-        ctx.beginPath();
-        ctx.moveTo(pts[0].sx, pts[0].sy);
-        ctx.lineTo(pts[1].sx, pts[1].sy);
-        ctx.lineTo(pts[2].sx, pts[2].sy);
-        ctx.lineTo(pts[3].sx, pts[3].sy);
-        ctx.closePath();
-        ctx.strokeStyle = `rgba(${colorRgb}, 0.22)`;
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([4, 4]);
-        ctx.stroke();
-        ctx.restore();
-        return;
+    function rayIntersectsAABB(o, d, bMin, bMax) {
+      let tmin = -Infinity, tmax = Infinity;
+      for (let i = 0; i < 3; i++) {
+        if (Math.abs(d[i]) < 1e-6) {
+          if (o[i] < bMin[i] || o[i] > bMax[i]) return null;
+        } else {
+          let t1 = (bMin[i] - o[i]) / d[i], t2 = (bMax[i] - o[i]) / d[i];
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) return null;
+        }
       }
+      return tmax >= 0 ? Math.max(0, tmin) : null;
+    }
 
-      // Active Hover: translucent volumetric building glow + neon 3D wireframe
-      const fillAlpha = 0.13 + 0.09 * pulse;
-      for (let fi = 0; fi < faces.length; fi++) {
-        const f = faces[fi];
-        ctx.beginPath();
-        ctx.moveTo(pts[f[0]].sx, pts[f[0]].sy);
-        ctx.lineTo(pts[f[1]].sx, pts[f[1]].sy);
-        ctx.lineTo(pts[f[2]].sx, pts[f[2]].sy);
-        ctx.lineTo(pts[f[3]].sx, pts[f[3]].sy);
-        ctx.closePath();
-        ctx.fillStyle = `rgba(${colorRgb}, ${fi === 1 ? (fillAlpha + 0.10).toFixed(3) : fillAlpha.toFixed(3)})`;
-        ctx.fill();
+    function raycastSceneBuilding(mx, my) {
+      const { eye, invVP, w, h } = state.lastCam;
+      const ray = screenToWorldRay(mx, my, w, h, invVP, eye);
+      if (!ray) return null;
+      let candidates = [];
+      if (state.activeModelType === "glb") {
+        candidates = glbRenderer.getActiveBuildings();
+      } else if (state.activeSceneId.includes("hospital")) {
+        candidates = CAMPUS_BUILDINGS;
       }
-
-      ctx.shadowColor = `rgba(${colorRgb}, 0.95)`;
-      ctx.shadowBlur = 14 + 6 * pulse;
-      ctx.strokeStyle = `rgba(${colorRgb}, 0.95)`;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      for (const [a, b] of edges) {
-        ctx.moveTo(pts[a].sx, pts[a].sy);
-        ctx.lineTo(pts[b].sx, pts[b].sy);
+      let best = null, bestT = Infinity;
+      for (const b of candidates) {
+        const t = rayIntersectsAABB(ray.o, ray.d, b.min, b.max);
+        if (t !== null && t < bestT) { bestT = t; best = b; }
       }
-      ctx.stroke();
-
-      // Corner highlight nodes on roof
-      ctx.fillStyle = "#ffffff";
-      for (let i = 4; i < 8; i++) {
-        ctx.beginPath();
-        ctx.arc(pts[i].sx, pts[i].sy, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      return best;
     }
 
     function renderLoop() {
@@ -2684,16 +2728,22 @@
       const proj = mat4Perspective((46 * Math.PI) / 180, w / h, 0.1, 200);
       const view = mat4LookAt(eye, [c.tx, c.ty, c.tz], [0, 1, 0]);
       const mvp = mat4Mul(proj, view);
+      state.lastCam = { eye, invVP: mat4Invert(mvp), w, h };
+
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
+      const hbldg = state.hoveredBuilding;
+      const splatHighlight = (hbldg && state.activeModelType !== "glb")
+        ? { min: hbldg.min, max: hbldg.max, color: [hbldg.color[0], hbldg.color[1], hbldg.color[2], 0.34 + 0.14 * pulse] }
+        : null;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
-      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH);
-      else splatRenderer.render(proj, view, glW, glH);
+      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null);
+      else splatRenderer.render(proj, view, glW, glH, splatHighlight);
 
       const ctx = hud.getContext("2d");
       ctx.clearRect(0, 0, w, h);
       state.hitBoxes = [];
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
       const scene = getCurrentScene();
       if (scene) {
         for (const p of scene.spatialProxies || []) {
@@ -2706,61 +2756,54 @@
           const devMeta = state.runtimeCtx?.devices?.[p.entityId];
           const cleanLabel = devMeta?.displayName || p.label;
           const labelText = hasJump ? `${cleanLabel} ↗` : cleanLabel;
-          const colorRgb = isAlarm ? "248, 113, 113" : hasJump ? "74, 222, 128" : "56, 189, 248";
           const strokeHex = isAlarm ? "#f87171" : hasJump ? "#4ade80" : "#38bdf8";
 
-          // 1. Project & render 3D building/device volumetric highlight box
-          const box3d = projectProxyBox3D(mvp, p, w, h);
-          if (box3d) {
-            draw3DBuildingHighlight(ctx, box3d, colorRgb, isHovered, pulse);
-            state.hitBoxes.push({
-              x: box3d.bounds.x,
-              y: box3d.bounds.y,
-              w: box3d.bounds.w,
-              h: box3d.bounds.h,
-              proxy: p,
-              cleanLabel,
-            });
-          }
-
-          // 2. Render floating anchor pin & label pill (brightened when hovered)
           ctx.save();
           ctx.font = isHovered ? "700 13px -apple-system, sans-serif" : "600 12px -apple-system, sans-serif";
-          const subHint = isHovered
-            ? (p.entityType === "DEVICE" ? "点击打开控台" : hasJump ? "点击进入子大屏" : "点击聚焦楼体")
-            : "";
-          const tw = Math.max(ctx.measureText(labelText).width, subHint ? ctx.measureText(subHint).width : 0);
-          const bw = Math.max(96, tw + 24), bh = isHovered ? 42 : 28;
-          const bx = pt.sx - bw / 2, by = pt.sy - bh - (isHovered ? 18 : 12);
+          const bw = Math.max(92, ctx.measureText(labelText).width + 22), bh = 28;
+          const bx = pt.sx - bw / 2, by = pt.sy - bh - 12;
 
-          if (isHovered) {
-            ctx.shadowColor = strokeHex;
-            ctx.shadowBlur = 16;
-          }
+          if (isHovered) { ctx.shadowColor = strokeHex; ctx.shadowBlur = 14; }
           ctx.strokeStyle = strokeHex;
-          ctx.lineWidth = isHovered ? 2.4 : 1.8;
+          ctx.lineWidth = isHovered ? 2.2 : 1.8;
           ctx.beginPath(); ctx.moveTo(pt.sx, pt.sy); ctx.lineTo(pt.sx, by + bh); ctx.stroke();
           ctx.fillStyle = strokeHex;
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, isHovered || isAlarm ? 6.5 : 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, isHovered || isAlarm ? 6 : 4, 0, Math.PI * 2); ctx.fill();
 
-          ctx.fillStyle = isAlarm
-            ? "rgba(220, 38, 38, 0.92)"
-            : isHovered
-              ? "rgba(15, 28, 54, 0.96)"
-              : "rgba(15, 23, 42, 0.84)";
-          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
-
+          ctx.fillStyle = isAlarm ? "rgba(220, 38, 38, 0.88)" : isHovered ? "rgba(15, 28, 54, 0.96)" : "rgba(15, 23, 42, 0.84)";
+          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
           ctx.shadowBlur = 0;
           ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(labelText, pt.sx, isHovered ? by + 15 : by + bh / 2);
-          if (isHovered && subHint) {
-            ctx.font = "500 10px -apple-system, sans-serif";
-            ctx.fillStyle = strokeHex;
-            ctx.fillText(subHint, pt.sx, by + 31);
-          }
+          ctx.fillText(labelText, pt.sx, by + bh / 2);
           ctx.restore();
 
           state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 20, proxy: p, cleanLabel });
+        }
+      }
+
+      if (hbldg) {
+        const rcx = (hbldg.min[0] + hbldg.max[0]) * 0.5;
+        const rcy = hbldg.max[1] + 0.12;
+        const rcz = (hbldg.min[2] + hbldg.max[2]) * 0.5;
+        const rpt = projectPoint(mvp, rcx, rcy, rcz, w, h);
+        if (rpt) {
+          ctx.save();
+          ctx.font = "700 13px -apple-system, sans-serif";
+          const w1 = ctx.measureText(hbldg.name).width;
+          ctx.font = "500 11px -apple-system, sans-serif";
+          const w2 = ctx.measureText(hbldg.hint).width;
+          const bw = Math.max(w1, w2) + 28, bh = 44;
+          const bx = rpt.sx - bw / 2, by = rpt.sy - bh - 10;
+          ctx.shadowColor = hbldg.hex; ctx.shadowBlur = 18;
+          ctx.fillStyle = "rgba(8, 17, 34, 0.94)"; ctx.strokeStyle = hbldg.hex; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "700 13px -apple-system, sans-serif"; ctx.fillStyle = "#f8fafc";
+          ctx.fillText(hbldg.name, rpt.sx, by + 15);
+          ctx.font = "500 11px -apple-system, sans-serif"; ctx.fillStyle = hbldg.hex;
+          ctx.fillText(hbldg.hint, rpt.sx, by + 32);
+          ctx.restore();
         }
       }
       requestAnimationFrame(renderLoop);
@@ -2768,7 +2811,7 @@
 
     const hudCanvas = document.getElementById("hudCanvas");
     hudCanvas.addEventListener("mousedown", (e) => { state.dragging = true; state.dragMoved = false; state.lastMouse = { x: e.clientX, y: e.clientY }; });
-    hudCanvas.addEventListener("mouseleave", () => { state.hoveredProxyId = null; hudCanvas.style.cursor = "grab"; });
+    hudCanvas.addEventListener("mouseleave", () => { state.hoveredProxyId = null; state.hoveredBuilding = null; hudCanvas.style.cursor = "grab"; });
     window.addEventListener("mousemove", (e) => {
       if (state.dragging) {
         const dx = e.clientX - state.lastMouse.x, dy = e.clientY - state.lastMouse.y;
@@ -2782,19 +2825,17 @@
       const rect = hudCanvas.getBoundingClientRect();
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       if (mx < 0 || my < 0 || mx > rect.width || my > rect.height) {
-        state.hoveredProxyId = null;
+        state.hoveredProxyId = null; state.hoveredBuilding = null;
         return;
       }
-      let hit = null;
+      let hitProxy = null;
       for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
         const hb = state.hitBoxes[i];
-        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
-          hit = hb.proxy.id;
-          break;
-        }
+        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) { hitProxy = hb.proxy.id; break; }
       }
-      state.hoveredProxyId = hit;
-      hudCanvas.style.cursor = hit ? "pointer" : "grab";
+      state.hoveredProxyId = hitProxy;
+      state.hoveredBuilding = hitProxy ? null : raycastSceneBuilding(mx, my);
+      hudCanvas.style.cursor = (hitProxy || state.hoveredBuilding) ? "pointer" : "grab";
     });
     window.addEventListener("mouseup", () => { state.dragging = false; });
     hudCanvas.addEventListener("wheel", (e) => {
@@ -2823,6 +2864,22 @@
             state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz; state.cam.targetDist = 4.6;
           }
           return;
+        }
+      }
+      const bldg = raycastSceneBuilding(mx, my);
+      if (bldg) {
+        if (bldg.targetSceneId) {
+          state.activeSceneId = bldg.targetSceneId;
+          state.hoveredBuilding = null;
+          state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0; state.cam.targetDist = 6.2;
+          loadActiveSceneSplat();
+          showToast(`已从「${bldg.name}」进入内部实景`);
+        } else {
+          state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
+          state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
+          state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
+          state.cam.targetDist = 4.2;
+          showToast(`已聚焦整栋楼体：${bldg.name}`);
         }
       }
     });
