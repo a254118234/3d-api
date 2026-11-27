@@ -93,13 +93,21 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "actor": "kh@client.local",
         "display_name": "智慧医院后勤客户 (kh)",
     },
+    "kh2": {
+        "password": "123456",
+        "role": UserRole.CUSTOMER_USER,
+        "tenant_id": "tenant-001",
+        "customer_id": "customer-002",
+        "actor": "kh2@client.local",
+        "display_name": "科技园物业客户 (kh2)",
+    },
     "tenant": {
         "password": "123456",
         "role": UserRole.TENANT_ADMIN,
         "tenant_id": "tenant-001",
         "customer_id": None,
         "actor": "tenant-admin@tianjiao.local",
-        "display_name": "天骄能源租户管理员",
+        "display_name": "智慧能源运营租户管理员",
     },
     "admin": {
         "password": "admin",
@@ -107,7 +115,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": None,
         "actor": "tenant-admin@tianjiao.local",
-        "display_name": "天骄能源租户管理员",
+        "display_name": "智慧能源运营租户管理员",
     },
     "customer1": {
         "password": "123456",
@@ -115,7 +123,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
         "actor": "customer-001@client.local",
-        "display_name": "华东光伏示范客户",
+        "display_name": "智慧医院后勤客户",
     },
     "customer2": {
         "password": "123456",
@@ -123,7 +131,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "customer-002@client.local",
-        "display_name": "苏州储能工业园客户",
+        "display_name": "科技园物业客户",
     },
 }
 
@@ -1096,9 +1104,6 @@ def get_tenant_settings(
         "llm_base_url": settings.get("llm_base_url", "https://api.deepseek.com/v1"),
         "llm_api_key": settings.get("llm_api_key", ""),
         "llm_model": settings.get("llm_model", "deepseek-chat"),
-        "tou_peak": float(settings.get("tou_peak", 1.15)),
-        "tou_flat": float(settings.get("tou_flat", 0.72)),
-        "tou_valley": float(settings.get("tou_valley", 0.35)),
     }
 
 
@@ -1114,9 +1119,6 @@ def update_tenant_settings(
         for k in ("llm_base_url", "llm_api_key", "llm_model"):
             if k in payload and payload[k] is not None:
                 settings[k] = str(payload[k]).strip()
-        for k in ("tou_peak", "tou_flat", "tou_valley"):
-            if k in payload and payload[k] is not None:
-                settings[k] = float(payload[k])
         info["settings"] = settings
         conn.execute(
             "UPDATE tenant SET additional_info = ? WHERE id = ?",

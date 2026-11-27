@@ -544,10 +544,17 @@
           </button>
           <button class="quick-acct" data-u="kh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#38bdf8;">客户账号（运行大屏 + 设备控制）</div>
-              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 点击设备启停调温</div>
+              <div style="font-weight:600;color:#38bdf8;">客户 1：智慧医院后勤客户（已配置大屏）</div>
+              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 数据与客户 2 严格隔离</div>
             </div>
             <span class="badge">kh / 123456</span>
+          </button>
+          <button class="quick-acct" data-u="kh2" data-p="123456">
+            <div>
+              <div style="font-weight:600;color:#fbbf24;">客户 2：科技园物业客户（数据隔离验证）</div>
+              <div style="font-size:11px;color:#94a3b8;">独立隔离客户 · 租户可为其新建专属大屏</div>
+            </div>
+            <span class="badge">kh2 / 123456</span>
           </button>
         </div>
       </div>
@@ -614,13 +621,6 @@
           <div class="form-row"><label>API Base URL（留空或无 Key 则使用内置离线引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
           <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
           <div class="form-row"><label>模型名称（Model）</label><input id="setLlmModel" placeholder="deepseek-chat / qwen-coder-plus / gpt-4o" /></div>
-
-          <div style="font-weight:700;color:#38bdf8;margin:16px 0 10px;">默认峰谷平电价参数（元/kWh）</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
-            <div class="form-row"><label>峰段电价</label><input id="setTouPeak" type="number" step="0.01" /></div>
-            <div class="form-row"><label>平段电价</label><input id="setTouFlat" type="number" step="0.01" /></div>
-            <div class="form-row"><label>谷段电价</label><input id="setTouValley" type="number" step="0.01" /></div>
-          </div>
           <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存系统设置</button>
         </div>
       </section>
@@ -2422,14 +2422,18 @@
       document.querySelectorAll(".console-nav-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.cview === (view === "customer-dashboards" ? "customers" : view));
       });
-      await refreshTenantData();
       ["templates", "customers", "customer-dashboards", "settings"].forEach((v) => {
         document.getElementById(`cview-${v}`).style.display = v === view ? "block" : "none";
       });
-      if (view === "templates") renderTemplatesView();
-      else if (view === "customers") renderCustomersView();
-      else if (view === "customer-dashboards") renderCustomerDashboardsView();
-      else if (view === "settings") await loadAndRenderSettings();
+      try {
+        await refreshTenantData();
+        if (view === "templates") renderTemplatesView();
+        else if (view === "customers") renderCustomersView();
+        else if (view === "customer-dashboards") renderCustomerDashboardsView();
+        else if (view === "settings") await loadAndRenderSettings();
+      } catch (err) {
+        showToast(`控制台数据加载失败：${err.message}`, true);
+      }
     }
 
     async function enterDesignDashboard(dashId) {
@@ -2566,9 +2570,6 @@
       document.getElementById("setLlmBaseUrl").value = s.llm_base_url || "";
       document.getElementById("setLlmApiKey").value = s.llm_api_key || "";
       document.getElementById("setLlmModel").value = s.llm_model || "";
-      document.getElementById("setTouPeak").value = s.tou_peak ?? 1.15;
-      document.getElementById("setTouFlat").value = s.tou_flat ?? 0.72;
-      document.getElementById("setTouValley").value = s.tou_valley ?? 0.35;
     }
 
     document.querySelectorAll(".console-nav-btn").forEach((b) => {
@@ -2613,9 +2614,6 @@
             llm_base_url: document.getElementById("setLlmBaseUrl").value.trim(),
             llm_api_key: document.getElementById("setLlmApiKey").value.trim(),
             llm_model: document.getElementById("setLlmModel").value.trim(),
-            tou_peak: Number(document.getElementById("setTouPeak").value || 1.15),
-            tou_flat: Number(document.getElementById("setTouFlat").value || 0.72),
-            tou_valley: Number(document.getElementById("setTouValley").value || 0.35),
           }),
         });
         showToast("系统设置已保存，所有实例的 AI WebCoding 将自动生效");
