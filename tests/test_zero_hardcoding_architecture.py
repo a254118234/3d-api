@@ -32,6 +32,8 @@ def test_zero_hardcoding_static_audit():
         api_root / "app" / "services" / "ai_service.py",
         ngx_src / "widgets" / "WidgetRegistry.tsx",
         ngx_src / "widgets" / "SandboxedWidgetFrame.tsx",
+        ngx_src / "widgets" / "CapabilityControlDrawer.tsx",
+        ngx_src / "modules" / "TenantConsolePanel.tsx",
         ngx_src / "modules" / "ClosedLoopStudioPage.tsx",
     ]
     forbidden_device_ids = [
