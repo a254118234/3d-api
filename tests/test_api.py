@@ -296,3 +296,67 @@ def test_hvac_pq_alarms_and_modbus_rpc(client: TestClient):
     ).json()
     assert sp_res["latest"]["cool_setpoint_c"] == 46.5
 
+
+
+def test_webcoding_override_security_apply_and_rollback(client: TestClient):
+    ro_prop = client.post(
+        "/api/ai-studio/dashboards/dash-tpl-energy-001/code/propose",
+        json={"prompt": "写一个峰谷电价与实时电费折算卡片", "slot": "left"},
+    ).json()
+    assert ro_prop["valid"] is False
+    assert any("只读" in e for e in ro_prop["errors"])
+
+    prop = client.post(
+        "/api/ai-studio/dashboards/dash-inst-001/code/propose",
+        json={"prompt": "写一个峰谷电价与实时电费折算卡片", "slot": "left"},
+    ).json()
+    assert prop["valid"] is True
+    assert prop["file_path"] == "overrides/PeakValleyCostCard.js"
+    assert "export function render(ctx)" in prop["source_code"]
+    assert "+++" in prop["diff"]
+
+    bad_resp = client.post(
+        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        json={
+            "slot": "left",
+            "file_path": "overrides/Bad.js",
+            "title": "Bad",
+            "source_code": "export function render(ctx){ return fetch('http://evil'); }",
+            "summary": "bad",
+        },
+    )
+    assert bad_resp.status_code == 400
+
+    v1 = client.post(
+        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        json={
+            "slot": prop["slot"],
+            "file_path": prop["file_path"],
+            "title": prop["title"],
+            "source_code": prop["source_code"],
+            "summary": "v1 峰谷电价卡",
+        },
+    ).json()
+    assert v1["revision"] == 1
+
+    v2 = client.post(
+        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        json={
+            "slot": prop["slot"],
+            "file_path": prop["file_path"],
+            "title": prop["title"],
+            "source_code": prop["source_code"].replace("1.15", "1.28"),
+            "summary": "v2 上调峰段电价至 1.28",
+        },
+    ).json()
+    assert v2["revision"] == 2
+
+    rb = client.post(
+        "/api/ai-studio/dashboards/dash-inst-001/code/rollback",
+        json={"file_path": prop["file_path"], "target_revision": 1},
+    ).json()
+    assert rb["revision"] == 3
+    assert rb["rolled_back_to"] == 1
+
+    overrides = client.get("/api/ai-studio/dashboards/dash-inst-001/code/overrides").json()
+    assert any(o["file_path"] == prop["file_path"] and "1.15" in o["source_code"] for o in overrides)

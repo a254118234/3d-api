@@ -550,6 +550,7 @@
         <div class="card-title"><span>分项用电功率分布</span><span id="widgetCountBadge" class="badge">实时 kW</span></div>
         <svg id="barChartSvg" width="100%" height="114" viewBox="0 0 260 114"></svg>
         <div id="aiLeftWidgets" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
+        <div id="codeOverrideLeft" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
         <div class="scroll-box" id="selectedDetailBox" style="margin-top:4px;"></div>
       </div>
     </div>
@@ -604,6 +605,7 @@
       <div class="card" style="max-height:165px;">
         <div class="card-title"><span>受控设备（点击启停/设温）</span><span class="badge">Modbus</span></div>
         <div id="aiRightWidgets" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
+        <div id="codeOverrideRight" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
         <div class="scroll-box" id="deviceQuickList" style="gap:5px;"></div>
       </div>
     </div>
@@ -616,10 +618,11 @@
           <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">收起 ✕</button>
         </div>
         <div class="tabs">
-          <button class="active" data-tab="jump">3D 跳转配置</button>
-          <button data-tab="ai">AI 改屏</button>
+          <button class="active" data-tab="jump">3D 跳转</button>
+          <button data-tab="ai">AI 配置</button>
+          <button data-tab="webcoding">💻 代码覆写</button>
           <button data-tab="vfs">VFS</button>
-          <button data-tab="revisions" id="tabRevBtn">回滚栈(0)</button>
+          <button data-tab="revisions" id="tabRevBtn">回滚(0)</button>
         </div>
 
         <!-- Tab 0: Configurable 3D Proxy Jump Targets -->
@@ -664,6 +667,44 @@
             <button id="btnQuickDemo" title="示例指令">切换演示态</button>
           </div>
           <div id="proposalContainer"></div>
+        </div>
+
+        <!-- Tab 1.5: Plan A Instance-Level WebCoding Code Override -->
+        <div id="panel-webcoding" class="scroll-box" style="display:none;">
+          <div style="font-size:11px;color:#94a3b8;line-height:1.45;">
+            <strong>方案 A · 实例级业务代码覆写</strong>（写时复制 + 静态安检 + 浏览器 ESM 沙箱热预览 + ErrorBoundary 熔断）
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比" style="font-size:10px;padding:3px 7px;">💰 峰谷电费卡</button>
+            <button class="wc-tpl-btn" data-slot="right" data-prompt="写一个冷热源能效诊断与节能率卡片，对比基准COP算节电功率并加按钮打开1#热泵控台" style="font-size:10px;padding:3px 7px;">⚡ 能效节能卡</button>
+            <button class="wc-tpl-btn" data-slot="left" data-prompt="写一个电能质量健康综合评分卡片，结合不平衡度、谐波和功率因数打0-100分" style="font-size:10px;padding:3px 7px;">🛡 电能评分卡</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="wcSlot" style="width:92px;">
+              <option value="left">左侧玻璃栏</option>
+              <option value="right">右侧玻璃栏</option>
+            </select>
+            <input id="wcFilePath" placeholder="文件路径（留空自动命名）" style="flex:1;" />
+          </div>
+          <textarea id="wcPrompt" rows="3" placeholder="描述想定制的业务组件，例如：写一个峰谷电价与实时电费折算卡片">写一个峰谷电价与实时电费折算卡片，按峰1.15/平0.72/谷0.35元计算总电费和空调电费占比</textarea>
+          <details style="font-size:11px;color:#94a3b8;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px 8px;">
+            <summary style="cursor:pointer;color:#7dd3fc;">可选：接入外部大模型 API（DeepSeek / Qwen / OpenAI，留空走内置引擎）</summary>
+            <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px;">
+              <input id="wcBaseUrl" placeholder="Base URL（默认 https://api.deepseek.com/v1）" />
+              <input id="wcApiKey" type="password" placeholder="API Key（sk-...，留空则离线生成）" />
+              <input id="wcModel" placeholder="Model（默认 deepseek-chat）" />
+            </div>
+          </details>
+          <button class="btn-purple" id="btnWcPropose">✨ 生成实例业务代码并实时沙箱预览</button>
+          <div id="wcProposalContainer"></div>
+          <div style="border-top:1px solid #1e293b;padding-top:8px;">
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已发布的代码覆写：</div>
+            <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+          <div style="border-top:1px solid #1e293b;padding-top:8px;">
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">代码版本回滚栈：</div>
+            <div id="wcRevList" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
         </div>
 
         <!-- Tab 2: VFS Explorer -->
@@ -1632,7 +1673,7 @@
         }
         renderSelectedDetail();
         updateModeButtons();
-        await Promise.all([loadActiveSceneSplat(), connectDataBus()]);
+        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadCodeOverrides()]);
         setStatus(
           isTenant
             ? `[租户设计态] 已加载 ${detail.title} (${detail.kind}${detail.readonly ? "·只读" : ""} v${detail.revision})`
@@ -2048,6 +2089,7 @@
       }
       renderOverlays();
       renderDynamicAiWidgets();
+      renderCodeOverrides();
       renderDeviceDrawerContent();
       if (state.selectedProxyId) renderSelectedDetail();
     }
@@ -2606,11 +2648,256 @@
         document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const tab = btn.dataset.tab;
-        ["jump", "ai", "vfs", "revisions"].forEach((k) => {
+        ["jump", "ai", "webcoding", "vfs", "revisions"].forEach((k) => {
           document.getElementById(`panel-${k}`).style.display = k === tab ? "flex" : "none";
         });
       };
     });
+
+    // =========================================================================
+    // 3.5 Plan A: Sandboxed ESM WebCoding Runtime + Studio Controls
+    // =========================================================================
+    state.codeOverrides = [];
+    state.codeRevisions = [];
+    state.pendingCodeProposal = null;
+    const _compiledModCache = new Map();
+
+    async function compileOverrideModule(sourceCode) {
+      if (_compiledModCache.has(sourceCode)) return _compiledModCache.get(sourceCode);
+      const blob = new Blob([sourceCode], { type: "text/javascript" });
+      const url = URL.createObjectURL(blob);
+      try {
+        const mod = await import(url);
+        if (typeof mod.render !== "function") throw new Error("模块未导出 render(ctx) 函数");
+        _compiledModCache.set(sourceCode, mod);
+        return mod;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function loadCodeOverrides() {
+      if (!state.dashboardId) return;
+      try {
+        state.codeOverrides = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides`);
+        if (state.role === "TENANT_ADMIN") {
+          state.codeRevisions = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/revisions`);
+          renderWcSavedAndRevs();
+        }
+        state.pendingCodeProposal = null;
+        renderWcProposal();
+        await renderCodeOverrides();
+      } catch (e) {
+        console.warn("loadCodeOverrides error:", e);
+      }
+    }
+
+    async function renderCodeOverrides() {
+      const leftEl = document.getElementById("codeOverrideLeft");
+      const rightEl = document.getElementById("codeOverrideRight");
+      if (!leftEl || !rightEl) return;
+      const items = [...(state.codeOverrides || [])];
+      if (state.pendingCodeProposal && state.pendingCodeProposal.valid) {
+        const idx = items.findIndex((x) => x.file_path === state.pendingCodeProposal.file_path);
+        const previewItem = { ...state.pendingCodeProposal, _preview: true };
+        if (idx >= 0) items[idx] = previewItem;
+        else items.unshift(previewItem);
+      }
+      const sdkCtx = {
+        telemetry: state.telemetry,
+        formatNum: (v, d = 1) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "--"),
+      };
+      const renderSlot = async (slotName) => {
+        const subset = items.filter((it) => (it.slot || "left") === slotName);
+        const blocks = [];
+        for (const it of subset) {
+          try {
+            const mod = await compileOverrideModule(it.source_code);
+            const innerHtml = String(mod.render(sdkCtx) || "");
+            const border = it._preview ? "#a855f7" : "rgba(56,189,248,0.45)";
+            const badge = it._preview ? "沙箱预览中" : `v${it.revision || 1}`;
+            blocks.push(`
+              <div class="kpi-box" style="border-color:${border};background:rgba(15,23,42,0.58);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                  <span style="font-size:11px;font-weight:700;color:#e2e8f0;">💻 ${it.title}</span>
+                  <span style="font-size:10px;color:${it._preview ? "#c084fc" : "#38bdf8"};">${badge}</span>
+                </div>
+                ${innerHtml}
+              </div>`);
+          } catch (err) {
+            blocks.push(`
+              <div class="kpi-box" style="border-color:#ef4444;background:rgba(127,29,29,0.35);font-size:11px;">
+                <div style="font-weight:700;color:#fca5a5;">⚠ 组件沙箱熔断 (${it.file_path})</div>
+                <div style="color:#fecaca;margin-top:3px;">${err.message}</div>
+              </div>`);
+          }
+        }
+        return blocks.join("");
+      };
+      leftEl.innerHTML = await renderSlot("left");
+      rightEl.innerHTML = await renderSlot("right");
+    }
+
+    ["codeOverrideLeft", "codeOverrideRight"].forEach((cid) => {
+      document.getElementById(cid)?.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-open-drawer]");
+        if (btn) openDeviceDrawer(btn.dataset.openDrawer, btn.dataset.devName || btn.dataset.openDrawer);
+      });
+    });
+
+    function renderWcProposal() {
+      const box = document.getElementById("wcProposalContainer");
+      if (!box) return;
+      const p = state.pendingCodeProposal;
+      if (!p) { box.innerHTML = ""; return; }
+      box.innerHTML = `
+        <div class="diff-box" style="border-color:${p.valid ? "#a855f7" : "#ef4444"};">
+          <div style="font-weight:700;color:${p.valid ? "#c084fc" : "#f87171"};margin-bottom:4px;">
+            ${p.valid ? `✓ 安全校验通过 · 已在${p.slot === "right" ? "右" : "左"}侧栏沙箱热预览 (${p.engine})` : "✗ 静态安检 / 只读基线拦截"}
+          </div>
+          <div style="font-size:11px;color:#e2e8f0;margin-bottom:5px;">${p.summary}</div>
+          ${p.warning ? `<div style="font-size:10px;color:#fbbf24;margin-bottom:4px;">${p.warning}</div>` : ""}
+          ${(p.errors || []).map((e) => `<div style="color:#f87171;font-size:11px;">• ${e}</div>`).join("")}
+          <div style="font-size:10px;color:#94a3b8;margin-top:4px;">文件：${p.file_path}（可直接微调代码后实时预览）</div>
+          <textarea id="wcCodeEditor" rows="7" style="font-family:monospace;font-size:10px;margin:4px 0;"></textarea>
+          <details style="margin-bottom:6px;">
+            <summary style="font-size:10px;color:#7dd3fc;cursor:pointer;">查看 Unified Diff</summary>
+            <pre style="max-height:120px;margin-top:4px;font-size:10px;">${(p.diff || "").replace(/</g, "&lt;")}</pre>
+          </details>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-green" style="flex:1;" id="btnWcApply" ${p.valid ? "" : "disabled"}>确认发布落库</button>
+            <button id="btnWcCancel">取消预览</button>
+          </div>
+        </div>`;
+      const ed = document.getElementById("wcCodeEditor");
+      if (ed) {
+        ed.value = p.source_code;
+        ed.oninput = () => {
+          p.source_code = ed.value;
+          renderCodeOverrides();
+        };
+      }
+      document.getElementById("btnWcApply").onclick = async () => {
+        try {
+          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/apply`, {
+            method: "POST",
+            body: JSON.stringify({
+              slot: p.slot,
+              file_path: p.file_path,
+              title: p.title,
+              source_code: p.source_code,
+              summary: p.summary,
+            }),
+          });
+          setStatus(`已发布实例业务代码 ${res.file_path} (v${res.revision})，客户账号登录即可看到`);
+          await loadCodeOverrides();
+        } catch (err) {
+          setStatus(`发布拦截：${err.message}`);
+        }
+      };
+      document.getElementById("btnWcCancel").onclick = () => {
+        state.pendingCodeProposal = null;
+        renderWcProposal();
+        renderCodeOverrides();
+        setStatus("已取消代码沙箱预览");
+      };
+    }
+
+    function renderWcSavedAndRevs() {
+      const savedEl = document.getElementById("wcSavedList");
+      const revEl = document.getElementById("wcRevList");
+      if (savedEl) {
+        savedEl.innerHTML = state.codeOverrides.length
+          ? state.codeOverrides.map((o) => `
+            <div class="rev-item" style="padding:6px 8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="color:#38bdf8;font-size:11px;">${o.title} (v${o.revision})</strong>
+                <span style="display:flex;gap:4px;">
+                  <button data-wc-edit="${o.file_path}" style="padding:2px 6px;font-size:10px;">编辑</button>
+                  <button data-wc-del="${o.file_path}" class="btn-red" style="padding:2px 6px;font-size:10px;">删</button>
+                </span>
+              </div>
+              <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${o.file_path} · ${o.slot === "right" ? "右侧栏" : "左侧栏"}</div>
+            </div>`).join("")
+          : `<div style="font-size:11px;color:#64748b;">暂无已发布的实例覆写代码</div>`;
+        savedEl.querySelectorAll("[data-wc-edit]").forEach((b) => {
+          b.onclick = () => {
+            const item = state.codeOverrides.find((x) => x.file_path === b.dataset.wcEdit);
+            if (!item) return;
+            document.getElementById("wcFilePath").value = item.file_path;
+            document.getElementById("wcSlot").value = item.slot;
+            state.pendingCodeProposal = { ...item, valid: true, errors: [], diff: "", engine: "editor", summary: `手动微调 ${item.file_path}` };
+            renderWcProposal();
+            renderCodeOverrides();
+          };
+        });
+        savedEl.querySelectorAll("[data-wc-del]").forEach((b) => {
+          b.onclick = async () => {
+            await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
+            setStatus(`已删除覆写组件 ${b.dataset.wcDel}`);
+            await loadCodeOverrides();
+          };
+        });
+      }
+      if (revEl) {
+        revEl.innerHTML = state.codeRevisions.length
+          ? state.codeRevisions.slice(0, 8).map((r) => `
+            <div class="rev-item" style="padding:5px 8px;font-size:11px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span><strong>v${r.revision}</strong> ${r.file_path.split("/").pop()}</span>
+                <button data-wc-rb-file="${r.file_path}" data-wc-rb-rev="${r.revision}" class="btn-amber" style="padding:2px 6px;font-size:10px;">回滚</button>
+              </div>
+              <div style="color:#94a3b8;font-size:10px;margin-top:2px;">${r.summary}</div>
+            </div>`).join("")
+          : `<div style="font-size:11px;color:#64748b;">暂无代码历史版本</div>`;
+        revEl.querySelectorAll("[data-wc-rb-rev]").forEach((b) => {
+          b.onclick = async () => {
+            await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
+              method: "POST",
+              body: JSON.stringify({ file_path: b.dataset.wcRbFile, target_revision: Number(b.dataset.wcRbRev) }),
+            });
+            setStatus(`已回滚 ${b.dataset.wcRbFile} 至 v${b.dataset.wcRbRev}`);
+            await loadCodeOverrides();
+          };
+        });
+      }
+    }
+
+    document.querySelectorAll(".wc-tpl-btn").forEach((b) => {
+      b.onclick = () => {
+        document.getElementById("wcSlot").value = b.dataset.slot;
+        document.getElementById("wcPrompt").value = b.dataset.prompt;
+        document.getElementById("wcFilePath").value = "";
+      };
+    });
+
+    document.getElementById("btnWcPropose").onclick = async () => {
+      const prompt = document.getElementById("wcPrompt").value.trim();
+      if (!prompt) return;
+      const btn = document.getElementById("btnWcPropose");
+      btn.disabled = true;
+      btn.textContent = "正在生成并执行静态安全扫描...";
+      try {
+        state.pendingCodeProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/propose`, {
+          method: "POST",
+          body: JSON.stringify({
+            prompt,
+            slot: document.getElementById("wcSlot").value,
+            file_path: document.getElementById("wcFilePath").value.trim() || null,
+            llm_base_url: document.getElementById("wcBaseUrl").value.trim() || null,
+            llm_api_key: document.getElementById("wcApiKey").value.trim() || null,
+            llm_model: document.getElementById("wcModel").value.trim() || null,
+          }),
+        });
+        renderWcProposal();
+        await renderCodeOverrides();
+      } catch (err) {
+        setStatus(`WebCoding 生成失败：${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 生成实例业务代码并实时沙箱预览";
+      }
+    };
 
     // =========================================================================
     // 4. Real Login / Logout Session Flow (zh = Tenant Admin, kh = Customer Viewer)

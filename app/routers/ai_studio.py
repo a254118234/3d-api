@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -22,7 +22,7 @@ from app.models.dashboard import (
     VfsWriteRequest,
 )
 from app.models.tb_models import AuthContext, RevisionOut
-from app.routers.tb_core import require_tenant_admin
+from app.routers.tb_core import get_auth_context, require_tenant_admin
 from app.services.ai_service import generate_ai_proposal, stream_ai_proposal
 from app.services.desensitize_service import publish_desensitized_mirror
 from app.services.patch_service import apply_patch, preview_patch, rollback_dashboard
@@ -173,3 +173,87 @@ def publish_mirror(
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> DesensitizePublishResponse:
     return publish_desensitized_mirror(dashboard_id, req, auth.tenant_id)
+
+
+# --- Plan A: Instance-Level WebCoding Code Override Layer ---
+
+
+@router.get("/dashboards/{dashboard_id}/code/overrides")
+def get_code_overrides(
+    dashboard_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> List[Dict[str, Any]]:
+    from app.services.webcoding_service import list_code_overrides
+    return list_code_overrides(dashboard_id)
+
+
+@router.get("/dashboards/{dashboard_id}/code/revisions")
+def get_code_revisions(
+    dashboard_id: str,
+    file_path: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> List[Dict[str, Any]]:
+    from app.services.webcoding_service import list_code_revisions
+    return list_code_revisions(dashboard_id, file_path)
+
+
+@router.post("/dashboards/{dashboard_id}/code/propose")
+async def propose_code(
+    dashboard_id: str,
+    req: Dict[str, Any],
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import propose_code_override
+    return await propose_code_override(
+        dashboard_id=dashboard_id,
+        prompt=str(req.get("prompt") or ""),
+        slot=str(req.get("slot") or "left"),
+        file_path=req.get("file_path") or None,
+        llm_api_key=req.get("llm_api_key") or None,
+        llm_base_url=req.get("llm_base_url") or None,
+        llm_model=req.get("llm_model") or None,
+    )
+
+
+@router.post("/dashboards/{dashboard_id}/code/apply")
+def apply_code(
+    dashboard_id: str,
+    req: Dict[str, Any],
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import apply_code_override
+    return apply_code_override(
+        dashboard_id=dashboard_id,
+        tenant_id=auth.tenant_id,
+        slot=str(req.get("slot") or "left"),
+        file_path=str(req.get("file_path") or "overrides/CustomCard.js"),
+        title=str(req.get("title") or "自定义业务组件"),
+        source_code=str(req.get("source_code") or ""),
+        summary=str(req.get("summary") or "提交实例代码覆写"),
+        actor=auth.actor,
+    )
+
+
+@router.post("/dashboards/{dashboard_id}/code/rollback")
+def rollback_code(
+    dashboard_id: str,
+    req: Dict[str, Any],
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import rollback_code_override
+    return rollback_code_override(
+        dashboard_id=dashboard_id,
+        file_path=str(req.get("file_path") or ""),
+        target_revision=int(req.get("target_revision") or 1),
+        actor=auth.actor,
+    )
+
+
+@router.delete("/dashboards/{dashboard_id}/code/overrides")
+def remove_code_override(
+    dashboard_id: str,
+    file_path: str = Query(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import delete_code_override
+    return delete_code_override(dashboard_id, file_path)

@@ -238,6 +238,35 @@ CREATE TABLE IF NOT EXISTS alarm (
 );
 
 CREATE INDEX IF NOT EXISTS idx_alarm_lookup ON alarm (tenant_id, status, start_ts DESC);
+
+-- 5. Instance-Level WebCoding Code Override Layer (Copy-on-Write + Revision Rollback)
+CREATE TABLE IF NOT EXISTS dashboard_code_override (
+    id TEXT PRIMARY KEY,
+    dashboard_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    slot TEXT NOT NULL CHECK (slot IN ('left', 'right')),
+    file_path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source_code TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    actor TEXT NOT NULL,
+    updated_time INTEGER NOT NULL,
+    UNIQUE(dashboard_id, file_path)
+);
+
+CREATE TABLE IF NOT EXISTS dashboard_code_revision (
+    id TEXT PRIMARY KEY,
+    dashboard_id TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    summary TEXT NOT NULL,
+    source_code TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    created_time INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_code_override_dash ON dashboard_code_override (dashboard_id, updated_time DESC);
+CREATE INDEX IF NOT EXISTS idx_code_rev_dash ON dashboard_code_revision (dashboard_id, file_path, revision DESC);
 """
 
 
