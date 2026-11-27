@@ -35,20 +35,32 @@ def _synthesize_patch_from_prompt(
         ops.append(JsonPatchOp(op="replace", path="/runtime/dataMode", value="real"))
         reasons.append("将 runtime.dataMode 切换为 real（实时遥测业务态）")
 
-    # 2. Active 3D scene switch
+    # 2. Active 3D scene switch (Carrier 30RQ / Yada YDPQ200 / GLB / Hospital 3DGS)
     scenes = cfg.get("scene3d", {}).get("scenes", [])
-    if any(k in lower for k in ("配电室", "substation", "scene-substation")):
+    if any(k in lower for k in ("冷机", "热泵", "开利", "机房", "空调", "30rq", "chiller")):
+        target = next((s["id"] for s in scenes if "chiller" in s["id"]), None)
+        if target:
+            ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
+            ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
+            reasons.append(f"切换当前 3D 场景为 {target}（开利 30RQ 风冷热泵机房）")
+    elif any(k in lower for k in ("配电室", "电房", "雅达", "ydpq", "substation")):
         target = next((s["id"] for s in scenes if "substation" in s["id"]), None)
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 激活场景为 {target}（1号高压配电室）")
-    elif any(k in lower for k in ("全景", "园区", "park", "scene-park")):
-        target = next((s["id"] for s in scenes if "park" in s["id"]), None)
+            reasons.append(f"切换当前 3D 场景为 {target}（1号高压配电室 · YDPQ200）")
+    elif any(k in lower for k in ("glb", "科技园", "天骄", "冷热站")):
+        target = next((s["id"] for s in scenes if "glb" in s["id"]), None)
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 激活场景为 {target}（园区全景）")
+            reasons.append(f"切换当前 3D 场景为 {target}（天骄科技园 GLB 实景冷热站）")
+    elif any(k in lower for k in ("医院", "全景", "园区", "park", "hospital")):
+        target = next((s["id"] for s in scenes if "hospital" in s["id"] or "park" in s["id"]), None)
+        if target:
+            ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
+            ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
+            reasons.append(f"切换当前 3D 场景为 {target}（园区全景）")
 
     # 3. Rename dashboard title
     rename_match = re.search(r"(?:改名为|重命名为|标题改为|rename\s+to)\s*[「\"'“]?([^」\"'”\n]+)[」\"'”]?", text, re.IGNORECASE)
@@ -57,49 +69,99 @@ def _synthesize_patch_from_prompt(
         ops.append(JsonPatchOp(op="replace", path="/meta/name", value=new_name))
         reasons.append(f"将大屏名称更新为「{new_name}」")
 
-    # 4. Add a new declarative widget (KPI / Alarm / Irradiance)
-    if any(k in lower for k in ("新增", "添加", "增加", "add widget", "add kpi", "告警卡片", "辐照度")):
+    # 4. Remove last AI-added widget
+    if any(k in lower for k in ("删除", "移除", "去掉", "remove widget")):
+        widgets = cfg.get("widgets", [])
+        ai_indices = [i for i, w in enumerate(widgets) if str(w.get("id", "")).startswith("w-ai-")]
+        if ai_indices:
+            idx = ai_indices[-1]
+            title = widgets[idx].get("title", widgets[idx].get("id"))
+            ops.append(JsonPatchOp(op="remove", path=f"/widgets/{idx}"))
+            reasons.append(f"移除自定义卡片「{title}」")
+
+    # 5. Add a new declarative HVAC / Power Quality widget (rendered live in glass columns!)
+    if any(k in lower for k in ("新增", "添加", "增加", "加一个", "add widget", "add kpi", "告警卡片", "谐波", "不平衡", "需量", "排气", "cop", "水温")):
         wid = f"w-ai-{uuid.uuid4().hex[:6]}"
-        if any(k in lower for k in ("告警", "alarm")):
-            widget = {
-                "id": wid,
-                "type": "alarm-list-panel",
-                "title": "实时设备告警列表",
-                "layout": {"x": 5, "y": 22, "w": 14, "h": 6, "zIndex": 3},
-                "dataSourceIds": ["ds-inv-001", "ds-bms-001"],
-                "props": {"alarmKey": "alarm_active", "maxItems": 10, "flyToOnClick": True},
-            }
-            reasons.append(f"新增实时设备告警列表组件（{wid}），支持点击告警反向聚焦 3D 镜头")
-        elif any(k in lower for k in ("辐照度", "气象", "环境", "irradiance")):
+        if any(k in lower for k in ("谐波", "thd", "thdu")):
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "园区太阳辐照度",
-                "layout": {"x": 19, "y": 22, "w": 5, "h": 6, "zIndex": 3},
-                "dataSourceIds": ["ds-env-001"],
-                "props": {"metricKey": "irradiance_wm2", "unit": "W/m²", "precision": 1, "accentColor": "#f59e0b"},
+                "title": "雅达 YDPQ200 电压谐波 THDu",
+                "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
+                "dataSourceIds": ["ds-meter-001"],
+                "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "voltage_thd_pct", "unit": "%", "precision": 2, "accentColor": "#f59e0b"},
             }
-            reasons.append(f"新增园区太阳辐照度 KPI 卡片（{wid}）")
+            reasons.append(f"在左侧新增「雅达 YDPQ200 电压谐波 THDu」透明数字卡片（{wid}）")
+        elif any(k in lower for k in ("不平衡", "unbalance")):
+            widget = {
+                "id": wid,
+                "type": "kpi-card",
+                "title": "三相电压不平衡度（限值<2%）",
+                "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
+                "dataSourceIds": ["ds-meter-001"],
+                "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "voltage_unbalance_pct", "unit": "%", "precision": 2, "accentColor": "#ef4444"},
+            }
+            reasons.append(f"在左侧新增「三相电压不平衡度」监测卡片（{wid}）")
+        elif any(k in lower for k in ("需量", "demand")):
+            widget = {
+                "id": wid,
+                "type": "kpi-card",
+                "title": "雅达 YDPQ200 实时用电需量",
+                "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
+                "dataSourceIds": ["ds-meter-001"],
+                "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "realtime_demand_kw", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
+            }
+            reasons.append(f"在左侧新增「实时用电需量」透明数字卡片（{wid}）")
+        elif any(k in lower for k in ("排气", "discharge")):
+            widget = {
+                "id": wid,
+                "type": "kpi-card",
+                "title": "1# 开利 30RQ 排气温度",
+                "layout": {"x": 19, "y": 22, "w": 5, "h": 5, "zIndex": 3},
+                "dataSourceIds": ["ds-chiller-001"],
+                "props": {"slot": "right", "entityId": "dev-chiller-001", "metricKey": "discharge_temp_c", "unit": "°C", "precision": 1, "accentColor": "#fb923c"},
+            }
+            reasons.append(f"在右侧新增「1# 开利 30RQ 排气温度」监控卡片（{wid}）")
+        elif any(k in lower for k in ("cop", "能效", "水温", "出水")):
+            widget = {
+                "id": wid,
+                "type": "kpi-card",
+                "title": "2# 开利 30RQ130VHS 实时 COP",
+                "layout": {"x": 19, "y": 22, "w": 5, "h": 5, "zIndex": 3},
+                "dataSourceIds": ["ds-chiller-002"],
+                "props": {"slot": "right", "entityId": "dev-chiller-002", "metricKey": "cop", "unit": "", "precision": 2, "accentColor": "#4ade80"},
+            }
+            reasons.append(f"在右侧新增「2# 开利 30RQ130VHS 实时 COP」卡片（{wid}）")
+        elif any(k in lower for k in ("告警", "alarm")):
+            widget = {
+                "id": wid,
+                "type": "alarm-list-panel",
+                "title": "开利 30RQ 故障码联动监控",
+                "layout": {"x": 19, "y": 22, "w": 5, "h": 6, "zIndex": 3},
+                "dataSourceIds": ["ds-chiller-001", "ds-meter-001"],
+                "props": {"slot": "right", "entityId": "dev-chiller-001", "metricKey": "alarm_code", "unit": "", "accentColor": "#ef4444"},
+            }
+            reasons.append(f"在右侧新增「开利 30RQ 故障码联动监控」卡片（{wid}）")
         else:
             widget = {
                 "id": wid,
                 "type": "kpi-card",
-                "title": "累计上网电量",
-                "layout": {"x": 0, "y": 22, "w": 5, "h": 6, "zIndex": 3},
+                "title": "雅达 YDPQ200 无功功率",
+                "layout": {"x": 0, "y": 22, "w": 5, "h": 5, "zIndex": 3},
                 "dataSourceIds": ["ds-meter-001"],
-                "props": {"metricKey": "total_energy_kwh", "unit": "kWh", "precision": 1, "accentColor": "#a855f7"},
+                "props": {"slot": "left", "entityId": "dev-meter-001", "metricKey": "reactive_power_kvar", "unit": "kvar", "precision": 1, "accentColor": "#a855f7"},
             }
-            reasons.append(f"新增累计电量 KPI 卡片（{wid}）")
+            reasons.append(f"在左侧新增「雅达 YDPQ200 无功功率」卡片（{wid}）")
         ops.append(JsonPatchOp(op="add", path="/widgets/-", value=widget))
 
-    # 5. Update LRU cache size
+    # 6. Update LRU cache size
     lru_match = re.search(r"lru[^\d]*(\d+)", lower)
     if lru_match:
         lru_val = max(1, min(16, int(lru_match.group(1))))
         ops.append(JsonPatchOp(op="replace", path="/scene3d/lruMaxScenes", value=lru_val))
-        reasons.append(f"调整 3DGS 显存 LRU 最大缓存场景数为 {lru_val}")
+        reasons.append(f"调整 3D 显存 LRU 最大缓存场景数为 {lru_val}")
 
-    # 6. Fallback helpful declarative refinement if no specific keyword matched
+    # 7. Fallback helpful declarative refinement
     if not ops:
         widgets = cfg.get("widgets", [])
         if widgets:
@@ -111,7 +173,7 @@ def _synthesize_patch_from_prompt(
                     value="#06b6d4",
                 )
             )
-            reasons.append(f"根据指令「{text[:40]}」优化首个指标卡片主题强调色为 #06b6d4")
+            reasons.append(f"根据指令「{text[:40]}」优化指标卡片主题强调色为 #06b6d4")
         else:
             ops.append(JsonPatchOp(op="replace", path="/runtime/dataMode", value="demo"))
             reasons.append("默认切换至演示模式以便预览")
