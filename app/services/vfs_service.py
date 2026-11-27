@@ -28,6 +28,38 @@ def _get_dashboard_and_snapshot(dashboard_id: str) -> tuple[Dict[str, Any], Dict
     return cfg, snapshot, bool(row["readonly"]), int(row["revision"])
 
 
+from pathlib import Path
+
+CHILLER_VFS_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs/tpl-chiller-unit")
+
+
+def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -> Dict[str, str]:
+    is_chiller = "chiller" in dashboard_id or any(
+        "tianjiao" in str(s.get("modelUrl") or "") for s in cfg.get("scene3d", {}).get("scenes", [])
+    )
+    if not is_chiller or not CHILLER_VFS_PACK_DIR.exists():
+        return {}
+    out: Dict[str, str] = {}
+    for rel in [
+        "SKILL.md",
+        "README-母本.md",
+        "references/layout-spec.md",
+        "references/pipeline-pitfalls.md",
+        "references/bootstrap-checklist.md",
+        "models/天骄科技园.md",
+        "models/冷热源机房.md",
+        "scada3d-seed.json",
+        "template.json",
+        "binding-plan.json",
+        "object-binding.json",
+        "gaps.json",
+    ]:
+        fp = CHILLER_VFS_PACK_DIR / rel
+        if fp.is_file():
+            out[rel] = fp.read_text(encoding="utf-8")
+    return out
+
+
 def get_vfs_tree(dashboard_id: str) -> VfsTreeNode:
     """Project a dashboard record into the standard vfs://dashboards/{id}/ directory tree."""
     cfg, _, _, _ = _get_dashboard_and_snapshot(dashboard_id)
@@ -41,31 +73,40 @@ def get_vfs_tree(dashboard_id: str) -> VfsTreeNode:
         VfsTreeNode(path=f"{base}/assets/manifest.json", name="manifest.json", kind="file")
     ]
     for scene in cfg.get("scene3d", {}).get("scenes", []):
-        splat = scene.get("splatUrl", "")
-        fname = splat.rsplit("/", 1)[-1] if splat else f"{scene['id']}.splat"
+        model_ref = scene.get("modelUrl") or scene.get("splatUrl", "")
+        fname = model_ref.rsplit("/", 1)[-1] if model_ref else f"{scene['id']}.glb"
         asset_nodes.append(
             VfsTreeNode(path=f"{base}/assets/{fname}", name=fname, kind="file")
         )
+
+    skill_map = _chiller_skill_files_for_dashboard(dashboard_id, cfg)
+    children = [
+        VfsTreeNode(path=f"{base}/dashboard.json", name="dashboard.json", kind="file"),
+        VfsTreeNode(path=f"{base}/scene3d.json", name="scene3d.json", kind="file"),
+        VfsTreeNode(path=f"{base}/widgets", name="widgets", kind="dir", children=widget_nodes),
+        VfsTreeNode(
+            path=f"{base}/data",
+            name="data",
+            kind="dir",
+            children=[
+                VfsTreeNode(path=f"{base}/data/demo_snapshot.json", name="demo_snapshot.json", kind="file"),
+                VfsTreeNode(path=f"{base}/data/bindings.real.json", name="bindings.real.json", kind="file"),
+            ],
+        ),
+        VfsTreeNode(path=f"{base}/assets", name="assets", kind="dir", children=asset_nodes),
+    ]
+    if skill_map:
+        skill_nodes = [
+            VfsTreeNode(path=f"{base}/skills/{rel}", name=rel, kind="file")
+            for rel in skill_map.keys()
+        ]
+        children.insert(0, VfsTreeNode(path=f"{base}/skills", name="skills", kind="dir", children=skill_nodes))
 
     return VfsTreeNode(
         path=base,
         name=dashboard_id,
         kind="dir",
-        children=[
-            VfsTreeNode(path=f"{base}/dashboard.json", name="dashboard.json", kind="file"),
-            VfsTreeNode(path=f"{base}/scene3d.json", name="scene3d.json", kind="file"),
-            VfsTreeNode(path=f"{base}/widgets", name="widgets", kind="dir", children=widget_nodes),
-            VfsTreeNode(
-                path=f"{base}/data",
-                name="data",
-                kind="dir",
-                children=[
-                    VfsTreeNode(path=f"{base}/data/demo_snapshot.json", name="demo_snapshot.json", kind="file"),
-                    VfsTreeNode(path=f"{base}/data/bindings.real.json", name="bindings.real.json", kind="file"),
-                ],
-            ),
-            VfsTreeNode(path=f"{base}/assets", name="assets", kind="dir", children=asset_nodes),
-        ],
+        children=children,
     )
 
 
@@ -73,6 +114,20 @@ def read_vfs_file(dashboard_id: str, rel_path: str) -> VfsFileResponse:
     cfg, snapshot, readonly, revision = _get_dashboard_and_snapshot(dashboard_id)
     clean_path = rel_path.strip("/")
     vfs_uri = f"vfs://dashboards/{dashboard_id}/{clean_path}"
+
+    if clean_path.startswith("skills/"):
+        sub_key = clean_path[len("skills/") :]
+        skill_map = _chiller_skill_files_for_dashboard(dashboard_id, cfg)
+        if sub_key in skill_map:
+            raw_txt = skill_map[sub_key]
+            content = json.loads(raw_txt) if sub_key.endswith(".json") else raw_txt
+            return VfsFileResponse(
+                dashboard_id=dashboard_id,
+                vfs_path=vfs_uri,
+                readonly=readonly,
+                revision=revision,
+                content=content,
+            )
 
     if clean_path == "dashboard.json":
         content = {
@@ -101,7 +156,8 @@ def read_vfs_file(dashboard_id: str, rel_path: str) -> VfsFileResponse:
                 "sceneId": s.get("id"),
                 "assetId": s.get("assetId"),
                 "name": s.get("name"),
-                "splatUrl": s.get("splatUrl"),
+                "modelType": s.get("modelType", "glb"),
+                "modelUrl": s.get("modelUrl") or s.get("splatUrl"),
             }
             for s in cfg.get("scene3d", {}).get("scenes", [])
         ]

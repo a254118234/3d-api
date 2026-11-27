@@ -1359,4 +1359,513 @@ export function render(ctx) {
 }
 """,
     },
+    {
+        "plugin_id": "HvacEfficiencyCard",
+        "alias": "hvac_cluster_cop_efficiency",
+        "title": "冷热源群控 COP 能效诊断与节电调优",
+        "slot": "right",
+        "category": "能效与电费",
+        "description": "动态聚合区域内任意台数风冷热泵主机实时 COP，对比场站 SERVER_SCOPE 基准 COP 核算实时节电功率并联动首台调优控台",
+        "manifest": {
+            "kind": "l2_widget",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_diagnostics",
+            "requiredRoles": ["heat_pump_units"],
+            "usesSiteAttrs": ["baselineCop"],
+            "usesStandardKeys": ["cop", "system_power_kw"],
+        },
+        "source_code": """// L2 沙箱微件：动态聚合任意台数冷热源主机 COP 与节电功率，支持白名单角色控台联动
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  if (!units.length) return `<div style="font-size:11px;color:#94a3b8;">当前分区未挂载风冷热泵主机</div>`;
+  const avgCop = ctx.roleAvg("heat_pump_units", "cop");
+  const baseCop = Number((ctx.siteAttrs && ctx.siteAttrs.baselineCop) ?? 2.85);
+  const savingPct = avgCop > 0 ? Math.max(-20, ((avgCop - baseCop) / baseCop) * 100) : 0;
+  const totalPwr = ctx.roleSum("heat_pump_units", "system_power_kw");
+  const savedKw = savingPct > 0 ? totalPwr * (savingPct / 100) : 0;
+  const barW = Math.max(8, Math.min(100, (avgCop / 4.5) * 100));
+  const good = avgCop >= baseCop;
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11px;color:#94a3b8;">群控均效 (${units.length}台) vs 基准 ${baseCop}</span>
+        <span style="font-size:12px;font-weight:700;color:${good ? "#4ade80" : "#fbbf24"};">COP ${ctx.formatNum(avgCop, 2)} (${savingPct >= 0 ? "+" : ""}${ctx.formatNum(savingPct, 1)}%)</span>
+      </div>
+      <div style="height:7px;background:rgba(148,163,184,0.18);border-radius:4px;overflow:hidden;">
+        <div style="height:100%;width:${barW}%;background:linear-gradient(90deg,#38bdf8,#4ade80);"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+        <span style="color:#cbd5e1;">较基准实时节电 <strong style="color:#4ade80;">${ctx.formatNum(savedKw, 1)} kW</strong></span>
+        <button data-action="open_drawer" data-role="heat_pump_units" data-index="0" style="padding:2px 8px;font-size:10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">首台调优 →</button>
+      </div>
+    </div>
+  `;
+}
+""",
+    },
+    {
+        "plugin_id": "MultiModuleWaterBalanceWidget",
+        "alias": "multi_module_water_balance",
+        "title": "1#~9# 多模块出水均衡与偏流诊断",
+        "slot": "left",
+        "category": "水力与防冻",
+        "description": "依据手册 §8.2 并联异程管网水力平衡规范，实时校核运行中各模块出水温度极差（应 <1.0K）与单机加载均衡度",
+        "manifest": {
+            "kind": "l2_widget",
+            "category": "水力与防冻",
+            "bundleAlias": "heat_pump_diagnostics",
+            "requiredRoles": ["heat_pump_units"],
+            "usesStandardKeys": ["water_out_temp", "load_rate"],
+        },
+        "source_code": """// 风冷热泵手册 §8.2：多模块并联出水温度极差 (<1.0K) 与加载均衡诊断微件
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units").filter((u) => u.running !== false && Number(u.sys_run_state ?? 5) !== 1);
+  if (!units.length) return `<div style="font-size:11px;color:#94a3b8;">当前无运行中的热泵模块机</div>`;
+  const temps = units.map((u) => Number(u.water_out_temp ?? u.outlet_water_temp_c ?? 7.0));
+  const spread = temps.length > 1 ? Math.max(...temps) - Math.min(...temps) : 0;
+  const ok = spread <= 1.0;
+  const chips = units.slice(0, 6).map((u) => {
+    const t = Number(u.water_out_temp ?? u.outlet_water_temp_c ?? 7.0);
+    return `<div style="background:rgba(15,23,42,0.62);border-radius:5px;padding:3px 5px;font-size:10px;display:flex;justify-content:space-between;">
+      <span style="color:#94a3b8;">${(u.displayName || "").replace("风冷热泵", "")}</span>
+      <strong style="color:#38bdf8;">${ctx.formatNum(t, 1)}°C</strong>
+    </div>`;
+  }).join("");
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+        <span style="color:#94a3b8;">在线 ${units.length} 台模块出水极差 (限 1.0K)</span>
+        <span style="font-weight:700;color:${ok ? "#4ade80" : "#fbbf24"};">${ctx.formatNum(spread, 2)} K ${ok ? "均衡" : "偏流"}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">${chips}</div>
+    </div>
+  `;
+}
+""",
+    },
+    {
+        "plugin_id": "PumpValveFlowInterlockWidget",
+        "alias": "pump_valve_flow_interlock",
+        "title": "立式离心泵频率与电动阀水流联锁",
+        "slot": "left",
+        "category": "水力与防冻",
+        "description": "监测一次循环立式管道离心泵运行频率（30~50Hz）、轴功率、绕组温升及主管/支路电动蝶阀联锁投运状态，防范 SW753 断流",
+        "manifest": {
+            "kind": "l2_widget",
+            "category": "水力与防冻",
+            "bundleAlias": "heat_pump_diagnostics",
+            "requiredRoles": ["circulation_pumps", "heat_pump_units"],
+            "usesStandardKeys": ["pump_freq", "pv_power_kw", "inverter_temp_c"],
+        },
+        "source_code": """// 手册 §6.3 & §10.1：循环水泵提前启动联锁、运行频率与电机温升监测微件
+export function render(ctx) {
+  const pumps = ctx.roleList("circulation_pumps");
+  if (!pumps.length) return `<div style="font-size:11px;color:#94a3b8;">当前分区未挂载循环水泵</div>`;
+  const runPumps = pumps.filter((p) => p.running !== false);
+  const totalKw = ctx.roleSum("circulation_pumps", "pv_power_kw");
+  const avgFreq = ctx.roleAvg("circulation_pumps", "pump_freq");
+  const maxTemp = Math.max(...pumps.map((p) => Number(p.inverter_temp_c ?? 40)));
+  const interlockOk = runPumps.length > 0 && avgFreq >= 30;
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;">
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+          <div style="font-size:10px;color:#94a3b8;">投运泵数</div>
+          <div style="font-size:14px;font-weight:700;color:${interlockOk ? "#4ade80" : "#f87171"};">${runPumps.length}/${pumps.length} 台</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+          <div style="font-size:10px;color:#94a3b8;">泵组均频</div>
+          <div style="font-size:14px;font-weight:700;color:#38bdf8;">${ctx.formatNum(avgFreq, 1)} Hz</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+          <div style="font-size:10px;color:#94a3b8;">泵总功/温升</div>
+          <div style="font-size:13px;font-weight:700;color:#fbbf24;">${ctx.formatNum(totalKw, 1)}kW·${ctx.formatNum(maxTemp, 0)}°C</div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#cbd5e1;">
+        <span>${interlockOk ? "✓ 水泵-电动阀水流联锁正常 (靶流闭合)" : "⚠ 流量联锁预警：请先启泵建压再投主机"}</span>
+        <button data-action="open_drawer" data-role="circulation_pumps" data-index="0" style="padding:2px 7px;font-size:10px;background:#0f766e;color:#fff;border:none;border-radius:4px;cursor:pointer;">水泵控台</button>
+      </div>
+    </div>
+  `;
+}
+""",
+    },
+    {
+        "plugin_id": "PlcModbusMasterSlaveWidget",
+        "alias": "plc_modbus_master_slave",
+        "title": "群控 PLC 主从站 Modbus 通讯健康卡",
+        "slot": "right",
+        "category": "群控与通讯",
+        "description": "依据手册 §7.5.3 与 §17 监控主从模块 RS485 菊花链（9600 8N1）在线从站台数、通讯帧状态与 CM000/CM181 掉站风险",
+        "manifest": {
+            "kind": "l2_widget",
+            "category": "群控与通讯",
+            "bundleAlias": "heat_pump_diagnostics",
+            "requiredRoles": ["heat_pump_units"],
+            "usesStandardKeys": ["sys_run_state", "alarm_code"],
+        },
+        "source_code": """// 手册 §7.5.3 & §17：Modbus RTU 9600 8N1 群控主从站在线拓扑健康微件
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  const total = units.length;
+  const commFaults = units.filter((u) => /^CM/i.test(String(u.alarm_code || "")));
+  const runningCnt = units.filter((u) => Number(u.sys_run_state ?? 5) === 5 || u.running === true).length;
+  const healthy = commFaults.length === 0;
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+        <span style="color:#94a3b8;">Modbus RTU (9600 8N1 · 菊花链)</span>
+        <span style="font-weight:700;color:${healthy ? "#4ade80" : "#f87171"};">${healthy ? "● 轮询正常" : "⚠ 掉站告警"}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">在线受控模块</div>
+          <div style="font-size:15px;font-weight:700;color:#38bdf8;">${total - commFaults.length} / ${total} 台</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">当前加载运行</div>
+          <div style="font-size:15px;font-weight:700;color:#c084fc;">${runningCnt} 台出力</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+""",
+    },
+    {
+        "plugin_id": "CarbonEmissionEnergyRollupWidget",
+        "alias": "carbon_emission_energy_rollup",
+        "title": "冷热站累计电耗与标煤碳排折算卡",
+        "slot": "left",
+        "category": "能效与电费",
+        "description": "结合总进线电表累计有功电能（kWh）与场站碳排因子（0.5703 kgCO₂/kWh、0.1229 kgce/kWh）实时核算冷热站折标煤与碳排放量",
+        "manifest": {
+            "kind": "l2_widget",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_diagnostics",
+            "requiredRoles": ["inlet_meter", "heat_pump_units"],
+            "usesSiteAttrs": ["carbonFactorKgPerKwh"],
+            "usesStandardKeys": ["active_energy_kwh", "active_power_kw"],
+        },
+        "source_code": """// 冷热源总进线电能、折标煤 (tce) 与 CO2 碳排放核算微件
+export function render(ctx) {
+  const m = ctx.roleFirst("inlet_meter");
+  const kwh = Number(m.active_energy_kwh ?? m.total_energy_kwh ?? 0);
+  const kw = Number(m.active_power_kw ?? ctx.roleSum("heat_pump_units", "system_power_kw"));
+  const co2Factor = Number((ctx.siteAttrs && ctx.siteAttrs.carbonFactorKgPerKwh) ?? 0.5703);
+  const tce = (kwh * 0.1229) / 1000.0;
+  const co2Tons = (kwh * co2Factor) / 1000.0;
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+        <span style="color:#94a3b8;">累计总耗电 ${ctx.formatNum(kwh / 1000, 2)} MWh</span>
+        <span style="color:#38bdf8;font-weight:600;">实时 ${ctx.formatNum(kw, 1)} kW</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:6px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">折合标准煤</div>
+          <div style="font-size:15px;font-weight:700;color:#4ade80;">${ctx.formatNum(tce, 2)} tce</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:6px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">累计碳排放</div>
+          <div style="font-size:15px;font-weight:700;color:#fbbf24;">${ctx.formatNum(co2Tons, 2)} tCO₂</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+""",
+    },
 ]
+
+
+# =============================================================================
+# 5. Historical Declarative Semantic Cards (`L1` Standard Cards)
+#    Collected into the Reusable Widget Library (`l1:*`) so ZERO prior work is lost!
+# =============================================================================
+
+PRESET_DECLARATIVE_L1_WIDGETS: List[Dict[str, Any]] = [
+    {
+        "plugin_id": "l1:hvac-hydronic-envelope-card",
+        "title": "水侧换热温差 ΔT 与板换压降包络卡",
+        "slot": "left",
+        "category": "水力与防冻",
+        "description": "L1 标准声明式卡片：实时展示进/出水均温、换热温差 ΔT（2.8~8.0°C）、板换最高压降（≤100kPa）与循环水泵均频",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "水力与防冻",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units", "circulation_pumps"],
+            "widgetSpec": {
+                "type": "hvac-hydronic-envelope-card",
+                "title": "水侧换热温差 ΔT 与板换压降包络",
+                "slot": "left",
+                "layout": {"x": 0, "y": 0, "w": 6, "h": 8, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units", "circulation_pumps"],
+                "props": {"deltaTMin": 2.8, "deltaTMax": 8.0, "dpRange": [40.0, 85.0]},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: hvac-hydronic-envelope-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:hvac-antifreeze-guard-card",
+        "title": "板换冬季防冻裕度与乙二醇校核卡",
+        "slot": "left",
+        "category": "水力与防冻",
+        "description": "L1 标准声明式卡片：基于手册 §8.6 乙二醇浓度-冰点曲线，校核防冻温度裕度、室外环温与冬季曲轴箱 12h 预热要求",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "水力与防冻",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units", "env_sensor"],
+            "widgetSpec": {
+                "type": "hvac-antifreeze-guard-card",
+                "title": "板换冬季防冻裕度与乙二醇校核",
+                "slot": "left",
+                "layout": {"x": 0, "y": 8, "w": 6, "h": 7, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units", "env_sensor"],
+                "props": {"minMarginK": 5.0},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: hvac-antifreeze-guard-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:compressor-refrigerant-card",
+        "title": "冷媒吸排气压力与变频 IPM 诊断卡",
+        "slot": "left",
+        "category": "压缩机与变频",
+        "description": "L1 标准声明式卡片：集中监控 R410A 涡旋压缩机最高排气温度（≤96°C）、高低压侧压力（≤4200kPa）、IPM 温升与直流母线电压",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "压缩机与变频",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units"],
+            "widgetSpec": {
+                "type": "compressor-refrigerant-card",
+                "title": "冷媒吸排气压力与变频 IPM 诊断",
+                "slot": "left",
+                "layout": {"x": 0, "y": 0, "w": 6, "h": 8, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units"],
+                "props": {"hpLimitKpa": 4200.0, "ipmLimitC": 98.0, "dischargeLimitC": 96.0},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: compressor-refrigerant-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:manual-fault-diagnostic-card",
+        "title": "风冷热泵手册 §18 故障码诊断卡",
+        "slot": "right",
+        "category": "压缩机与变频",
+        "description": "L1 标准声明式卡片：自动联查 39 类手册 §18 报警代码（SW754/RT823/VF115/WT787/WP804 等）的故障机理、处置步骤与复位寄存器",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "压缩机与变频",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units"],
+            "widgetSpec": {
+                "type": "manual-fault-diagnostic-card",
+                "title": "风冷热泵手册故障码诊断与复位指引",
+                "slot": "right",
+                "layout": {"x": 18, "y": 0, "w": 6, "h": 8, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units"],
+                "props": {"defaultPreviewCode": "SW754"},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: manual-fault-diagnostic-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:hvac-cluster-overview",
+        "title": "风冷热泵主机群控总览卡",
+        "slot": "right",
+        "category": "群控与通讯",
+        "description": "L1 标准声明式卡片：汇总在线运行台数、制冷/制热模式、群控总冷热量、平均 COP 与供回水均温",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "群控与通讯",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units"],
+            "widgetSpec": {
+                "type": "hvac-cluster-overview",
+                "title": "风冷热泵主机群控指标",
+                "slot": "right",
+                "layout": {"x": 18, "y": 0, "w": 6, "h": 6, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units"],
+                "props": {"showModeBadge": True},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: hvac-cluster-overview\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:load-rate-gauge",
+        "title": "装机负载率圆环与最高排气监测卡",
+        "slot": "right",
+        "category": "压缩机与变频",
+        "description": "L1 标准声明式卡片：SVG 环形仪表展示核定装机负载率百分比，并高亮追踪最高排气温度模块机与活跃告警状态",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "压缩机与变频",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units"],
+            "widgetSpec": {
+                "type": "load-rate-gauge",
+                "title": "装机负载率与最高排气温度",
+                "slot": "right",
+                "layout": {"x": 18, "y": 6, "w": 6, "h": 5, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units"],
+                "props": {"dischargeWarnTempC": 92.0},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: load-rate-gauge\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:power-quality-overview",
+        "title": "冷热站总用电与供电对称概览卡",
+        "slot": "left",
+        "category": "能效与电费",
+        "description": "L1 标准声明式卡片：展示冷热站总有功功率、热泵群功率、供电频率/功率因数、累计电耗及手册 §7.2 要求的三相电压不平衡度（<2%）",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["inlet_meter", "heat_pump_units"],
+            "widgetSpec": {
+                "type": "power-quality-overview",
+                "title": "冷热站总用电与供电对称概览",
+                "slot": "left",
+                "layout": {"x": 0, "y": 0, "w": 6, "h": 7, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["inlet_meter", "heat_pump_units"],
+                "props": {"showUnbalance": True, "showDemand": True},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: power-quality-overview\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:three-phase-balance-card",
+        "title": "进线三相电压与电流对称度卡",
+        "slot": "left",
+        "category": "能效与电费",
+        "description": "L1 标准声明式卡片：实时监测 L1/L2/L3 三相相电压（380V±10%）与三相运行电流对称性，预防 SW751 缺相逆相保护",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["inlet_meter"],
+            "widgetSpec": {
+                "type": "three-phase-balance-card",
+                "title": "三相电压与电流对称度监测",
+                "slot": "left",
+                "layout": {"x": 0, "y": 8, "w": 6, "h": 7, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["inlet_meter"],
+                "props": {},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: three-phase-balance-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:load-trend-chart",
+        "title": "总负荷 vs 热泵群控功率趋势图",
+        "slot": "left",
+        "category": "能效与电费",
+        "description": "L1 标准声明式卡片：双面积曲线实时对比冷热站总进线负荷与风冷热泵群控电功率动态走势",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["inlet_meter", "heat_pump_units"],
+            "widgetSpec": {
+                "type": "load-trend-chart",
+                "title": "总负荷 vs 热泵群控功率趋势",
+                "slot": "left",
+                "layout": {"x": 0, "y": 14, "w": 6, "h": 6, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["inlet_meter", "heat_pump_units"],
+                "props": {"maxPoints": 24},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: load-trend-chart\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:energy-breakdown-bars",
+        "title": "冷热站分项用电横向分布条形卡",
+        "slot": "left",
+        "category": "能效与电费",
+        "description": "L1 标准声明式卡片：横向对比总进线、各台风冷热泵模块机、循环水泵组及其他辅助负荷的实时电功率占比",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "能效与电费",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["inlet_meter", "heat_pump_units", "circulation_pumps"],
+            "widgetSpec": {
+                "type": "energy-breakdown-bars",
+                "title": "冷热站分项用电动态分布",
+                "slot": "left",
+                "layout": {"x": 0, "y": 13, "w": 6, "h": 7, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["inlet_meter", "heat_pump_units", "circulation_pumps"],
+                "props": {"showOtherLoad": True},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: energy-breakdown-bars\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:alarm-ticker-card",
+        "title": "区域实时设备告警与一键确认复位流",
+        "slot": "right",
+        "category": "告警与远控",
+        "description": "L1 标准声明式卡片：按严重等级（CRITICAL/MAJOR/WARNING/MINOR）滚动展示活跃设备告警，支持一键 ACK 确认与 Clear 复位",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "告警与远控",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units", "circulation_pumps", "inlet_meter"],
+            "widgetSpec": {
+                "type": "alarm-ticker-card",
+                "title": "区域实时设备告警",
+                "slot": "right",
+                "layout": {"x": 18, "y": 11, "w": 6, "h": 5, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units", "circulation_pumps", "inlet_meter"],
+                "props": {"maxItems": 8},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: alarm-ticker-card\nexport function render() { return ''; }\n",
+    },
+    {
+        "plugin_id": "l1:controlled-devices-card",
+        "title": "受控设备按能力动态远程控台卡",
+        "slot": "right",
+        "category": "告警与远控",
+        "description": "L1 标准声明式卡片：自动汇聚当前区域具备远程启停、冷热切换、出水设定值调节与 40057 故障复位能力的受控设备列表",
+        "manifest": {
+            "kind": "l1_declarative",
+            "category": "告警与远控",
+            "bundleAlias": "heat_pump_declarative",
+            "requiredRoles": ["heat_pump_units", "circulation_pumps"],
+            "widgetSpec": {
+                "type": "controlled-devices-card",
+                "title": "受控设备（按能力动态控台）",
+                "slot": "right",
+                "layout": {"x": 18, "y": 16, "w": 6, "h": 6, "zIndex": 2},
+                "dataSourceIds": [],
+                "roleBindings": ["heat_pump_units", "circulation_pumps"],
+                "props": {"onlyControllable": True},
+            },
+        },
+        "source_code": "// L1 Declarative Widget: controlled-devices-card\nexport function render() { return ''; }\n",
+    },
+]
+

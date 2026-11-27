@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-山西省第五人民医院（山西省老年医院 / 原山西省煤炭中心医院）
+山西省第五人民医院全院区与冷热管网三维模型
 1:500 室外空调供回水管网总平面图 -> 高精度实景贴图 + 室外管网 3D GLB 生成器
 
 零外部依赖（纯 Python 标准库 struct / json / math / zlib）：
@@ -12,7 +12,7 @@
    - 3F 中西侧综合业务楼 (H=14.10m)
    - 7F 南侧康复门诊主楼 (H=29.25m) + 4F 沿学府街门诊裙楼 (H=14.20m) + 1#康复楼2F连廊 + 4F观光电梯核
    - 西北侧冷热源风冷热泵机房（含屋顶风冷热泵机组阵列、风机罩、集分水器）
-   - 西侧高压配电与电能监测室
+   - 西侧板式换热与水力输配站
 2. 完整构建室外空调供回水管网（Pipe_HVAC_室外空调供回水管网）：
    - DN200 主干管 + DN150 / DN125 / DN100 支管双管并行（青色供水管 + 橙色回水管）
    - 沿 2400×1400 现状综合管沟敷设，并在各栋楼入口处设置供暖/供冷入口阀组立管
@@ -556,7 +556,7 @@ def add_curved_building(
 
 
 # =============================================================================
-# 3. Construct Shanxi 5th People's Hospital from 1:500 CAD Site Plan
+# 3. Construct Campus Cold & Hot Energy Station from 1:500 CAD Site Plan
 # =============================================================================
 def build_campus_nodes() -> List[Tuple[str, MeshBuilder]]:
     """Build all named campus nodes aligned to the 1:500 CAD blueprint."""
@@ -716,14 +716,14 @@ def build_campus_nodes() -> List[Tuple[str, MeshBuilder]]:
     nodes.append(("Bldg_HVAC_冷热源风冷热泵机房", b_hvac))
 
     # -------------------------------------------------------------------------
-    # Node 9: Bldg_SUB_高压配电与电能监测室 (West substation)
+    # Node 9: Bldg_HYD_板式换热与水力输配站 (West hydronic_station)
     # -------------------------------------------------------------------------
     b_sub = MeshBuilder()
     b_sub.add_box(-69.0, 4.2, 26.0, 20.0, 8.4, 22.0, "mat_louver", "mat_roof", uv_tile_x=10.0, uv_tile_y=8.0)
     # Warning accent trim band
     b_sub.add_box(-69.0, 7.6, 26.0, 20.4, 0.65, 22.4, "mat_warning_amber", "mat_warning_amber")
     add_building_details(b_sub, -69.0, 26.0, 20.0, 22.0, 8.4, parapet_h=0.8, add_penthouse=False, add_rooftop_units=False)
-    nodes.append(("Bldg_SUB_高压配电与电能监测室", b_sub))
+    nodes.append(("Bldg_HYD_板式换热与水力输配站", b_sub))
 
     # -------------------------------------------------------------------------
     # Node 10: Pipe_HVAC_室外空调供回水管网 (CAD 1:500 Outdoor HVAC Supply/Return Piping)
@@ -946,8 +946,41 @@ def export_glb(nodes: List[Tuple[str, MeshBuilder]], out_path: Path) -> None:
     while len(bin_data) % 4 != 0:
         bin_data.append(0)
 
+    hmi_devices = []
+    hmi_pipes = []
+    for n in gltf_nodes:
+        nm = n.get("name", "")
+        if nm.startswith("Bldg_"):
+            disp = nm.split("_", 2)[-1] if nm.count("_") >= 2 else nm
+            hmi_devices.append({
+                "node": nm,
+                "name": disp,
+                "data": [
+                    {"name": "供水温度", "unit": "℃", "val": "7.0"},
+                    {"name": "回水温度", "unit": "℃", "val": "12.0"},
+                ],
+            })
+        elif nm.startswith("Pipe_"):
+            hmi_pipes.append({
+                "node": nm,
+                "no": nm,
+                "name": "供水干管" if "Supply" in nm else "回水干管",
+                "mediumLabel": "冷冻/采暖供水" if "Supply" in nm else "冷冻/采暖回水",
+            })
+    if gltf_nodes:
+        gltf_nodes[0]["extras"] = {
+            "hmi": {
+                "schema": "1.0.0",
+                "name": "山西省第五人民医院 · 院区冷热源管网",
+                "units": "m",
+                "up": "Y",
+                "devices": hmi_devices,
+                "pipes": hmi_pipes,
+            }
+        }
+
     gltf = {
-        "asset": {"version": "2.0", "generator": "Shanxi5thHospital-CAD-GLB-Builder/2.0"},
+        "asset": {"version": "2.0", "generator": "CampusHvacNetwork-GLB-Builder/2.0"},
         "scene": 0,
         "scenes": [{"name": "Shanxi5thHospitalCampus", "nodes": list(range(len(gltf_nodes)))}],
         "nodes": gltf_nodes,

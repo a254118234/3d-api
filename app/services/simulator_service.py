@@ -139,7 +139,7 @@ class EnergySimulator:
         }
         self._forced_alarms: Dict[str, Optional[bool]] = {}
         self._forced_alarm_codes: Dict[str, str] = {}
-        self._device_running: Dict[str, bool] = {}
+        self._device_running: Dict[str, bool] = {"dev-chiller-009": False}
         self._chiller_mode: Dict[str, int] = {}
         self._chiller_setpoint: Dict[str, float] = {}
         self._running: bool = False
@@ -164,7 +164,7 @@ class EnergySimulator:
         forced_code = self._forced_alarm_codes.get(entity_id, "")
         if forced_alarm:
             return 7 if forced_code == "WT787" else 8
-        return 5 if self.is_device_running(entity_id) else 1
+        return 5 if self.is_device_running(entity_id) else (4 if entity_id == "dev-chiller-009" else 1)
 
     def set_device_running(self, entity_id: str, running: bool) -> None:
         self._device_running[entity_id] = bool(running)
@@ -258,7 +258,7 @@ class EnergySimulator:
         if not running:
             idle_out = 16.0 if mode == 0 else 28.0
             idle_in = 16.2 if mode == 0 else 28.3
-            run_state = 8 if forced_alarm else 1
+            run_state = 8 if forced_alarm else (4 if entity_id == "dev-chiller-009" else 1)
             fault_lvl = 2 if forced_alarm else 0
             return {
                 # ThingsBoard standardKeys (Modbus 30001~30011)
@@ -276,6 +276,8 @@ class EnergySimulator:
                 "compressor_state": 2 if forced_alarm else 0,
                 # Extended hydronic / refrigerant / VFD & backward-compatible aliases
                 "running": False,
+                "valve_open": False,
+                "temperature": idle_out,
                 "unit_status": run_state,
                 "system_mode": mode,
                 "system_fault": fault_lvl,
@@ -298,6 +300,7 @@ class EnergySimulator:
                 "discharge_pressure_kpa": 1480.0,
                 "ipm_temp_c": 31.5,
                 "dc_bus_voltage_v": 538.0,
+                "voltage_unbalance_pct": 0.65,
                 "glycol_pct": glycol_pct,
                 "antifreeze_margin_c": round(idle_out - freeze_pt, 1),
                 "alarm_active": bool(forced_alarm),
@@ -379,6 +382,8 @@ class EnergySimulator:
             "compressor_state": 2 if alarm_active else 1,
             # Extended hydronic / refrigerant / VFD & backward-compatible aliases
             "running": True,
+            "valve_open": True,
+            "temperature": out_t,
             "unit_status": run_state,
             "system_mode": mode,
             "system_fault": fault_lvl,
@@ -401,6 +406,7 @@ class EnergySimulator:
             "discharge_pressure_kpa": discharge_kpa,
             "ipm_temp_c": ipm_temp,
             "dc_bus_voltage_v": dc_bus_v,
+            "voltage_unbalance_pct": round(0.72 + random.uniform(-0.12, 0.16), 2),
             "glycol_pct": glycol_pct,
             "antifreeze_margin_c": antifreeze_margin,
             "alarm_active": alarm_active,
@@ -455,6 +461,7 @@ class EnergySimulator:
                 pwr = round(19.5 + random.uniform(-0.8, 0.8), 1) if run else 0.0
                 batch[did] = {
                     "running": run,
+                    "valve_open": run,
                     "pv_power_kw": pwr,
                     "pump_freq": round(46.5 + random.uniform(-0.6, 0.6), 1) if run else 0.0,
                     "inverter_temp_c": round((40.5 if run else 27.0) + random.uniform(-0.5, 0.5), 1),
@@ -471,6 +478,16 @@ class EnergySimulator:
                     "alarm_active": bool(self._forced_alarms.get(did, False)),
                 }
                 customer_hvac_aux_power[cid] = customer_hvac_aux_power.get(cid, 0.0) + pwr
+            elif dtype == "PLC_CONTROLLER":
+                run = self.is_device_running(did)
+                batch[did] = {
+                    "running": run,
+                    "sys_run_state": 5 if run else 1,
+                    "cabinet_door_open": False,
+                    "modbus_comm_ok": True,
+                    "online_slaves": 9,
+                    "alarm_active": False,
+                }
             elif dtype == "ENV_SENSOR":
                 batch[did] = {
                     "irradiance_wm2": round(680.0 + 90.0 * math.sin(self._tick_count * 0.06), 1),

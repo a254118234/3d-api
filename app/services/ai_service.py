@@ -51,12 +51,12 @@ def _synthesize_patch_from_prompt(
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
             reasons.append(f"切换当前 3D 场景为 {target}（冷热源热泵机房）")
-    elif any(k in lower for k in ("配电室", "电房", "变电所", "substation")):
-        target = next((s["id"] for s in scenes if "substation" in s["id"]), None)
+    elif any(k in lower for k in ("水力间", "板换间", "水泵房", "hydronic")):
+        target = next((s["id"] for s in scenes if "hydronic" in s["id"]), None)
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 场景为 {target}（冷热站配电间）")
+            reasons.append(f"切换当前 3D 场景为 {target}（板换水力输配间）")
     elif any(k in lower for k in ("glb", "三维模型", "冷热站模型")):
         target = next((s["id"] for s in scenes if "glb" in s["id"]), None)
         if target:

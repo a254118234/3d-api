@@ -37,7 +37,7 @@ router = APIRouter(prefix="/api/ai-studio", tags=["AI Studio & VFS"])
 # --- VFS Projection Endpoints (Tenant Admin Design Only) ---
 
 
-@router.get("/dashboards/{dashboard_id}/vfs/tree", response_model=VfsTreeNode)
+@router.get("/topologies/{dashboard_id}/vfs/tree", response_model=VfsTreeNode)
 def vfs_tree(
     dashboard_id: str,
     auth: AuthContext = Depends(require_tenant_admin),
@@ -45,7 +45,7 @@ def vfs_tree(
     return get_vfs_tree(dashboard_id)
 
 
-@router.get("/dashboards/{dashboard_id}/vfs/file", response_model=VfsFileResponse)
+@router.get("/topologies/{dashboard_id}/vfs/file", response_model=VfsFileResponse)
 def vfs_read_file(
     dashboard_id: str,
     path: str = Query(..., description="Virtual path inside VFS, e.g. scene3d.json or widgets/w-pq-overview.json"),
@@ -54,7 +54,7 @@ def vfs_read_file(
     return read_vfs_file(dashboard_id, path)
 
 
-@router.put("/dashboards/{dashboard_id}/vfs/file")
+@router.put("/topologies/{dashboard_id}/vfs/file")
 def vfs_write_file_endpoint(
     dashboard_id: str,
     req: VfsWriteRequest,
@@ -74,7 +74,7 @@ def vfs_write_file_endpoint(
 # --- Unified Dual-Track AI Build Endpoint (L1 JSON Patch + L2 Sandboxed Widget) ---
 
 
-@router.post("/dashboards/{dashboard_id}/build")
+@router.post("/topologies/{dashboard_id}/build")
 async def ai_dual_track_build(
     dashboard_id: str,
     req: AiBuildRequest,
@@ -92,7 +92,7 @@ async def ai_dual_track_build(
 # --- L1 AI Proposal Endpoints (Never mutates DB directly; Tenant Admin Design Only) ---
 
 
-@router.post("/dashboards/{dashboard_id}/propose", response_model=AiProposalResponse)
+@router.post("/topologies/{dashboard_id}/propose", response_model=AiProposalResponse)
 def ai_propose(
     dashboard_id: str,
     req: AiProposalRequest,
@@ -101,7 +101,7 @@ def ai_propose(
     return generate_ai_proposal(dashboard_id, req.prompt, req.vfs_focus_path)
 
 
-@router.post("/dashboards/{dashboard_id}/propose/stream")
+@router.post("/topologies/{dashboard_id}/propose/stream")
 async def ai_propose_stream(
     dashboard_id: str,
     req: AiProposalRequest,
@@ -116,7 +116,7 @@ async def ai_propose_stream(
 # --- RFC 6902 Patch Confirmation Gate & Revision Rollback Stack ---
 
 
-@router.post("/dashboards/{dashboard_id}/patch/preview", response_model=PatchPreviewResponse)
+@router.post("/topologies/{dashboard_id}/patch/preview", response_model=PatchPreviewResponse)
 def patch_preview(
     dashboard_id: str,
     req: PatchPreviewRequest,
@@ -125,7 +125,7 @@ def patch_preview(
     return preview_patch(dashboard_id, req.patch)
 
 
-@router.post("/dashboards/{dashboard_id}/patch/apply", response_model=PatchApplyResponse)
+@router.post("/topologies/{dashboard_id}/patch/apply", response_model=PatchApplyResponse)
 def patch_apply(
     dashboard_id: str,
     req: PatchApplyRequest,
@@ -141,7 +141,7 @@ def patch_apply(
     )
 
 
-@router.get("/dashboards/{dashboard_id}/revisions", response_model=List[RevisionOut])
+@router.get("/topologies/{dashboard_id}/revisions", response_model=List[RevisionOut])
 def list_revisions(
     dashboard_id: str,
     auth: AuthContext = Depends(require_tenant_admin),
@@ -170,7 +170,7 @@ def list_revisions(
     ]
 
 
-@router.post("/dashboards/{dashboard_id}/rollback", response_model=PatchApplyResponse)
+@router.post("/topologies/{dashboard_id}/rollback", response_model=PatchApplyResponse)
 def patch_rollback(
     dashboard_id: str,
     req: RollbackRequest,
@@ -187,7 +187,7 @@ def patch_rollback(
 # --- Reverse Promotion Flywheel: Promote Instance -> Baseline Template & Mirror ---
 
 
-@router.post("/dashboards/{dashboard_id}/promote-template")
+@router.post("/topologies/{dashboard_id}/promote-template")
 def promote_to_template_endpoint(
     dashboard_id: str,
     req: PromoteTemplateRequest,
@@ -202,7 +202,7 @@ def promote_to_template_endpoint(
     )
 
 
-@router.post("/dashboards/{dashboard_id}/publish-mirror", response_model=DesensitizePublishResponse)
+@router.post("/topologies/{dashboard_id}/publish-mirror", response_model=DesensitizePublishResponse)
 def publish_mirror(
     dashboard_id: str,
     req: DesensitizePublishRequest,
@@ -237,7 +237,7 @@ def publish_widget_to_library(
     )
 
 
-@router.post("/dashboards/{dashboard_id}/widget-library/install")
+@router.post("/topologies/{dashboard_id}/widget-library/install")
 def install_widget_from_library(
     dashboard_id: str,
     payload: Dict[str, Any] = Body(...),
@@ -253,7 +253,7 @@ def install_widget_from_library(
     )
 
 
-@router.get("/dashboards/{dashboard_id}/code/overrides")
+@router.get("/topologies/{dashboard_id}/code/overrides")
 def get_code_overrides(
     dashboard_id: str,
     auth: AuthContext = Depends(get_auth_context),
@@ -262,7 +262,7 @@ def get_code_overrides(
     return list_code_overrides(dashboard_id)
 
 
-@router.get("/dashboards/{dashboard_id}/code/revisions")
+@router.get("/topologies/{dashboard_id}/code/revisions")
 def get_code_revisions(
     dashboard_id: str,
     file_path: Optional[str] = Query(default=None),
@@ -272,7 +272,7 @@ def get_code_revisions(
     return list_code_revisions(dashboard_id, file_path)
 
 
-@router.post("/dashboards/{dashboard_id}/code/propose")
+@router.post("/topologies/{dashboard_id}/code/propose")
 async def propose_code(
     dashboard_id: str,
     req: Dict[str, Any],
@@ -290,7 +290,7 @@ async def propose_code(
     )
 
 
-@router.post("/dashboards/{dashboard_id}/code/apply")
+@router.post("/topologies/{dashboard_id}/code/apply")
 def apply_code(
     dashboard_id: str,
     req: Dict[str, Any],
@@ -310,7 +310,7 @@ def apply_code(
     )
 
 
-@router.post("/dashboards/{dashboard_id}/code/rollback")
+@router.post("/topologies/{dashboard_id}/code/rollback")
 def rollback_code(
     dashboard_id: str,
     req: Dict[str, Any],
@@ -325,7 +325,7 @@ def rollback_code(
     )
 
 
-@router.delete("/dashboards/{dashboard_id}/code/overrides")
+@router.delete("/topologies/{dashboard_id}/code/overrides")
 def remove_code_override(
     dashboard_id: str,
     file_path: str = Query(...),

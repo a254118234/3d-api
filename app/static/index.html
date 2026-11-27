@@ -151,19 +151,23 @@
     }
     #hudCanvas { cursor: grab; }
     #hudCanvas:active { cursor: grabbing; }
-    .vp-top {
-      position: absolute;
-      top: 12px;
-      left: 312px;
-      right: 312px;
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
+    #sciFiPortalOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2600;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px 32px;
+      background: #030917;
       pointer-events: auto;
-      z-index: 10;
+      transition: opacity 0.32s ease;
     }
+    #sciFiPortalOverlay.active { display: flex; opacity: 1; }
+    #sciFiPortalOverlay.fading { opacity: 0; pointer-events: none; }
+    .lib-filter-bar { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+    .lib-filter-btn { padding: 3px 8px; font-size: 11px; border-radius: 999px; background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+    .lib-filter-btn.active { background: rgba(2, 132, 199, 0.32); color: #7dd3fc; border-color: #38bdf8; }
     .badge {
       font-size: 11px;
       padding: 3px 8px;
@@ -547,7 +551,7 @@
         <div class="login-sub">基于声明式模板 + 语义角色自动绑定 + AI 双轨构建（L1 JSON Patch 编排 &amp; L2 隔离沙箱微件），跨客户零硬编码复用。</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <input id="loginUser" class="login-input" placeholder="用户名（zh / kh / kh2）" value="zh" />
+        <input id="loginUser" class="login-input" placeholder="用户名（zh / kh）" value="zh" />
         <input id="loginPass" class="login-input" type="password" placeholder="密码（123456）" value="123456" />
         <button id="btnDoLogin" class="login-btn">登录</button>
         <div id="loginErr" class="login-err"></div>
@@ -556,24 +560,17 @@
         <div class="quick-accounts">
           <button class="quick-acct" data-u="zh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#4ade80;">租户管理员（模板库 · 拓扑绑定 · AI 双轨构建）</div>
-              <div style="font-size:11px;color:#94a3b8;">管理多客户大屏 · 实例一键脱敏升格反哺模板库</div>
+              <div style="font-weight:600;color:#4ade80;">租户管理员（双 GLB 模板库 · 22 款微件库 · AI 双轨构建）</div>
+              <div style="font-size:11px;color:#94a3b8;">山西省第五人民医院院区总览 &amp; 风冷热泵冷热机柜组</div>
             </div>
             <span class="badge">zh / 123456</span>
           </button>
           <button class="quick-acct" data-u="kh" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#38bdf8;">客户 1：智慧医院后勤客户（2 台热泵 · 430kW）</div>
-              <div style="font-size:11px;color:#94a3b8;">直达默认展示大屏 · 按设备能力动态生成控台</div>
+              <div style="font-weight:600;color:#38bdf8;">客户账号：山西省第五人民医院（院区总览 + 9 模块冷热机柜组）</div>
+              <div style="font-size:11px;color:#94a3b8;">纯 GLB 科技感下钻转场 · HMI Schema 实时状态与机组手册</div>
             </div>
             <span class="badge">kh / 123456</span>
-          </button>
-          <button class="quick-acct" data-u="kh2" data-p="123456">
-            <div>
-              <div style="font-weight:600;color:#fbbf24;">客户 2：科技园物业客户（3 台热泵 · 700kW）</div>
-              <div style="font-size:11px;color:#94a3b8;">验证同一模板与 AI 微件零改码适配不同设备数与电价</div>
-            </div>
-            <span class="badge">kh2 / 123456</span>
           </button>
         </div>
       </div>
@@ -632,15 +629,32 @@
         <div class="console-head">
           <div>
             <h2>系统基础设置</h2>
-            <p>统一收口 AI 双轨引擎大模型配置（场站电价、额定装机等业务属性由平台资产服务端属性动态下发）。</p>
+            <p>统一配置 3 秒科技感 AIoT 智能装配过场动画（内置环境检测、工厂节能、空调系统 3 套主题，支持全屏预览与无限新增）及 AI 双轨大模型。</p>
           </div>
+          <button id="btnOpenAddTransModal" class="btn-primary" style="padding:8px 16px;font-weight:600;">＋ 新增过场动画</button>
+        </div>
+        <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:20px;margin-bottom:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div style="font-weight:700;color:#38bdf8;font-size:15px;">🚀 场景科技感智能装配过场动画统一配置</div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="transEnabledChk" checked /> 启用过场动画</label>
+              <label style="font-size:12px;display:flex;align-items:center;gap:6px;">过渡时长(ms) <input type="number" id="transDurationInput" value="3000" min="1500" max="8000" step="250" style="width:86px;" /></label>
+              <select id="transModeSelect">
+                <option value="cycle">🔄 轮播切换（环境检测 / 工厂节能 / 空调系统）</option>
+                <option value="fixed">🎯 全局固定（统一播放当前主选动画）</option>
+                <option value="scene-map">🗺 按场景特征自动匹配</option>
+              </select>
+              <button id="btnSaveTransCfg" class="btn-green" style="font-weight:600;">保存过场配置</button>
+            </div>
+          </div>
+          <div id="transAnimGrid" class="card-grid"></div>
         </div>
         <div class="settings-panel">
           <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI 构建大模型配置（兼容 OpenAI 接口）</div>
           <div class="form-row"><label>API Base URL（未填 Key 时自动走内置 L1+L2 双轨引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
           <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
           <div class="form-row"><label>模型名称（Model）</label><input id="setLlmModel" placeholder="deepseek-chat / qwen-coder-plus / gpt-4o" /></div>
-          <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存系统设置</button>
+          <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存大模型设置</button>
         </div>
       </section>
     </main>
@@ -678,6 +692,104 @@
     </div>
   </div>
 
+  <!-- Add Custom Transition Animation Modal -->
+  <div id="addTransModal" class="modal-mask" style="display:none;">
+    <div class="modal-box" style="width:760px;max-width:94vw;border-color:#38bdf8;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div>
+          <strong style="font-size:15px;color:#38bdf8;">＋ 新增 3 秒 AIoT 科技感智能装配过场动画</strong>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">支持实时 WebGL2 三维预览、自定义主题骨架、霓虹光谱与智能体编组数量，保存后全局同步至租户服务端属性</div>
+        </div>
+        <button id="btnCloseAddTransModal" style="background:#1e293b;">关闭 ✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:14px;align-items:start;">
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div>
+            <label style="color:#cbd5e1;display:block;margin-bottom:3px;">过场动画名称</label>
+            <input id="addTransName" value="智慧物流与柔性产线过场" style="width:100%;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <label style="color:#cbd5e1;display:block;margin-bottom:3px;">核心三维骨架领域</label>
+              <select id="addTransDomain" style="width:100%;">
+                <option value="factory">工厂节能 (CNC+BESS储能)</option>
+                <option value="env">环境检测 (激光雷达+洁净舱)</option>
+                <option value="hvac">空调系统 (涡旋热泵+冷冻水母管)</option>
+              </select>
+            </div>
+            <div>
+              <label style="color:#cbd5e1;display:block;margin-bottom:3px;">主光谱 / 辅光谱 / 辉光</label>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input type="color" id="addTransPri" value="#a855f7" style="height:28px;flex:1;padding:1px;" />
+                <input type="color" id="addTransSec" value="#38bdf8" style="height:28px;flex:1;padding:1px;" />
+                <input type="color" id="addTransGlow" value="#c084fc" style="height:28px;flex:1;padding:1px;" />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label style="color:#cbd5e1;display:block;margin-bottom:3px;">副标题描述</label>
+            <input id="addTransSub" value="龙门天车 · 六轴机械臂 · 智造产线 · 升降叉车 · AGV小车 · AR巡检员 · 轴流风机" style="width:100%;" />
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+            <div><label style="color:#94a3b8;font-size:11px;">机械臂(1-4)</label><input type="number" id="addTransArms" min="1" max="4" value="4" style="width:100%;" /></div>
+            <div><label style="color:#94a3b8;font-size:11px;">叉车(1-2)</label><input type="number" id="addTransForks" min="1" max="2" value="2" style="width:100%;" /></div>
+            <div><label style="color:#94a3b8;font-size:11px;">AGV小车(1-4)</label><input type="number" id="addTransAgvs" min="1" max="4" value="4" style="width:100%;" /></div>
+            <div><label style="color:#94a3b8;font-size:11px;">风机(1-6)</label><input type="number" id="addTransFans" min="1" max="6" value="6" style="width:100%;" /></div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="position:relative;border:1px solid rgba(56,189,248,0.4);border-radius:10px;overflow:hidden;background:#040814;height:210px;">
+            <canvas id="modalAddTransCanvas" style="width:100%;height:100%;display:block;"></canvas>
+            <span class="badge" style="position:absolute;left:8px;top:8px;color:#bae6fd;background:rgba(7,13,28,0.82);">LIVE WebGL2 3D PREVIEW</span>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <button id="btnCancelAddTrans" style="background:#1e293b;">取消</button>
+            <button id="btnConfirmAddTrans" class="btn-primary" style="font-weight:600;">✓ 保存并设为当前过场</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unit Manual PDF Modal -->
+  <div id="manualModal" class="modal-mask" style="display:none;">
+    <div class="modal-box" style="width:920px;max-width:94vw;height:82vh;display:flex;flex-direction:column;border-color:#38bdf8;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <strong style="font-size:15px;color:#38bdf8;">📘 30RBRQ065-750VHS 风冷涡旋式冷（热）水机组开机运行维护手册</strong>
+          <span style="font-size:11px;color:#94a3b8;margin-left:8px;">§8.6 乙二醇防冻 · §17 Modbus 点表 (30001~30011 / 40051~40063) · §18 报警故障码</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <a href="/docs/30RBRQ065-750VHS-manual.pdf" target="_blank" rel="noreferrer" style="padding:4px 10px;border-radius:6px;background:#0284c7;color:#fff;text-decoration:none;font-size:12px;">↗ 新窗口打开原件</a>
+          <button id="btnCloseManual" style="background:#1e293b;">关闭 ✕</button>
+        </div>
+      </div>
+      <iframe src="/docs/30RBRQ065-750VHS-manual.pdf" style="flex:1;width:100%;border:1px solid #1e293b;border-radius:8px;background:#020617;"></iframe>
+    </div>
+  </div>
+
+  <!-- Template Resource Package & SKILL Suite Explorer Modal -->
+  <div id="tplFilesModal" class="modal-mask" style="display:none;">
+    <div class="modal-box" style="width:980px;max-width:95vw;height:82vh;display:flex;flex-direction:column;border-color:#38bdf8;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <strong id="tplFilesModalTitle" style="font-size:15px;color:#38bdf8;">📂 模板文件资源包 · SKILL 套件</strong>
+          <span style="font-size:11px;color:#94a3b8;margin-left:8px;">完整内置 hvac-3d-showcase SKILL 套件、scada3d-seed 母本、绑定契约与机组技术手册</span>
+        </div>
+        <button id="btnCloseTplFiles" style="background:#1e293b;">关闭 ✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:300px 1fr;gap:12px;flex:1;min-height:0;">
+        <div id="tplFilesList" style="overflow-y:auto;border:1px solid #1e293b;border-radius:8px;padding:8px;background:#091122;display:flex;flex-direction:column;gap:5px;"></div>
+        <div style="display:flex;flex-direction:column;min-height:0;border:1px solid #1e293b;border-radius:8px;background:#060c18;overflow:hidden;">
+          <div id="tplFilePreviewHead" style="padding:8px 12px;border-bottom:1px solid #1e293b;font-size:12px;color:#7dd3fc;display:flex;justify-content:space-between;align-items:center;">
+            <span>选择左侧资源查看完整内容</span>
+          </div>
+          <pre id="tplFilePreviewBody" style="margin:0;padding:14px;overflow:auto;flex:1;font-size:12px;line-height:1.55;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">加载中...</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Header (3D Design / Pure Customer Runtime View) -->
   <header>
     <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;">← 返回控制台</button>
@@ -686,6 +798,8 @@
     <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
     <span id="scopeBadge" class="badge" style="color:#7dd3fc;">全域拓扑</span>
     <select id="dashboardSelect" class="tenant-only" title="切换大屏实例"></select>
+    <button id="btnPortalWarp" style="background:linear-gradient(90deg,#0284c7,#0d9488);border-color:#38bdf8;font-weight:600;">🌀 进入冷热机柜组</button>
+    <button id="btnOpenManual" style="background:#1e293b;border-color:rgba(56,189,248,0.45);color:#bae6fd;">📘 机组手册</button>
     <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生客户实例</button>
     <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
     <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
@@ -702,12 +816,17 @@
     <button id="btnWidgetLibTab" class="tenant-only" title="展开/收起租户可复用微件库">📚<br/>微<br/>件<br/>库</button>
     <aside id="widgetLibDrawer" class="tenant-only">
       <div class="card" style="flex:1;background:rgba(10,18,34,0.95);border-color:#0284c7;border-radius:0 12px 12px 0;height:100%;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <strong style="font-size:13px;color:#38bdf8;">📚 租户可复用微件库</strong>
           <button id="btnCloseWidgetLib" style="padding:3px 8px;background:#1e293b;">收起 ✕</button>
         </div>
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">跨客户一键安装，自动绑定当前客户语义角色</div>
-        <input id="wcLibSearch" placeholder="搜索微件名称或语义角色..." style="width:100%;margin-bottom:10px;" />
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">完整收录 22 款 L1 标准卡片与 L2 隔离沙箱微件，一键安装自动绑定语义角色</div>
+        <div class="lib-filter-bar" id="wcLibFilterBar">
+          <button class="lib-filter-btn active" data-lib-filter="all">全部</button>
+          <button class="lib-filter-btn" data-lib-filter="l2_widget">L2 沙箱微件</button>
+          <button class="lib-filter-btn" data-lib-filter="l1_declarative">L1 标准卡</button>
+        </div>
+        <input id="wcLibSearch" placeholder="搜索微件名称、分类或语义角色..." style="width:100%;margin-bottom:8px;" />
         <div class="scroll-box" id="wcLibraryList" style="gap:10px;"></div>
       </div>
     </aside>
@@ -715,11 +834,36 @@
     <div class="viewport-wrap" id="viewportFull">
       <canvas id="glCanvas"></canvas>
       <canvas id="hudCanvas"></canvas>
-      <div id="loadingPill" class="loading-pill">正在加载 3D 模型...</div>
-      <div class="vp-top" id="sceneSwitcher"></div>
+      <div id="loadingPill" class="loading-pill">正在加载 GLB 三维模型...</div>
+      <div id="sciFiPortalOverlay">
+        <canvas id="smartAssemblyCanvas" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;"></canvas>
+        <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div>
+            <div id="sciFiPortalBadge" style="display:inline-block;padding:3px 11px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(15,23,42,0.82);border:1px solid #38bdf8;color:#7dd3fc;margin-bottom:6px;">AIOT SMART ASSEMBLY</div>
+            <div id="sciFiPortalLabel" style="font-size:22px;font-weight:800;color:#f8fafc;text-shadow:0 2px 16px rgba(56,189,248,0.5);">正在进入数字孪生场景...</div>
+            <div id="sciFiPortalSub" style="font-size:12px;color:#cbd5e1;margin-top:4px;">机械臂 · 智造产线 · 智能叉车 · AGV小车 · 巡检工程师 · 轴流风机 · AIoT并网</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span id="sciFiPortalPct" class="badge" style="font-size:12px;color:#38bdf8;">0% · 3.0s</span>
+            <button id="btnMutePortal" style="background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);">🔊 音效</button>
+            <button id="btnSkipPortal" style="background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);">跳过过场 ⏭</button>
+          </div>
+        </div>
+        <div style="position:relative;z-index:2;max-width:880px;width:100%;margin:0 auto;background:rgba(7,13,28,0.82);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:12px 16px;backdrop-filter:blur(10px);">
+          <div id="sciFiPortalTags" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+          <div style="height:6px;border-radius:999px;background:#1e293b;overflow:hidden;margin-bottom:8px;"><div id="sciFiPortalBar" style="height:100%;width:0%;background:linear-gradient(90deg,#10b981,#38bdf8,#f59e0b);"></div></div>
+          <div id="sciFiPortalStages" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;color:#94a3b8;"></div>
+        </div>
+      </div>
       <div class="vp-bottom">
         <div class="overlay-group" id="overlayBar"></div>
         <div style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
+          <div id="chillerPipeLookBar" style="display:none;align-items:center;gap:4px;padding:3px;border-radius:8px;background:rgba(11,23,40,0.9);border:1px solid rgba(56,189,248,0.45);">
+            <button data-pipe-look="solid" style="padding:3px 9px;font-size:11px;background:#0284c7;color:#f8fafc;">实体</button>
+            <button data-pipe-look="glass" style="padding:3px 9px;font-size:11px;background:transparent;color:#94a3b8;">透明</button>
+            <button data-pipe-look="cut" style="padding:3px 9px;font-size:11px;background:transparent;color:#94a3b8;">剖面</button>
+          </div>
+          <button id="btnExitIsolate" style="display:none;background:rgba(242,140,40,0.24);border:1px solid #f28c28;color:#fdba74;font-weight:600;">✕ 退出隔离</button>
           <button id="btnTogglePipes" style="display:none;background:rgba(15,23,42,0.86);border:1px solid rgba(56,189,248,0.55);color:#e0f2fe;padding:4px 10px;border-radius:999px;font-size:11px;cursor:pointer;backdrop-filter:blur(8px);">🔵🟠 室外管网：显示</button>
           <span class="badge" id="splatInfoBadge">3D: --</span>
         </div>
@@ -733,7 +877,7 @@
             <span id="drawerStatusPill" class="badge" style="color:#4ade80;border-color:#16a34a;">● 运行中</span>
             <span id="drawerCapBadge" class="badge" style="font-size:10px;">能力驱动</span>
           </div>
-          <button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕</button>
+          <div style="display:flex;gap:6px;align-items:center;"><button id="btnDrawerIsolate" style="background:rgba(14,165,233,0.18);border:1px solid rgba(56,189,248,0.55);color:#7dd3fc;padding:4px 10px;font-size:11px;">⌖ 单体隔离</button><button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕</button></div>
         </div>
         <div class="drawer-metrics" id="drawerMetrics"></div>
         <div class="drawer-actions" id="drawerDynamicActions"></div>
@@ -799,7 +943,7 @@
 
   <script>
     // =========================================================================
-    // 1. WebGL2 3DGS (.splat) + Binary glTF (.glb) Renderers with LRU Cache
+    // 1. WebGL2 Binary glTF (.glb) Renderer with LRU Cache
     // =========================================================================
     function mat4Perspective(fovRad, aspect, near, far) {
       const f = 1.0 / Math.tan(fovRad / 2);
@@ -837,237 +981,6 @@
       const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
       if (cw <= 0.1) return null;
       return { sx: (cx / cw * 0.5 + 0.5) * w, sy: (1.0 - (cy / cw * 0.5 + 0.5)) * h, depth: cz / cw, w: cw };
-    }
-    const _f32View = new Float32Array(1), _u32View = new Uint32Array(_f32View.buffer);
-    function floatToHalf(val) {
-      _f32View[0] = val;
-      const x = _u32View[0], sign = (x >> 16) & 0x8000;
-      let exp = ((x >> 23) & 0xff) - 112, mant = x & 0x7fffff;
-      if (exp <= 0) { if (exp < -10) return sign; mant = (mant | 0x800000) >> (1 - exp); return sign | ((mant + 0x1000) >> 13); }
-      if (exp >= 31) return sign | 0x7bff;
-      return sign | (exp << 10) | ((mant + 0x1000) >> 13);
-    }
-    function packHalf2x16(a, b) { return (floatToHalf(a) & 0xffff) | ((floatToHalf(b) & 0xffff) << 16); }
-
-    class WebGLSplatRenderer {
-      constructor(canvas) {
-        this.canvas = canvas;
-        this.gl = canvas.getContext("webgl2", { antialias: false, alpha: true });
-        this.lruCache = new Map();
-        this.activeKey = null;
-        this.maxLru = 3;
-        this.lastSortDir = null;
-        this.countsBuf = new Uint32Array(65536);
-        this._initShaders();
-      }
-      _initShaders() {
-        const gl = this.gl;
-        if (!gl) return;
-        const vs = `#version 300 es
-          precision highp float; precision highp int;
-          uniform highp usampler2D uTexture; uniform mat4 uProj; uniform mat4 uView; uniform vec2 uViewport;
-          uniform vec3 uHighlightMin; uniform vec3 uHighlightMax; uniform vec4 uHighlightColor;
-          in vec2 aQuad; in int aIndex; out vec4 vColor; out vec2 vPos;
-          void main() {
-            uvec4 cen = texelFetch(uTexture, ivec2((uint(aIndex) & 0x3ffu) << 1, uint(aIndex) >> 10), 0);
-            vec3 worldPos = uintBitsToFloat(cen.xyz);
-            vec4 cam = uView * vec4(worldPos, 1.0);
-            vec4 pos2d = uProj * cam;
-            float clip = 1.2 * pos2d.w;
-            if (cam.z > -0.15 || pos2d.z < -clip || pos2d.x < -clip || pos2d.x > clip || pos2d.y < -clip || pos2d.y > clip) {
-              gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return;
-            }
-            uvec4 cov = texelFetch(uTexture, ivec2(((uint(aIndex) & 0x3ffu) << 1) | 1u, uint(aIndex) >> 10), 0);
-            vec2 u1 = unpackHalf2x16(cov.x), u2 = unpackHalf2x16(cov.y), u3 = unpackHalf2x16(cov.z);
-            mat3 Vrk = mat3(u1.x, u1.y, u2.x, u1.y, u2.y, u3.x, u2.x, u3.x, u3.y);
-            vec2 focal = vec2(uProj[0][0] * uViewport.x * 0.5, uProj[1][1] * uViewport.y * 0.5);
-            mat3 J = mat3(focal.x / cam.z, 0.0, 0.0, 0.0, focal.y / cam.z, 0.0, -(focal.x * cam.x) / (cam.z * cam.z), -(focal.y * cam.y) / (cam.z * cam.z), 0.0);
-            mat3 T = J * mat3(uView);
-            mat3 cov2d = T * Vrk * transpose(T);
-            float mid = (cov2d[0][0] + cov2d[1][1]) * 0.5 + 0.3;
-            float radius = length(vec2((cov2d[0][0] - cov2d[1][1]) * 0.5, cov2d[0][1]));
-            float lambda1 = mid + radius, lambda2 = max(mid - radius, 0.1);
-            if (lambda2 <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-            vec2 diagonalVector = normalize(vec2(cov2d[0][1], lambda1 - cov2d[0][0] - 0.3));
-            if (any(isnan(diagonalVector))) diagonalVector = vec2(1.0, 0.0);
-            vec2 majorAxis = min(sqrt(2.0 * lambda1), 1024.0) * diagonalVector;
-            vec2 minorAxis = min(sqrt(2.0 * lambda2), 1024.0) * vec2(diagonalVector.y, -diagonalVector.x);
-            vec4 col = vec4(float(cov.w & 0xffu) / 255.0, float((cov.w >> 8u) & 0xffu) / 255.0, float((cov.w >> 16u) & 0xffu) / 255.0, float((cov.w >> 24u) & 0xffu) / 255.0);
-            if (uHighlightColor.a > 0.001) {
-              vec3 inLo = step(uHighlightMin, worldPos);
-              vec3 inHi = step(worldPos, uHighlightMax);
-              float inBldg = inLo.x * inLo.y * inLo.z * inHi.x * inHi.y * inHi.z;
-              if (inBldg > 0.5) {
-                col.rgb = mix(clamp(col.rgb * 1.42 + uHighlightColor.rgb * 0.28, 0.0, 1.0), uHighlightColor.rgb, uHighlightColor.a);
-              } else {
-                col.rgb *= 0.66;
-              }
-            }
-            vColor = col;
-            vPos = aQuad;
-            vec2 vCenter = vec2(pos2d) / pos2d.w;
-            gl_Position = vec4(vCenter + aQuad.x * majorAxis / uViewport + aQuad.y * minorAxis / uViewport, 0.0, 1.0);
-          }`;
-        const fs = `#version 300 es
-          precision highp float; in vec4 vColor; in vec2 vPos; out vec4 outColor;
-          void main() {
-            float A = -dot(vPos, vPos); if (A < -4.0) discard;
-            float B = exp(A) * vColor.a; if (B < 0.004) discard;
-            outColor = vec4(vColor.rgb * B, B);
-          }`;
-        const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
-        const prog = gl.createProgram();
-        gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
-        gl.linkProgram(prog);
-        this.prog = prog;
-        this.uTexture = gl.getUniformLocation(prog, "uTexture");
-        this.uProj = gl.getUniformLocation(prog, "uProj");
-        this.uView = gl.getUniformLocation(prog, "uView");
-        this.uViewport = gl.getUniformLocation(prog, "uViewport");
-        this.uHighlightMin = gl.getUniformLocation(prog, "uHighlightMin");
-        this.uHighlightMax = gl.getUniformLocation(prog, "uHighlightMax");
-        this.uHighlightColor = gl.getUniformLocation(prog, "uHighlightColor");
-        this.aQuad = gl.getAttribLocation(prog, "aQuad");
-        this.aIndex = gl.getAttribLocation(prog, "aIndex");
-        this.quadBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, 2, 2, -2, 2]), gl.STATIC_DRAW);
-      }
-      setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
-      async loadSplat(url) {
-        if (!this.gl || !url) return null;
-        if (this.lruCache.has(url)) {
-          const e = this.lruCache.get(url);
-          this.lruCache.delete(url); this.lruCache.set(url, e);
-          this.activeKey = url; this.lastSortDir = null; return e;
-        }
-        const pill = document.getElementById("loadingPill");
-        pill.style.display = "block";
-        pill.textContent = `正在加载 3DGS 模型 (${url.split("/").pop()})...`;
-        try {
-          const resp = await fetch(url, { cache: "no-store" });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const entry = this._uploadSplatBuffer(await resp.arrayBuffer(), url);
-          while (this.lruCache.size >= this.maxLru) {
-            const oldestKey = this.lruCache.keys().next().value;
-            const old = this.lruCache.get(oldestKey);
-            if (old) { this.gl.deleteTexture(old.tex); this.gl.deleteBuffer(old.indexBuf); this.gl.deleteVertexArray(old.vao); }
-            this.lruCache.delete(oldestKey);
-          }
-          this.lruCache.set(url, entry);
-          this.activeKey = url; this.lastSortDir = null; return entry;
-        } finally { pill.style.display = "none"; }
-      }
-      _uploadSplatBuffer(arrayBuffer, url) {
-        const gl = this.gl, count = Math.floor(arrayBuffer.byteLength / 32);
-        const f32 = new Float32Array(arrayBuffer), u8 = new Uint8Array(arrayBuffer);
-        const sampleStep = Math.max(1, Math.floor(count / 4000));
-        const xs = [], ys = [], zs = [];
-        for (let i = 0; i < count; i += sampleStep) {
-          const fi = i * 8, x = f32[fi], y = f32[fi + 1], z = f32[fi + 2];
-          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) { xs.push(x); ys.push(y); zs.push(z); }
-        }
-        xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
-        const q = (arr, p) => arr[Math.floor(arr.length * p)] || 0;
-        const cx = q(xs, 0.5), cy = q(ys, 0.5), cz = q(zs, 0.5);
-        const span = Math.max(q(xs, 0.92) - q(xs, 0.08), q(ys, 0.92) - q(ys, 0.08), q(zs, 0.92) - q(zs, 0.08), 0.001);
-        const normScale = 5.6 / span, flipY = (url.includes("park_overview") || url.includes("hospital_campus")) ? -1.0 : 1.0;
-        const texW = 2048, texH = Math.ceil((2 * count) / texW);
-        const texData = new Uint32Array(texW * texH * 4), texF32 = new Float32Array(texData.buffer);
-        const posArr = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) {
-          const fi = i * 8, bi = i * 32;
-          const px = (f32[fi] - cx) * normScale, py = (f32[fi + 1] - cy) * normScale * flipY, pz = (f32[fi + 2] - cz) * normScale;
-          posArr[i * 3] = px; posArr[i * 3 + 1] = py; posArr[i * 3 + 2] = pz;
-          texF32[8 * i] = px; texF32[8 * i + 1] = py; texF32[8 * i + 2] = pz;
-          const sx = f32[fi + 3] * normScale, sy = f32[fi + 4] * normScale, sz = f32[fi + 5] * normScale;
-          let r0 = (u8[bi + 28] - 128) / 128, r1 = (u8[bi + 29] - 128) / 128, r2 = (u8[bi + 30] - 128) / 128, r3 = (u8[bi + 31] - 128) / 128;
-          const qLen = Math.hypot(r0, r1, r2, r3) || 1;
-          r0 /= qLen; r1 /= qLen; r2 /= qLen; r3 /= qLen;
-          const m00 = (1 - 2 * (r2 * r2 + r3 * r3)) * sx, m01 = (2 * (r1 * r2 - r0 * r3)) * sy, m02 = (2 * (r1 * r3 + r0 * r2)) * sz;
-          const m10 = (2 * (r1 * r2 + r0 * r3)) * sx * flipY, m11 = (1 - 2 * (r1 * r1 + r3 * r3)) * sy * flipY, m12 = (2 * (r2 * r3 - r0 * r1)) * sz * flipY;
-          const m20 = (2 * (r1 * r3 - r0 * r2)) * sx, m21 = (2 * (r2 * r3 + r0 * r1)) * sy, m22 = (1 - 2 * (r1 * r1 + r2 * r2)) * sz;
-          texData[8 * i + 4] = packHalf2x16((m00 * m00 + m01 * m01 + m02 * m02) * 4, (m00 * m10 + m01 * m11 + m02 * m12) * 4);
-          texData[8 * i + 5] = packHalf2x16((m00 * m20 + m01 * m21 + m02 * m22) * 4, (m10 * m10 + m11 * m11 + m12 * m12) * 4);
-          texData[8 * i + 6] = packHalf2x16((m10 * m20 + m11 * m21 + m12 * m22) * 4, (m20 * m20 + m21 * m21 + m22 * m22) * 4);
-          texData[8 * i + 7] = u8[bi + 24] | (u8[bi + 25] << 8) | (u8[bi + 26] << 16) | (u8[bi + 27] << 24);
-        }
-        const tex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, texW, texH, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texData);
-        const sortedIndices = new Int32Array(count);
-        for (let i = 0; i < count; i++) sortedIndices[i] = i;
-        const vao = gl.createVertexArray();
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-        gl.enableVertexAttribArray(this.aQuad);
-        gl.vertexAttribPointer(this.aQuad, 2, gl.FLOAT, false, 0, 0);
-        const indexBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, indexBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, sortedIndices, gl.DYNAMIC_DRAW);
-        gl.enableVertexAttribArray(this.aIndex);
-        gl.vertexAttribIPointer(this.aIndex, 1, gl.INT, 0, 0);
-        gl.vertexAttribDivisor(this.aIndex, 1);
-        gl.bindVertexArray(null);
-        return { vao, tex, indexBuf, posArr, depths: new Int32Array(count), sortedIndices, count, totalRaw: count, url };
-      }
-      _sortBackToFront(entry, view) {
-        const vx = view[2], vy = view[6], vz = view[10];
-        if (this.lastSortDir && vx * this.lastSortDir[0] + vy * this.lastSortDir[1] + vz * this.lastSortDir[2] > 0.9992) return;
-        this.lastSortDir = [vx, vy, vz];
-        const { posArr, depths, sortedIndices, count } = entry;
-        let minD = Infinity, maxD = -Infinity;
-        for (let i = 0; i < count; i++) {
-          const d = posArr[i * 3] * vx + posArr[i * 3 + 1] * vy + posArr[i * 3 + 2] * vz;
-          depths[i] = d * 4096;
-          if (depths[i] < minD) minD = depths[i];
-          if (depths[i] > maxD) maxD = depths[i];
-        }
-        const counts = this.countsBuf; counts.fill(0);
-        const scale = 65535 / ((maxD - minD) || 1);
-        for (let i = 0; i < count; i++) { const b = Math.max(0, Math.min(65535, ((depths[i] - minD) * scale) | 0)); depths[i] = b; counts[b]++; }
-        let total = 0;
-        for (let b = 0; b < 65536; b++) { const c = counts[b]; counts[b] = total; total += c; }
-        for (let i = 0; i < count; i++) sortedIndices[counts[depths[i]]++] = i;
-        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, entry.indexBuf);
-        this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, sortedIndices);
-      }
-      render(proj, view, w, h, highlightSpec = null) {
-        const gl = this.gl;
-        if (!gl || !this.activeKey) return;
-        const entry = this.lruCache.get(this.activeKey);
-        if (!entry) return;
-        if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-        this._sortBackToFront(entry, view);
-        gl.viewport(0, 0, w, h);
-        gl.clearColor(0.02, 0.04, 0.09, 1.0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.useProgram(this.prog);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-        gl.uniform1i(this.uTexture, 0);
-        gl.uniformMatrix4fv(this.uProj, false, proj);
-        gl.uniformMatrix4fv(this.uView, false, view);
-        gl.uniform2f(this.uViewport, w, h);
-        if (highlightSpec) {
-          gl.uniform3fv(this.uHighlightMin, highlightSpec.min);
-          gl.uniform3fv(this.uHighlightMax, highlightSpec.max);
-          gl.uniform4fv(this.uHighlightColor, highlightSpec.color);
-        } else {
-          gl.uniform3f(this.uHighlightMin, 0, 0, 0);
-          gl.uniform3f(this.uHighlightMax, 0, 0, 0);
-          gl.uniform4f(this.uHighlightColor, 0, 0, 0, 0);
-        }
-        gl.bindVertexArray(entry.vao);
-        gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, entry.count);
-        gl.bindVertexArray(null);
-      }
     }
 
     class WebGLGlbRenderer {
@@ -1245,20 +1158,55 @@
               idxBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
               idxCount = idx.length; idxType = idx instanceof Uint32Array ? gl.UNSIGNED_INT : idx instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE;
             }
-            gl.bindVertexArray(null);
+            gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
             const pAcc = gltf.accessors[prim.attributes.POSITION];
             prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, emissive, glTex, min: pAcc.min || [0,0,0], max: pAcc.max || [0,0,0] });
           }
           meshCache.set(meshIdx, prims); return prims;
         };
-        const visit = (nodeIdx, parentMat) => {
+        const fanWorldCenters = new Map();
+        const visit = (nodeIdx, parentMat, anc = {}) => {
           const node = gltf.nodes[nodeIdx]; if (!node) return;
           const local = node.matrix ? new Float32Array(node.matrix) : this._mat4FromTRS(node.translation, node.rotation, node.scale);
           const world = mat4Mul(parentMat, local);
+          const nm = node.name || "";
+          let equipKey = anc.equipKey || null;
+          let fanGroupKey = anc.fanGroupKey || null;
+          let fanUnitIdx = anc.fanUnitIdx ?? -1;
+          let ledUnitIdx = anc.ledUnitIdx ?? -1;
+          let isPipeBranch = Boolean(anc.isPipeBranch);
+          if (/^[1-9]$/.test(nm) || nm.startsWith("立式管道离心泵") || nm.startsWith("PLC控制柜") || nm.startsWith("Bldg_")) {
+            equipKey = nm;
+          }
+          const mFan = /^([1-9])_spin_fan(_2)?$/.exec(nm);
+          if (mFan) {
+            fanGroupKey = nm;
+            fanUnitIdx = parseInt(mFan[1], 10) - 1;
+            fanWorldCenters.set(nm, [world[12], world[13], world[14]]);
+          }
+          const mLed = /^([1-9])_(status-led|blink_led)/.exec(nm);
+          if (mLed) ledUnitIdx = parseInt(mLed[1], 10) - 1;
+          let pipeMedium = anc.pipeMedium || null;
+          if (/^(Pipe_|L-\d+)/.test(nm)) {
+            isPipeBranch = true;
+            pipeMedium = /^L-10[2468]|^L-20[2468]|Supply|供水|出水/i.test(nm) ? "supply" : "return";
+          } else if (/弯头|三通|法兰|变径/.test(nm) && !equipKey) {
+            isPipeBranch = true;
+            if (!pipeMedium) pipeMedium = "return";
+          }
           if (node.mesh !== undefined) {
-            const nodeName = node.name || "";
+            const pickKey = equipKey || nm;
             for (const pr of getMeshPrims(node.mesh)) {
-              draws.push({ ...pr, world, nodeName }); totalTris += Math.floor(pr.idxCount / 3);
+              let bc = pr.baseColor;
+              if (pipeMedium && !(nm.startsWith("XV-") || nm.startsWith("V-") || nm.startsWith("PI-"))) {
+                const maxC = Math.max(bc[0], bc[1], bc[2]);
+                const minC = Math.min(bc[0], bc[1], bc[2]);
+                if (maxC >= 0.06 && (maxC === 0 || (maxC - minC) / maxC < 0.22)) {
+                  bc = pipeMedium === "supply" ? [0.784, 0.192, 0.173, bc[3]] : [0.243, 0.486, 0.651, bc[3]];
+                }
+              }
+              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium });
+              totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
                 const wy = world[1] * corner[0] + world[5] * corner[1] + world[9] * corner[2] + world[13];
@@ -1269,31 +1217,77 @@
               }
             }
           }
-          for (const cIdx of node.children || []) visit(cIdx, world);
+          const nextAnc = { equipKey, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium };
+          for (const cIdx of node.children || []) visit(cIdx, world, nextAnc);
         };
-        for (const rootIdx of (gltf.scenes?.[gltf.scene ?? 0]?.nodes || [])) visit(rootIdx, this._mat4Identity());
+        for (const rootIdx of (gltf.scenes?.[gltf.scene ?? 0]?.nodes || [])) visit(rootIdx, this._mat4Identity(), {});
         const cx = (minX + maxX) * 0.5 || 0, cy = (minY + maxY) * 0.5 || 0, cz = (minZ + maxZ) * 0.5 || 0;
         const s = 6.2 / Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
         const normMat = new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, -cx*s,-cy*s,-cz*s,1]);
+        const fanNormPivots = new Map();
+        for (const [fk, wc] of fanWorldCenters.entries()) {
+          fanNormPivots.set(fk, [(wc[0] - cx) * s, (wc[1] - cy) * s, (wc[2] - cz) * s]);
+        }
         const bldgMap = new Map();
         for (const d of draws) {
           d.normWorld = mat4Mul(normMat, d.world);
-          if (d.nodeName && d.nodeName.startsWith("Bldg_")) {
-            let b = bldgMap.get(d.nodeName);
+          if (d.fanGroupKey && fanNormPivots.has(d.fanGroupKey)) {
+            d.fanPivot = fanNormPivots.get(d.fanGroupKey);
+          }
+          const key = d.nodeName;
+          if (key && (key.startsWith("Bldg_") || /^[1-9]$/.test(key) || key.startsWith("立式管道离心泵") || key.startsWith("PLC控制柜"))) {
+            let b = bldgMap.get(key);
             if (!b) {
-              const displayName = d.nodeName.replace(/^Bldg_[^_]+_/, "");
-              const isHvac = /热泵|冷热/.test(displayName);
-              const isSub = /配电/.test(displayName);
-              b = {
-                nodeName: d.nodeName,
-                name: displayName,
-                min: [Infinity, Infinity, Infinity],
-                max: [-Infinity, -Infinity, -Infinity],
-                hex: isHvac ? "#4ade80" : isSub ? "#fbbf24" : "#38bdf8",
-                hint: isHvac ? "点击进入冷热源机房 ↗" : isSub ? "点击进入高压配电室 ↗" : "点击聚焦整栋楼体",
-                targetSceneId: isHvac ? "scene-chiller-001" : isSub ? "scene-substation-001" : null,
-              };
-              bldgMap.set(d.nodeName, b);
+              if (key.startsWith("Bldg_")) {
+                const displayName = key.replace(/^Bldg_[^_]+_/, "");
+                const isHvac = /热泵|冷热|换热|水力/.test(displayName);
+                b = {
+                  nodeName: key,
+                  name: displayName,
+                  min: [Infinity, Infinity, Infinity],
+                  max: [-Infinity, -Infinity, -Infinity],
+                  hex: isHvac ? "#4ade80" : "#38bdf8",
+                  hint: isHvac ? "点击科技感下钻进入冷热机柜组 ↗" : "点击聚焦整栋楼体",
+                  targetDashboardId: isHvac ? "inst-sx5h-chiller" : null,
+                };
+              } else if (/^[1-9]$/.test(key)) {
+                const idx = parseInt(key, 10) - 1;
+                b = {
+                  nodeName: key,
+                  name: `${key}# 涡旋风冷热泵机组`,
+                  min: [Infinity, Infinity, Infinity],
+                  max: [-Infinity, -Infinity, -Infinity],
+                  hex: "#38bdf8",
+                  hint: "点击打开机组启停与设定点控制抽屉 ⚡",
+                  hmiRole: "heat_pump_units",
+                  hmiIndex: idx,
+                };
+              } else if (key.startsWith("立式管道离心泵")) {
+                const idx = key.endsWith("_2") ? 1 : 0;
+                b = {
+                  nodeName: key,
+                  name: `${idx + 1}# 立式冷冻水循环泵`,
+                  min: [Infinity, Infinity, Infinity],
+                  max: [-Infinity, -Infinity, -Infinity],
+                  hex: "#22c55e",
+                  hint: "点击打开循环水泵变频与启停控制 ⚡",
+                  hmiRole: "circulation_pumps",
+                  hmiIndex: idx,
+                };
+              } else {
+                const idx = key.endsWith("_2") ? 1 : 0;
+                b = {
+                  nodeName: key,
+                  name: `${idx + 1}# 群控 PLC 智能控制柜`,
+                  min: [Infinity, Infinity, Infinity],
+                  max: [-Infinity, -Infinity, -Infinity],
+                  hex: "#f59e0b",
+                  hint: "点击查看群控系统总览与边缘控制柜状态 ⚡",
+                  hmiRole: "system_overview",
+                  hmiIndex: 0,
+                };
+              }
+              bldgMap.set(key, b);
             }
             const nw = d.normWorld;
             for (const c3 of [d.min, d.max]) {
@@ -1306,7 +1300,7 @@
             }
           }
         }
-        const hasPipes = draws.some((d) => d.nodeName && d.nodeName.startsWith("Pipe_"));
+        const hasPipes = draws.some((d) => d.isPipeBranch);
         return { draws, buildings: Array.from(bldgMap.values()), hasPipes, meshCount: draws.length, totalTris, url };
       }
       getActiveBuildings() {
@@ -1317,23 +1311,58 @@
         const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
         return Boolean(entry?.hasPipes);
       }
-      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true) {
+      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true, pipeLook = "solid", isolatedKey = null) {
         const gl = this.gl; if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey); if (!entry) return;
         if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-        gl.viewport(0, 0, w, h); gl.clearColor(0.05, 0.09, 0.16, 1.0);
+        gl.viewport(0, 0, w, h); gl.clearColor(0.043, 0.090, 0.157, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+        const nowSec = performance.now() * 0.001;
+        const dt = Math.min(0.08, Math.max(0.001, nowSec - (this._lastSec || nowSec)));
+        this._lastSec = nowSec;
+        if (!this._fanAngles) this._fanAngles = new Float32Array(12);
+        const hpDevs = typeof roleDevices === "function" ? roleDevices("heat_pump_units") : [];
+        for (let u = 0; u < 9; u++) {
+          const dev = hpDevs[u];
+          const sysSt = Number(dev?.telemetry?.sys_run_state);
+          const isRun = dev ? (Number.isFinite(sysSt) && sysSt > 0 ? [2, 5, 6, 7].includes(sysSt) : dev.running !== false) : (u < 6);
+          if (isRun) this._fanAngles[u] = (this._fanAngles[u] + dt * (11.5 + (u % 3) * 1.2)) % (Math.PI * 2);
+        }
         const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
         gl.uniform3f(this.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
-        gl.uniform1f(this.uTime, performance.now() * 0.001);
+        gl.uniform1f(this.uTime, nowSec);
         gl.uniform1i(this.uTex, 0);
         gl.activeTexture(gl.TEXTURE0);
         for (const d of entry.draws) {
-          const isPipe = Boolean(d.nodeName && d.nodeName.startsWith("Pipe_"));
+          if (isolatedKey && d.equipKey !== isolatedKey) continue;
+          const isPipe = Boolean(d.isPipeBranch);
           if (isPipe && !showPipes) continue;
-          gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, d.normWorld));
-          gl.uniformMatrix4fv(this.uModel, false, d.normWorld);
+          if (isPipe && (pipeLook === "glass" || pipeLook === "cut")) {
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.depthMask(false);
+          } else {
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          }
+          let modelMat = d.normWorld;
+          if (d.fanPivot && d.fanUnitIdx >= 0) {
+            const ang = this._fanAngles[d.fanUnitIdx] || 0;
+            if (ang !== 0) {
+              const c = Math.cos(ang), sn = Math.sin(ang);
+              const px = d.fanPivot[0], py = d.fanPivot[1], pz = d.fanPivot[2];
+              const rotPiv = new Float32Array([
+                c, 0, -sn, 0,
+                0, 1, 0, 0,
+                sn, 0, c, 0,
+                px - c * px - sn * pz, py, pz + sn * px - c * pz, 1
+              ]);
+              modelMat = mat4Mul(rotPiv, d.normWorld);
+            }
+          }
+          gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, modelMat));
+          gl.uniformMatrix4fv(this.uModel, false, modelMat);
           gl.uniform1f(this.uRoughness, d.roughness ?? 0.65);
           gl.uniform1f(this.uIsPipe, isPipe ? 1.0 : 0.0);
           if (d.glTex) {
@@ -1342,12 +1371,43 @@
           } else {
             gl.uniform1f(this.uHasTex, 0.0);
           }
-          if (hoveredNodeName && d.nodeName === hoveredNodeName) {
+          if (d.ledUnitIdx >= 0) {
+            const dev = hpDevs[d.ledUnitIdx];
+            const sysSt = Number(dev?.telemetry?.sys_run_state);
+            const alarm = Boolean(dev?.telemetry?.alarm_active);
+            const isFault = sysSt === 8 || Number(dev?.telemetry?.sys_fault_level) >= 2;
+            const isStandby = sysSt === 4 || sysSt === 7;
+            const run = dev ? ([2, 5, 6].includes(sysSt) || (!Number.isFinite(sysSt) && dev.running !== false)) : d.ledUnitIdx < 8;
+            if (isFault) {
+              const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * 6.0));
+              gl.uniform4f(this.uBaseColor, 0.878, 0.365, 0.380, 1.0);
+              gl.uniform3f(this.uEmissive, 0.878 * pulse, 0.365 * pulse, 0.380 * pulse);
+            } else if (alarm) {
+              const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * 6.0));
+              gl.uniform4f(this.uBaseColor, 0.949, 0.549, 0.157, 1.0);
+              gl.uniform3f(this.uEmissive, 0.949 * pulse, 0.549 * pulse, 0.157 * pulse);
+            } else if (isStandby) {
+              gl.uniform4f(this.uBaseColor, 0.416, 0.792, 0.639, 1.0);
+              gl.uniform3f(this.uEmissive, 0.145, 0.277, 0.224);
+            } else if (run) {
+              gl.uniform4f(this.uBaseColor, 0.235, 0.812, 0.416, 1.0);
+              gl.uniform3f(this.uEmissive, 0.21, 0.73, 0.37);
+            } else {
+              gl.uniform4f(this.uBaseColor, 0.541, 0.588, 0.639, 1.0);
+              gl.uniform3f(this.uEmissive, 0.0, 0.0, 0.0);
+            }
+          } else if (hoveredNodeName && d.nodeName === hoveredNodeName) {
             gl.uniform4f(this.uBaseColor, Math.min(1.25, d.baseColor[0] * 1.18), Math.min(1.3, d.baseColor[1] * 1.24), Math.min(1.35, d.baseColor[2] * 1.3), d.baseColor[3]);
             gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08, d.emissive[1] + 0.28, d.emissive[2] + 0.42);
           } else if (hoveredNodeName && d.nodeName && d.nodeName.startsWith("Bldg_")) {
             gl.uniform4f(this.uBaseColor, d.baseColor[0] * 0.72, d.baseColor[1] * 0.72, d.baseColor[2] * 0.76, d.baseColor[3]);
             gl.uniform3fv(this.uEmissive, d.emissive);
+          } else if (isPipe && pipeLook === "glass") {
+            gl.uniform4f(this.uBaseColor, d.baseColor[0], d.baseColor[1], d.baseColor[2], 0.24);
+            gl.uniform3f(this.uEmissive, d.baseColor[0] * 0.16, d.baseColor[1] * 0.16, d.baseColor[2] * 0.16);
+          } else if (isPipe && pipeLook === "cut") {
+            gl.uniform4f(this.uBaseColor, d.baseColor[0], d.baseColor[1], d.baseColor[2], 0.54);
+            gl.uniform3f(this.uEmissive, d.baseColor[0] * 0.55, d.baseColor[1] * 0.55, d.baseColor[2] * 0.55);
           } else {
             gl.uniform4fv(this.uBaseColor, d.baseColor);
             gl.uniform3fv(this.uEmissive, d.emissive);
@@ -1367,14 +1427,15 @@
       role: "TENANT_ADMIN",
       customerId: null,
       token: null,
-      dashboardId: "dash-inst-001",
+      dashboardId: "inst-sx5h-campus",
       navStack: [],
       dashboards: [],
       config: null,
       previewConfig: null, // Live L1 JSON Patch preview config
       runtimeCtx: null,    // Dynamic scope, siteAttrs, semantic roles, capabilities & telemetryDict
-      activeSceneId: "scene-park-001",
-      activeModelType: "splat",
+      activeSceneId: "scene-sx5h-campus",
+      activeModelType: "glb",
+      libTrackFilter: "all",
       telemetry: {},
       alarms: [],
       trendHistory: [],
@@ -1391,11 +1452,13 @@
       lastMouse: { x: 0, y: 0 },
       hitBoxes: [],
       showPipes: true,
+      pipeLookMode: "solid",
+      isolatedEquipKey: null,
     };
 
     const glCanvasEl = document.getElementById("glCanvas");
-    const splatRenderer = new WebGLSplatRenderer(glCanvasEl);
-    const glbRenderer = new WebGLGlbRenderer(splatRenderer.gl, glCanvasEl);
+    const glCtx = glCanvasEl.getContext("webgl2", { antialias: true, alpha: true });
+    const glbRenderer = new WebGLGlbRenderer(glCtx, glCanvasEl);
     const sandboxFrames = new Map(); // frameKey -> { iframe, sig }
     let _toastTimer = null;
 
@@ -2231,29 +2294,42 @@
       const scene = getCurrentScene();
       if (!scene) return;
       const maxLru = getActiveConfig()?.scene3d?.lruMaxScenes || 3;
-      splatRenderer.setMaxLru(maxLru);
       glbRenderer.setMaxLru(maxLru);
-      const url = scene.modelUrl || scene.splatUrl;
-      const isGlb = scene.modelType === "glb" || (url && url.toLowerCase().endsWith(".glb"));
-      state.activeModelType = isGlb ? "glb" : "splat";
+      const url = scene.modelUrl;
+      state.activeModelType = "glb";
       const pipeBtn = document.getElementById("btnTogglePipes");
-      if (isGlb) {
-        const entry = await glbRenderer.loadGlb(url);
-        if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(1)}k 面`;
-        if (pipeBtn) {
-          pipeBtn.style.display = glbRenderer.hasActivePipes() ? "inline-flex" : "none";
+      const entry = await glbRenderer.loadGlb(url);
+      if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(1)}k 面`;
+      if (pipeBtn) {
+        pipeBtn.style.display = glbRenderer.hasActivePipes() ? "inline-flex" : "none";
+        pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
+        pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
+        pipeBtn.onclick = () => {
+          state.showPipes = !state.showPipes;
           pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
           pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
-          pipeBtn.onclick = () => {
-            state.showPipes = !state.showPipes;
-            pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
-            pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
+        };
+      }
+      state.isolatedEquipKey = null;
+      const lookBar = document.getElementById("chillerPipeLookBar");
+      const exitIso = document.getElementById("btnExitIsolate");
+      if (exitIso) exitIso.style.display = "none";
+      if (lookBar) {
+        const isChiller = String(url || "").includes("tianjiao") || String(state.dashboardId || "").includes("chiller");
+        lookBar.style.display = isChiller ? "inline-flex" : "none";
+        lookBar.querySelectorAll("[data-pipe-look]").forEach((btn) => {
+          const active = btn.dataset.pipeLook === state.pipeLookMode;
+          btn.style.background = active ? "#0284c7" : "transparent";
+          btn.style.color = active ? "#f8fafc" : "#94a3b8";
+          btn.onclick = () => {
+            state.pipeLookMode = btn.dataset.pipeLook;
+            lookBar.querySelectorAll("[data-pipe-look]").forEach((b2) => {
+              const on = b2.dataset.pipeLook === state.pipeLookMode;
+              b2.style.background = on ? "#0284c7" : "transparent";
+              b2.style.color = on ? "#f8fafc" : "#94a3b8";
+            });
           };
-        }
-      } else {
-        if (pipeBtn) pipeBtn.style.display = "none";
-        const entry = await splatRenderer.loadSplat(url);
-        if (entry) document.getElementById("splatInfoBadge").textContent = `3DGS · ${(entry.totalRaw / 1000).toFixed(0)}k 点`;
+        });
       }
       renderSceneControls();
     }
@@ -2334,37 +2410,51 @@
       const all = state.widgetLibrary || [];
       if (cntEl) cntEl.textContent = String(all.length);
       if (!libEl) return;
-      const filtered = q
-        ? all.filter((lib) => `${lib.title || ""} ${lib.plugin_id || ""} ${(lib.manifest?.requiredRoles || []).join(" ")}`.toLowerCase().includes(q))
-        : all;
+      const trackFilter = state.libTrackFilter || "all";
+      const filtered = all.filter((lib) => {
+        const kind = lib.kind || (String(lib.plugin_id || "").startsWith("l1:") ? "l1_declarative" : "l2_widget");
+        if (trackFilter !== "all" && kind !== trackFilter) return false;
+        if (!q) return true;
+        return `${lib.title || ""} ${lib.category || ""} ${lib.plugin_id || ""} ${(lib.manifest?.requiredRoles || []).join(" ")}`.toLowerCase().includes(q);
+      });
 
       libEl.innerHTML = filtered.length
         ? filtered.map((lib) => {
+            const kind = lib.kind || (String(lib.plugin_id || "").startsWith("l1:") ? "l1_declarative" : "l2_widget");
+            const kindTag = kind === "l1_declarative" ? "L1 标准卡" : "L2 沙箱微件";
+            const cat = lib.category || (kind === "l1_declarative" ? "标准声明式" : "诊断微件");
             const roles = (lib.manifest?.requiredRoles || []).join(" · ") || "通用语义角色";
             const slotLabel = (lib.slot || lib.manifest?.defaultSlot) === "right" ? "右侧栏" : "左侧栏";
             return `
               <div class="widget-lib-card">
                 <div class="widget-thumb-wrap">
                   ${buildWidgetThumbnailSvg(lib)}
-                  <span class="widget-thumb-badge">${slotLabel}</span>
+                  <span class="widget-thumb-badge">${escapeHtml(kindTag)} · ${slotLabel}</span>
                 </div>
                 <div style="padding:8px 10px;display:flex;flex-direction:column;gap:5px;">
-                  <div style="font-size:12px;font-weight:700;color:#f8fafc;">${escapeHtml(lib.title)}</div>
-                  <div style="font-size:10px;color:#94a3b8;">语义绑定：${escapeHtml(roles)}</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <div style="font-size:12px;font-weight:700;color:#f8fafc;">${escapeHtml(lib.title)}</div>
+                    <span style="font-size:10px;color:#38bdf8;white-space:nowrap;">${escapeHtml(cat)}</span>
+                  </div>
+                  <div style="font-size:10px;color:#94a3b8;">语义角色：${escapeHtml(roles)}</div>
                   <button data-lib-install="${escapeHtml(lib.plugin_id)}" class="btn-green" style="width:100%;padding:5px 8px;font-size:11px;font-weight:600;margin-top:2px;">＋ 一键安装到本屏</button>
                 </div>
               </div>`;
           }).join("")
-        : `<div style="font-size:12px;color:#64748b;padding:12px 4px;">${all.length ? "未找到匹配的微件" : "组件库暂无微件，可在右侧 AI 构建后点击「⬆ 沉淀复用」加入"}</div>`;
+        : `<div style="font-size:12px;color:#64748b;padding:12px 4px;">${all.length ? "未找到匹配的微件" : "微件库加载中..."}</div>`;
 
       libEl.querySelectorAll("[data-lib-install]").forEach((b) => {
         b.onclick = async () => {
           try {
-            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/widget-library/install`, {
+            const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/widget-library/install`, {
               method: "POST",
               body: JSON.stringify({ plugin_id: b.dataset.libInstall }),
             });
-            showToast(`已将「${res.title}」安装到当前客户大屏并自动绑定语义角色`);
+            if (res.track === "l1_declarative") {
+              const detail = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/config`);
+              state.config = detail.configuration;
+            }
+            showToast(`已将「${res.title}」安装到当前大屏并自动绑定语义角色`);
             await loadStudioArtifacts();
           } catch (err) {
             showToast(`安装失败：${err.message}`, true);
@@ -2397,8 +2487,8 @@
         }
 
         const [detail, runtimeCtx] = await Promise.all([
-          api(`/api/dashboard/${encodeURIComponent(resolvedId)}`),
-          api(`/api/dashboard/${encodeURIComponent(resolvedId)}/runtime-context`),
+          api(`/api/energy/topologies/${encodeURIComponent(resolvedId)}/config`),
+          api(`/api/energy/topologies/${encodeURIComponent(resolvedId)}/runtime-context`),
         ]);
         state.dashboardId = detail.id;
         state.config = detail.configuration;
@@ -2426,20 +2516,455 @@
       }
     }
 
-    function renderSceneControls() {
-      const cfg = getActiveConfig();
-      const bar = document.getElementById("sceneSwitcher");
-      if (!cfg || (cfg.scene3d?.scenes?.length || 0) <= 1) { bar.innerHTML = ""; return; }
-      bar.innerHTML = cfg.scene3d.scenes
-        .map((s) => `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${escapeHtml(s.id)}">${escapeHtml(s.name)}</button>`)
-        .join("");
-      bar.querySelectorAll("button").forEach((b) => {
-        b.onclick = async () => {
-          state.activeSceneId = b.dataset.scene;
-          state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
-          await loadActiveSceneSplat();
+    const BUILTIN_TRANSITIONS = [
+      {
+        id: "env-monitoring", builtin: true, domain: "env",
+        name: "环境检测 · AIoT 全域感知智能装配",
+        badge: "ENV-AIOT MATRIX · 智能环境感知装配",
+        subtitle: "多光谱传感探头机械臂校准 · 洁净采样产线 · 无人采样车与无人机协同巡检",
+        palette: { bg: "#021318", primary: "#10b981", secondary: "#06b6d4", accent: "#38bdf8", glow: "#34d399" },
+        actors: { roboticArms: 2, engineers: 2, agvCarts: 3, forklifts: 1, conveyorLines: 2, axialFans: 4, drones: 2, aiNeuralHub: true },
+        stages: ["01 · 全域环境网格扫描与采样产线就位", "02 · 机械臂探头装配 · AGV/叉车/无人机协同采样", "03 · 采样风机启旋 · AI 多维环境感知物联网并网"],
+        iotTags: ["PM2.5/VOC 激光阵列", "温湿度/压差传感", "水质余氯探头", "LoRaWAN 5G 边缘网关", "AI 空气品质预测"]
+      },
+      {
+        id: "factory-energy", builtin: true, domain: "factory",
+        name: "工厂节能 · AI 零碳智造产线装配",
+        badge: "SMART FACTORY AI · 工业产线与节能装配",
+        subtitle: "柔性智造产线推进 · 四机械臂激光总装 · 智能叉车与磁轨 AGV 物流协同",
+        palette: { bg: "#070d1d", primary: "#f59e0b", secondary: "#38bdf8", accent: "#22c55e", glow: "#fbbf24" },
+        actors: { roboticArms: 4, engineers: 2, agvCarts: 4, forklifts: 2, conveyorLines: 2, axialFans: 4, drones: 1, aiNeuralHub: true },
+        stages: ["01 · 数字产线解构与磁轨物流网络激活", "02 · 六轴机械臂总装 · 叉车举升储能模组", "03 · 余热风机满转 · AI 负荷预测与工业物联网同步"],
+        iotTags: ["IE5 永磁变频产线", "AGV 激光 SLAM 调度", "空压与余热回收站", "OPC-UA / TSN 总线", "AI 削峰填谷寻优"]
+      },
+      {
+        id: "hvac-system", builtin: true, domain: "hvac",
+        name: "空调系统 · AI 智慧冷热源机房装配",
+        badge: "HVAC TWIN AI · 冷热源机群智能装配",
+        subtitle: "涡旋热泵模块产线组立 · 机械臂吊装压缩机 · 轴流风机群与板换水力联锁",
+        palette: { bg: "#030b1c", primary: "#38bdf8", secondary: "#818cf8", accent: "#fb923c", glow: "#22d3ee" },
+        actors: { roboticArms: 3, engineers: 2, agvCarts: 2, forklifts: 2, conveyorLines: 2, axialFans: 6, drones: 1, aiNeuralHub: true },
+        stages: ["01 · 冷热源机房 BIM 骨架与水力管廊校准", "02 · 机械臂吊装涡旋模块 · 叉车就位板式换热器", "03 · 轴流风机群启旋 · Modbus 40051 与 AI 群控并网"],
+        iotTags: ["30RBRQ 涡旋热泵群", "板换 ΔT 水力包络", "变频离心泵 & 电动阀", "Modbus RTU 遥测同步", "AI 群控 COP 寻优"]
+      }
+    ];
+    state.transitionCfg = { version: 1, enabled: true, durationMs: 3000, triggerOnInitialEnter: true, triggerOnSceneSwitch: true, selectionMode: "cycle", activeAnimationId: "hvac-system", sceneBindings: {}, customAnimations: [] };
+    state.transCycleIdx = 0;
+    let _portalRaf = 0;
+    let _portalResolve = null;
+
+    function getAllTransitions() {
+      return [...BUILTIN_TRANSITIONS, ...(state.transitionCfg.customAnimations || [])];
+    }
+    function pickTransitionSpec(targetId, overrideSpec = null) {
+      if (overrideSpec) return overrideSpec;
+      const all = getAllTransitions();
+      const cfg = state.transitionCfg;
+      if (cfg.selectionMode === "fixed") return all.find((a) => a.id === cfg.activeAnimationId) || all[0];
+      if (cfg.selectionMode === "scene-map") {
+        if (String(targetId || "").includes("chiller")) return all.find((a) => a.id === "hvac-system") || all[0];
+        if (String(targetId || "").includes("campus")) return all.find((a) => a.id === "env-monitoring") || all[0];
+      }
+      const picked = all[state.transCycleIdx % all.length] || all[0];
+      state.transCycleIdx += 1;
+      return picked;
+    }
+    // Shared WebGL2 3D PBR + Laser Slicer + Volumetric Glow Engine for Standalone Studio
+    let _sharedAssemblyGl = null;
+    function getStandaloneAssemblyGl() {
+      if (_sharedAssemblyGl) return _sharedAssemblyGl;
+      const c = document.createElement("canvas");
+      const gl = c.getContext("webgl2", { antialias: true, alpha: false });
+      if (!gl) return null;
+      const comp = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
+      const link = (vs, fs) => {
+        const p = gl.createProgram(), v = comp(gl.VERTEX_SHADER, vs), f = comp(gl.FRAGMENT_SHADER, fs);
+        if (!v || !f) return null;
+        gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+        return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+      };
+      const floorProg = link(
+        `#version 300 es
+         precision highp float; in vec3 aPos; in vec3 aNorm; uniform mat4 uVp; out vec3 vW;
+         void main(){ vW = aPos; gl_Position = uVp * vec4(aPos, 1.0); }`,
+        `#version 300 es
+         precision highp float; in vec3 vW; uniform float uTime, uProg; uniform vec3 uBg, uPri, uSec, uGlow; out vec4 o;
+         void main(){
+           vec2 xz = vW.xz; float d = length(xz);
+           vec2 gs = abs(fract(xz/0.75-0.5)-0.5)/max(fwidth(xz/0.75),vec2(0.001));
+           vec2 gm = abs(fract(xz/3.0-0.5)-0.5)/max(fwidth(xz/3.0),vec2(0.001));
+           float ls = 1.0 - min(min(gs.x, gs.y), 1.0), lm = 1.0 - min(min(gm.x, gm.y), 1.0);
+           float w1 = exp(-abs(d - mod(uTime*7.2, 18.0))*2.2) + exp(-abs(d - mod(uTime*7.2+9.0, 18.0))*2.6);
+           float trk = max(step(abs(xz.y),5.15)*exp(-abs(abs(xz.x)-6.6)*9.0), step(abs(xz.x),6.75)*exp(-abs(abs(xz.y)-5.0)*9.0));
+           vec3 col = uBg*1.15 + uPri*(ls*0.12 + lm*0.42) + uSec*trk*0.75 + uGlow*(w1*0.52 + exp(-abs(d-4.4)*5.5)*0.58);
+           o = vec4(mix(uBg, col, exp(-d*d*0.0026)), 1.0);
+         }`
+      );
+      const meshProg = link(
+        `#version 300 es
+         precision highp float; in vec3 aPos; in vec3 aNorm; uniform mat4 uVp, uModel; out vec3 vW, vN;
+         void main(){ vec4 wp = uModel*vec4(aPos,1.0); vW = wp.xyz; vN = normalize(mat3(uModel)*aNorm); gl_Position = uVp*wp; }`,
+        `#version 300 es
+         precision highp float; in vec3 vW, vN; uniform vec3 uEye, uAlb, uRim; uniform float uEmis, uSliceY, uUseS, uTime; out vec4 o;
+         void main(){
+           vec3 N = normalize(vN), V = normalize(uEye - vW), L1 = normalize(vec3(0.55,0.88,0.48));
+           float d1 = max(dot(N,L1),0.0), spec = pow(max(dot(N,normalize(L1+V)),0.0),46.0)*0.75;
+           float fr = pow(1.0 - max(dot(N,V),0.0), 2.25);
+           vec3 lit = uAlb*(mix(vec3(0.08,0.13,0.24),vec3(0.38,0.52,0.72),N.y*0.5+0.5)*0.72 + d1*0.85) + vec3(spec) + uRim*fr*0.78 + uAlb*uEmis;
+           float a = 1.0;
+           if(uUseS > 0.5){
+             float dy = vW.y - uSliceY;
+             if(abs(dy) < 0.16) lit = mix(lit, vec3(0.95,1.0,1.0)+uRim*1.4, (1.0-abs(dy)/0.16)*0.95);
+             else if(dy > 0.16){ lit = uRim*(0.4 + 0.6*fr + 0.3*(0.5+0.5*sin(vW.y*30.0-uTime*20.0))); a = 0.28 + 0.25*fr; }
+           }
+           o = vec4(lit, a);
+         }`
+      );
+      if (!floorProg || !meshProg) return null;
+      const mkVao = (prog, arr) => {
+        const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+        const pL = gl.getAttribLocation(prog, "aPos"), nL = gl.getAttribLocation(prog, "aNorm");
+        if (pL >= 0) { gl.enableVertexAttribArray(pL); gl.vertexAttribPointer(pL, 3, gl.FLOAT, false, 24, 0); }
+        if (nL >= 0) { gl.enableVertexAttribArray(nL); gl.vertexAttribPointer(nL, 3, gl.FLOAT, false, 24, 12); }
+        gl.bindVertexArray(null); return { vao, count: arr.length / 6 };
+      };
+      const boxV = [];
+      for (const [n, fv] of [[[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],[[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]],[[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],[[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]],[[1,0,0],[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]]],[[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]]]) {
+        for (const p of [fv[0],fv[1],fv[2],fv[0],fv[2],fv[3]]) boxV.push(...p, ...n);
+      }
+      const cylV = [];
+      for (let i = 0; i < 18; i++) {
+        const a0 = i/18*Math.PI*2, a1 = (i+1)/18*Math.PI*2, c0 = Math.cos(a0)*.5, s0 = Math.sin(a0)*.5, c1 = Math.cos(a1)*.5, s1 = Math.sin(a1)*.5;
+        const n0 = [Math.cos(a0),0,Math.sin(a0)], n1 = [Math.cos(a1),0,Math.sin(a1)];
+        cylV.push(c0,-.5,s0,...n0, c1,-.5,s1,...n1, c1,.5,s1,...n1, c0,-.5,s0,...n0, c1,.5,s1,...n1, c0,.5,s0,...n0);
+        cylV.push(0,.5,0,0,1,0, c0,.5,s0,0,1,0, c1,.5,s1,0,1,0, 0,-.5,0,0,-1,0, c1,-.5,s1,0,-1,0, c0,-.5,s0,0,-1,0);
+      }
+      const ringV = [];
+      for (let i = 0; i < 24; i++) for (let j = 0; j < 8; j++) {
+        const pt = (u, v) => { const cu=Math.cos(u),su=Math.sin(u),cv=Math.cos(v),sv=Math.sin(v),r=.5+.055*cv; return [[r*cu,.055*sv,r*su],[cv*cu,sv,cv*su]]; };
+        const a=pt(i/24*6.283,j/8*6.283), b=pt((i+1)/24*6.283,j/8*6.283), d=pt((i+1)/24*6.283,(j+1)/8*6.283), e=pt(i/24*6.283,(j+1)/8*6.283);
+        for (const x of [a,b,d,a,d,e]) ringV.push(...x[0], ...x[1]);
+      }
+      const R = 36;
+      _sharedAssemblyGl = {
+        canvas: c, gl, floorProg, meshProg,
+        floorPrim: mkVao(floorProg, [-R,0,-R,0,1,0, -R,0,R,0,1,0, R,0,R,0,1,0, -R,0,-R,0,1,0, R,0,R,0,1,0, R,0,-R,0,1,0]),
+        boxPrim: mkVao(meshProg, boxV), cylPrim: mkVao(meshProg, cylV), ringPrim: mkVao(meshProg, ringV),
+      };
+      return _sharedAssemblyGl;
+    }
+
+    function hexRgb3(hex) {
+      const n = parseInt(String(hex || "#38bdf8").replace("#", "").padEnd(6, "0").slice(0, 6), 16) || 0x38bdf8;
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+    function m4TRS(tx,ty,tz, rx,ry,rz, sx,sy,sz) {
+      const cx=Math.cos(rx),sxr=Math.sin(rx),cy=Math.cos(ry),syr=Math.sin(ry),cz=Math.cos(rz),szr=Math.sin(rz);
+      return new Float32Array([
+        (cy*cz+syr*sxr*szr)*sx, (cx*szr)*sx, (-syr*cz+cy*sxr*szr)*sx, 0,
+        (-cy*szr+syr*sxr*cz)*sy, (cx*cz)*sy, (syr*szr+cy*sxr*cz)*sy, 0,
+        (syr*cx)*sz, (-sxr)*sz, (cy*cx)*sz, 0, tx, ty, tz, 1
+      ]);
+    }
+    function m4Seg(a, b, d) {
+      const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2], len=Math.hypot(dx,dy,dz)||.001, ux=dx/len, uy=dy/len, uz=dz/len;
+      let rx=0, rz=1; if(Math.abs(uz)>.92){ rx=1; rz=0; }
+      let xx=uy*rz, xy=uz*rx-ux*rz, xz=-uy*rx, xl=Math.hypot(xx,xy,xz)||1; xx/=xl; xy/=xl; xz/=xl;
+      return new Float32Array([xx*d,xy*d,xz*d,0, ux*len,uy*len,uz*len,0, (xx*uy-xy*ux)*d,(xy*uz-xz*uy)*d,(xz*ux-xx*uz)*d,0, (a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,1]);
+    }
+
+    function drawCinematicAssemblyFrame(ctx2d, w, h, spec, p, elapsed, sparks, loopMode = false) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pw = Math.floor(w * dpr), ph = Math.floor(h * dpr);
+      const diveT = Math.min(1, Math.max(0, p / 0.28));
+      const punchT = p > 0.82 ? Math.pow(2, 10 * ((p - 0.82) / 0.18 - 1)) : 0;
+      const yaw = loopMode ? elapsed * 0.5 : (-1.25 + p * 2.45);
+      const pitch = loopMode ? 0.35 : (0.68 * (1 - diveT) + 0.29 * diveT + punchT * 0.12);
+      const dist = loopMode ? 10.6 : (16.8 * (1 - diveT) + 10.2 * diveT - punchT * 6.8);
+      const ty = loopMode ? 1.65 : (1.35 + 0.45 * diveT + punchT * 2.1);
+      const fov = ((loopMode ? 48 : 48 + 22 * punchT) * Math.PI) / 180;
+      const eye = [Math.cos(pitch) * Math.sin(yaw) * dist, Math.max(0.8, ty + Math.sin(pitch) * dist), Math.cos(pitch) * Math.cos(yaw) * dist];
+      const vp = mat4Mul(mat4Perspective(fov, w / h, 0.25, 140), mat4LookAt(eye, [0, ty, 0], [0, 1, 0]));
+
+      const glEng = getStandaloneAssemblyGl();
+      const weldPairs = [], fanTops = [], iotSrc = [];
+      const hubPos = [0, 5.15 + 0.16 * Math.sin(elapsed * 2.8), 0];
+
+      if (glEng) {
+        const { gl, canvas, floorProg, meshProg, floorPrim, boxPrim, cylPrim, ringPrim } = glEng;
+        if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+        const bg = hexRgb3(spec.palette.bg), pri = hexRgb3(spec.palette.primary), sec = hexRgb3(spec.palette.secondary), acc = hexRgb3(spec.palette.accent), glow = hexRgb3(spec.palette.glow);
+        const steel = [0.16, 0.22, 0.33], light = [0.64, 0.74, 0.86], amb = [0.96, 0.62, 0.08];
+        gl.viewport(0, 0, pw, ph); gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+        gl.useProgram(floorProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(floorProg, "uVp"), false, vp);
+        gl.uniform1f(gl.getUniformLocation(floorProg, "uTime"), elapsed);
+        gl.uniform1f(gl.getUniformLocation(floorProg, "uProg"), p);
+        gl.uniform3fv(gl.getUniformLocation(floorProg, "uBg"), bg);
+        gl.uniform3fv(gl.getUniformLocation(floorProg, "uPri"), pri);
+        gl.uniform3fv(gl.getUniformLocation(floorProg, "uSec"), sec);
+        gl.uniform3fv(gl.getUniformLocation(floorProg, "uGlow"), glow);
+        gl.bindVertexArray(floorPrim.vao); gl.drawArrays(gl.TRIANGLES, 0, floorPrim.count);
+
+        gl.useProgram(meshProg); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniformMatrix4fv(gl.getUniformLocation(meshProg, "uVp"), false, vp);
+        gl.uniform3fv(gl.getUniformLocation(meshProg, "uEye"), eye);
+        gl.uniform1f(gl.getUniformLocation(meshProg, "uTime"), elapsed);
+        gl.uniform1f(gl.getUniformLocation(meshProg, "uSliceY"), 0.05 + (1 - Math.pow(1 - Math.min(1, p * 1.28), 3)) * 4.6);
+        const uMod = gl.getUniformLocation(meshProg, "uModel"), uAlb = gl.getUniformLocation(meshProg, "uAlb"), uRim = gl.getUniformLocation(meshProg, "uRim"), uEm = gl.getUniformLocation(meshProg, "uEmis"), uSl = gl.getUniformLocation(meshProg, "uUseS");
+        const draw = (pr, m, alb, rim = glow, em = 0.12, sl = false) => {
+          gl.uniformMatrix4fv(uMod, false, m); gl.uniform3fv(uAlb, alb); gl.uniform3fv(uRim, rim); gl.uniform1f(uEm, em); gl.uniform1f(uSl, sl ? 1 : 0);
+          gl.bindVertexArray(pr.vao); gl.drawArrays(gl.TRIANGLES, 0, pr.count);
         };
+
+        draw(boxPrim, m4TRS(0,0.14,0, 0,0,0, 7.2,0.28,4.6), steel, pri, 0.14);
+        draw(boxPrim, m4TRS(0,0.29,0, 0,0,0, 6.85,0.04,4.25), pri, glow, 0.65);
+        const domKey = String(spec.domain || "hvac");
+        if (domKey.startsWith("env")) {
+          const drop0 = Math.max(0, 1 - p * 1.65) * 1.4;
+          draw(cylPrim, m4TRS(0, 1.45 + drop0, 0, 0, elapsed * 1.8, 0, 0.72, 2.35, 0.72), steel, pri, 0.28, true);
+          draw(ringPrim, m4TRS(0, 2.55 + drop0, 0, 0.18 * Math.sin(elapsed * 2.4), elapsed * 3.2, 0, 2.35, 1, 2.35), pri, glow, 0.92);
+          iotSrc.push([0, 2.6, 0]);
+          for (const [ix, iz] of [[-2.05, -0.95], [2.05, -0.95], [-2.05, 0.95], [2.05, 0.95]]) {
+            const drop = Math.max(0, 1 - p * 1.6) * 1.45;
+            draw(cylPrim, m4TRS(ix, 1.02 + drop, iz, 0, 0, 0, 1.28, 1.42, 1.28), light, sec, 0.24, true);
+            draw(ringPrim, m4TRS(ix, 1.38 + drop, iz, 0, 0, 0, 1.36, 1, 1.36), pri, glow, 0.78);
+            fanTops.push([ix, 1.76 + drop, iz]);
+            iotSrc.push([ix, 1.72, iz]);
+          }
+        } else if (domKey.startsWith("factory")) {
+          for (let ix = -1; ix <= 1; ix++) {
+            const drop = Math.max(0, 1 - p * 1.6) * 1.5;
+            draw(boxPrim, m4TRS(ix * 2.05, 1.12 + drop, -0.82, 0, 0, 0, 1.52, 1.62, 1.16), steel, pri, 0.22, true);
+            draw(boxPrim, m4TRS(ix * 2.05, 1.28 + drop, -0.22, 0, 0, 0, 1.18, 0.56, 0.06), sec, glow, 0.74, true);
+            draw(boxPrim, m4TRS(ix * 2.05, 1.04 + drop, 0.88, 0, 0, 0, 1.46, 1.44, 1.04), light, acc, 0.24, true);
+            for (let bBar = -0.36; bBar <= 0.37; bBar += 0.36) {
+              draw(boxPrim, m4TRS(ix * 2.05 + bBar, 1.08 + drop, 1.42, 0, 0, 0, 0.12, 1.02, 0.05), pri, glow, 0.85, true);
+            }
+            fanTops.push([ix * 2.05, 1.96 + drop, -0.82], [ix * 2.05, 1.78 + drop, 0.88]);
+            iotSrc.push([ix * 2.05, 1.9, -0.82], [ix * 2.05, 1.75, 0.88]);
+          }
+        } else {
+          for (let ix = -1; ix <= 1; ix++) for (let iz = -0.78; iz <= 0.79; iz += 1.56) {
+            const drop = Math.max(0, 1 - p * 1.6) * 1.5;
+            draw(boxPrim, m4TRS(ix * 1.85, 1.05 + drop, iz, 0,0,0, 1.38,1.48,1.08), steel, pri, 0.16, true);
+            draw(boxPrim, m4TRS(ix * 1.85, 1.32 + drop, iz, 0,0,0, 1.42,0.12,1.12), pri, glow, 0.58, true);
+            fanTops.push([ix * 1.85, 1.84 + drop, iz]);
+            iotSrc.push([ix * 1.85, 1.8, iz]);
+          }
+          draw(cylPrim, m4Seg([-3.2, 0.58, 0], [3.2, 0.58, 0], 0.22), [0.08, 0.68, 0.98], glow, 0.68);
+          draw(cylPrim, m4Seg([-3.2, 0.88, 0], [3.2, 0.88, 0], 0.22), [0.98, 0.52, 0.12], amb, 0.64);
+        }
+        // Overhead Gantry Crane
+        for (const sx of [-5.3, 5.3]) {
+          for (const sz of [-2.6, 2.6]) draw(boxPrim, m4TRS(sx, 2.25, sz, 0,0,0, 0.24,4.5,0.24), steel, sec, 0.1);
+          draw(boxPrim, m4TRS(sx, 4.5, 0, 0,0,0, 0.28,0.28,5.5), light, pri, 0.2);
+        }
+        draw(boxPrim, m4TRS(Math.sin(elapsed * 1.5) * 2.1, 4.72, 0, 0,0,0, 0.56,0.26,5.4), amb, glow, 0.42);
+        // Axial Turbines
+        fanTops.slice(0, spec.actors?.axialFans || 4).forEach(([fx, fy, fz], fi) => {
+          draw(cylPrim, m4TRS(fx, fy + 0.1, fz, 0,0,0, 0.92,0.22,0.92), steel, glow, 0.22);
+          draw(ringPrim, m4TRS(fx, fy + 0.22, fz, 0,0,0, 0.94,1,0.94), pri, glow, 0.85);
+          for (let b = 0; b < 8; b++) {
+            const a = elapsed * 18 + fi + b * Math.PI / 4;
+            draw(boxPrim, m4TRS(fx + Math.cos(a)*0.24, fy + 0.15, fz + Math.sin(a)*0.24, 0.32, -a, 0, 0.36,0.03,0.11), light, glow, 0.45);
+          }
+        });
+        // Conveyor Lines
+        for (let li = 0; li < (spec.actors?.conveyorLines || 2); li++) {
+          const zl = li === 0 ? -3.55 : 3.55, dir = li === 0 ? 1 : -1;
+          draw(boxPrim, m4TRS(0, 0.32, zl, 0,0,0, 12.2,0.18,1.06), steel, sec, 0.15);
+          for (let m = 0; m < 4; m++) {
+            const u = (elapsed * 0.32 + m * 0.25) % 1;
+            draw(boxPrim, m4TRS(dir * (-5.4 + u * 10.8), 0.66, zl, 0,0,0, 0.86,0.48,0.72), u > 0.45 ? pri : light, glow, u > 0.45 ? 0.55 : 0.15);
+          }
+        }
+        // 6-Axis Robotic Arms
+        [[-4.25,-1.65,-1.85,-0.65],[4.25,-1.65,1.85,-0.65],[-4.25,1.65,-1.85,0.65],[4.25,1.65,1.85,0.65]].slice(0, spec.actors?.roboticArms || 3).forEach(([bx,bz,tx,tz], ai) => {
+          const s = Math.sin(elapsed * 3.6 + ai * 1.6), c2 = Math.cos(elapsed * 2.9 + ai);
+          const sh = [bx, 0.56, bz], el = [bx*0.74+s*0.24, 2.28+0.26*c2, bz*0.76+c2*0.22], wr = [tx*1.28+s*0.38, 1.78+0.28*s, tz*1.12+c2*0.32], wp = [tx*0.92+s*0.32, 1.18+0.22*c2, tz*0.88+c2*0.25];
+          weldPairs.push(wr, wp);
+          draw(cylPrim, m4TRS(bx,0.24,bz, 0,elapsed,0, 1.0,0.48,1.0), steel, acc, 0.2);
+          draw(cylPrim, m4Seg(sh, el, 0.32), amb, glow, 0.34);
+          draw(cylPrim, m4Seg(el, wr, 0.22), pri, glow, 0.48);
+        });
+        // Forklifts + AGVs + Exoskeleton Engineers + Gyroscopic Core
+        for (let fk = 0; fk < (spec.actors?.forklifts || 2); fk++) {
+          const sd = fk === 0 ? -1 : 1, fx = sd * (5.6 - (0.5 + 0.5 * Math.sin(elapsed * 1.8 + fk)) * 1.4), fz = sd * -2.15;
+          draw(boxPrim, m4TRS(fx,0.36,fz, 0,0,0, 1.22,0.46,0.86), amb, glow, 0.32);
+          draw(boxPrim, m4TRS(fx - sd * 1.02, 0.45 + 0.85 * (0.5 + 0.5 * Math.sin(elapsed * 2.9 + fk)), fz, 0,0,0, 0.62,0.58,0.62), pri, glow, 0.6);
+        }
+        for (let ci = 0; ci < (spec.actors?.agvCarts || 3); ci++) {
+          const a = elapsed * 0.8 + ci * 2.1;
+          draw(boxPrim, m4TRS(Math.cos(a)*6.2, 0.18, Math.sin(a)*4.8, 0,-a,0, 0.98,0.24,0.7), sec, glow, 0.65);
+        }
+        for (let ei = 0; ei < (spec.actors?.engineers || 2); ei++) {
+          const ex = Math.sin(elapsed * 0.85 + ei * 2.1) * 3.4, ez = ei === 0 ? 4.35 : -4.35;
+          draw(boxPrim, m4TRS(ex, 0.92, ez, 0,0,0, 0.28,0.54,0.36), light, pri, 0.25);
+          draw(cylPrim, m4TRS(ex, 1.34, ez, 0,0,0, 0.26,0.26,0.26), glow, glow, 0.95);
+        }
+        draw(ringPrim, m4TRS(hubPos[0],hubPos[1],hubPos[2], elapsed*1.9, elapsed*1.1, 0.4, 2.05,1,2.05), pri, glow, 0.95);
+        draw(ringPrim, m4TRS(hubPos[0],hubPos[1],hubPos[2], -elapsed*1.5, 0.8, elapsed*2.1, 1.58,1,1.58), sec, glow, 0.95);
+        draw(ringPrim, m4TRS(hubPos[0],hubPos[1],hubPos[2], 0.6, -elapsed*2.5, -elapsed*1.3, 1.15,1,1.15), acc, glow, 0.95);
+        gl.bindVertexArray(null); gl.flush();
+        ctx2d.drawImage(canvas, 0, 0, w, h);
+      } else {
+        ctx2d.fillStyle = spec.palette.bg || "#030b1c"; ctx2d.fillRect(0, 0, w, h);
+      }
+
+      // Additive Volumetric Plasma Arcs + Sparks + Fiber Comets
+      ctx2d.save();
+      ctx2d.globalCompositeOperation = "lighter";
+      for (let i = 0; i + 1 < weldPairs.length; i += 2) {
+        const wPt = projectPoint(vp, weldPairs[i][0], weldPairs[i][1], weldPairs[i][2], w, h);
+        const tPt = projectPoint(vp, weldPairs[i+1][0], weldPairs[i+1][1], weldPairs[i+1][2], w, h);
+        if (wPt && tPt && p < 0.94) {
+          if (sparks.length < 160 && Math.random() < 0.8) {
+            const a = Math.random() * 6.283, sp = 2.5 + Math.random() * 5;
+            sparks.push({ x: weldPairs[i+1][0], y: weldPairs[i+1][1], z: weldPairs[i+1][2], vx: Math.cos(a)*sp, vy: 2+Math.random()*4.5, vz: Math.sin(a)*sp, life: 0 });
+          }
+          ctx2d.strokeStyle = spec.palette.glow; ctx2d.lineWidth = 4; ctx2d.beginPath(); ctx2d.moveTo(wPt.sx, wPt.sy); ctx2d.lineTo(tPt.sx, tPt.sy); ctx2d.stroke();
+          ctx2d.strokeStyle = "#ffffff"; ctx2d.lineWidth = 1.5; ctx2d.beginPath(); ctx2d.moveTo(wPt.sx, wPt.sy); ctx2d.lineTo((wPt.sx+tPt.sx)/2+(Math.random()-.5)*10, (wPt.sy+tPt.sy)/2+(Math.random()-.5)*10); ctx2d.lineTo(tPt.sx, tPt.sy); ctx2d.stroke();
+        }
+      }
+      for (let s = sparks.length - 1; s >= 0; s--) {
+        const sp = sparks[s]; sp.life += 0.016; if (sp.life > 0.38) { sparks.splice(s, 1); continue; }
+        const p0 = projectPoint(vp, sp.x, sp.y, sp.z, w, h);
+        sp.x += sp.vx * 0.016; sp.y += sp.vy * 0.016; sp.z += sp.vz * 0.016; sp.vy -= 12 * 0.016;
+        if (sp.y < 0.04) { sp.y = 0.04; sp.vy = Math.abs(sp.vy) * 0.45; }
+        const p1 = projectPoint(vp, sp.x, sp.y, sp.z, w, h);
+        if (p0 && p1) { ctx2d.strokeStyle = spec.palette.glow; ctx2d.lineWidth = 2.2; ctx2d.beginPath(); ctx2d.moveTo(p0.sx, p0.sy); ctx2d.lineTo(p1.sx, p1.sy); ctx2d.stroke(); }
+      }
+      const hScr = projectPoint(vp, hubPos[0], hubPos[1], hubPos[2], w, h);
+      if (hScr) {
+        const g = ctx2d.createRadialGradient(hScr.sx, hScr.sy, 2, hScr.sx, hScr.sy, Math.min(w, h) * 0.15);
+        g.addColorStop(0, "rgba(255,255,255,0.92)"); g.addColorStop(0.3, spec.palette.glow + "aa"); g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx2d.fillStyle = g; ctx2d.beginPath(); ctx2d.arc(hScr.sx, hScr.sy, Math.min(w, h) * 0.15, 0, Math.PI * 2); ctx2d.fill();
+        iotSrc.forEach((s3, idx) => {
+          const sp = projectPoint(vp, s3[0], s3[1], s3[2], w, h); if (!sp) return;
+          const cx = (sp.sx + hScr.sx) * 0.5, cy = Math.min(sp.sy, hScr.sy) - 36, t = (elapsed * 1.5 + idx * 0.21) % 1, inv = 1 - t;
+          ctx2d.strokeStyle = spec.palette.primary + "33"; ctx2d.lineWidth = 1; ctx2d.beginPath(); ctx2d.moveTo(sp.sx, sp.sy); ctx2d.quadraticCurveTo(cx, cy, hScr.sx, hScr.sy); ctx2d.stroke();
+          ctx2d.fillStyle = "#ffffff"; ctx2d.beginPath(); ctx2d.arc(inv*inv*sp.sx+2*inv*t*cx+t*t*hScr.sx, inv*inv*sp.sy+2*inv*t*cy+t*t*hScr.sy, 3, 0, Math.PI * 2); ctx2d.fill();
+        });
+      }
+      ctx2d.restore();
+    }
+
+    let _portalMuted = false;
+    function startPortalSciFiAudio(durationMs = 3000) {
+      if (_portalMuted) return () => {};
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return () => {};
+        const ac = new AC();
+        const dur = Math.max(1.2, durationMs / 1000);
+        const now = ac.currentTime;
+        const master = ac.createGain();
+        master.gain.setValueAtTime(0.11, now);
+        master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        master.connect(ac.destination);
+        const sub = ac.createOscillator();
+        sub.type = "sawtooth";
+        sub.frequency.setValueAtTime(62, now);
+        sub.frequency.exponentialRampToValueAtTime(148, now + dur * 0.72);
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(240, now);
+        lp.frequency.exponentialRampToValueAtTime(1250, now + dur * 0.8);
+        sub.connect(lp); lp.connect(master);
+        sub.start(now); sub.stop(now + dur);
+        [0.12, 0.98, 2.05].forEach((offset, idx) => {
+          if (offset >= dur) return;
+          const ping = ac.createOscillator();
+          const g = ac.createGain();
+          ping.type = "triangle";
+          ping.frequency.setValueAtTime(520 + idx * 240, now + offset);
+          ping.frequency.exponentialRampToValueAtTime(1040 + idx * 320, now + offset + 0.22);
+          g.gain.setValueAtTime(0.08, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
+          ping.connect(g); g.connect(master);
+          ping.start(now + offset); ping.stop(now + offset + 0.3);
+        });
+        return () => { try { ac.close(); } catch (_) {} };
+      } catch (_) {
+        return () => {};
+      }
+    }
+
+    function playSmartAssemblyOverlay(labelText, spec, durationMs = 3000) {
+      const ov = document.getElementById("sciFiPortalOverlay");
+      const cvs = document.getElementById("smartAssemblyCanvas");
+      if (!ov || !cvs) return Promise.resolve();
+      cancelAnimationFrame(_portalRaf);
+      ov.classList.remove("fading");
+      ov.classList.add("active");
+      document.getElementById("sciFiPortalBadge").textContent = spec.badge;
+      document.getElementById("sciFiPortalLabel").textContent = labelText || spec.name;
+      document.getElementById("sciFiPortalSub").textContent = `${spec.name} — ${spec.subtitle}`;
+      document.getElementById("sciFiPortalTags").innerHTML = (spec.iotTags || []).map((t) => `<span class="badge" style="color:#bae6fd;">● ${escapeHtml(t)}</span>`).join("");
+      const muteBtn = document.getElementById("btnMutePortal");
+      if (muteBtn) {
+        muteBtn.textContent = _portalMuted ? "🔇 静音" : "🔊 音效";
+        muteBtn.onclick = () => {
+          _portalMuted = !_portalMuted;
+          muteBtn.textContent = _portalMuted ? "🔇 静音" : "🔊 音效";
+          if (_portalMuted && stopAudio) stopAudio();
+        };
+      }
+      let stopAudio = startPortalSciFiAudio(durationMs);
+      const ctx = cvs.getContext("2d");
+      const t0 = performance.now();
+      const sparks = [];
+      return new Promise((resolve) => {
+        const finish = () => {
+          cancelAnimationFrame(_portalRaf);
+          if (stopAudio) { stopAudio(); stopAudio = null; }
+          ov.classList.add("fading");
+          setTimeout(() => { ov.classList.remove("active", "fading"); }, 280);
+          resolve();
+        };
+        _portalResolve = finish;
+        document.getElementById("btnSkipPortal").onclick = finish;
+        const step = (now) => {
+          const elapsed = (now - t0) / 1000;
+          const p = Math.min(1, (now - t0) / Math.max(1200, durationMs));
+          const pct = Math.round(p * 100);
+          document.getElementById("sciFiPortalPct").textContent = `${pct}% · ${Math.max(0, (durationMs - (now - t0)) / 1000).toFixed(2)}s`;
+          document.getElementById("sciFiPortalBar").style.width = `${pct}%`;
+          const sIdx = p < 0.34 ? 0 : p < 0.74 ? 1 : 2;
+          document.getElementById("sciFiPortalStages").innerHTML = (spec.stages || []).map((st, idx) => `<div style="padding:5px 9px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid ${idx === sIdx ? spec.palette.glow : '#1e293b'};color:${idx <= sIdx ? '#f8fafc' : '#64748b'};font-weight:${idx === sIdx ? '700' : '400'};">${idx < sIdx ? '✓ ' : ''}${escapeHtml(st)}</div>`).join("");
+          const rect = cvs.getBoundingClientRect();
+          const w = Math.max(300, Math.floor(rect.width)), h = Math.max(200, Math.floor(rect.height));
+          if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+          drawCinematicAssemblyFrame(ctx, w, h, spec, p, elapsed, sparks, false);
+          if (now - t0 >= durationMs) finish();
+          else _portalRaf = requestAnimationFrame(step);
+        };
+        _portalRaf = requestAnimationFrame(step);
       });
+    }
+
+    async function triggerSciFiPortal(targetDashId, labelText) {
+      const cfg = state.transitionCfg || {};
+      const spec = pickTransitionSpec(targetDashId);
+      state.cam.targetDist = Math.max(2.8, state.cam.dist * 0.55);
+      const animPromise = cfg.enabled !== false ? playSmartAssemblyOverlay(`正在装配跃迁 · ${labelText || targetDashId}`, spec, cfg.durationMs || 3000) : Promise.resolve();
+      await loadDashboard(targetDashId, { pushHistory: true });
+      state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0; state.cam.targetDist = 6.4;
+      await animPromise;
+    }
+
+    function renderSceneControls() {
+      const warpBtn = document.getElementById("btnPortalWarp");
+      if (warpBtn) {
+        const isCampus = state.dashboardId.includes("campus") || state.activeSceneId.includes("campus");
+        const peerDash = state.dashboards.find((d) => d.kind === "instance" && (isCampus ? d.id.includes("chiller") : d.id.includes("campus")));
+        const targetId = peerDash?.id || (isCampus ? "inst-sx5h-chiller" : "inst-sx5h-campus");
+        warpBtn.textContent = isCampus ? "🌀 进入冷热机柜组" : "🏥 返回五院院区总览";
+        warpBtn.onclick = () => triggerSciFiPortal(targetId, isCampus ? "风冷热泵冷热机柜组" : "山西省第五人民医院 · 院区冷热源总览");
+      }
       renderOverlays();
     }
 
@@ -2538,11 +3063,11 @@
     async function loadStudioArtifacts() {
       if (!state.dashboardId) return;
       try {
-        state.codeOverrides = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides`);
+        state.codeOverrides = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/overrides`);
         if (state.role === "TENANT_ADMIN") {
           const [cRevs, lRevs, wLib] = await Promise.all([
-            api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/revisions`),
-            api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/revisions`),
+            api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/revisions`),
+            api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/revisions`),
             api("/api/ai-studio/widget-library"),
           ]);
           state.codeRevisions = cRevs;
@@ -2581,7 +3106,7 @@
           </div>`;
         document.getElementById("btnApplyL1").onclick = async () => {
           try {
-            const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
+            const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
               method: "POST",
               body: JSON.stringify({ patch: p.patch, summary: p.summary, confirmed: true }),
             });
@@ -2631,7 +3156,7 @@
       }
       document.getElementById("btnApplyL2").onclick = async () => {
         try {
-          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/apply`, {
+          const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/apply`, {
             method: "POST",
             body: JSON.stringify({ slot: p.slot, file_path: p.file_path, title: p.title, source_code: p.source_code, summary: p.summary, manifest: p.manifest }),
           });
@@ -2689,7 +3214,7 @@
       });
       savedEl.querySelectorAll("[data-wc-del]").forEach((b) => {
         b.onclick = async () => {
-          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
+          await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(b.dataset.wcDel)}`, { method: "DELETE" });
           showToast("已移除微件");
           await loadStudioArtifacts();
         };
@@ -2711,7 +3236,7 @@
 
       revEl.querySelectorAll("[data-l1-rb]").forEach((b) => {
         b.onclick = async () => {
-          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/rollback`, {
+          const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/rollback`, {
             method: "POST",
             body: JSON.stringify({ target_revision: Number(b.dataset.l1Rb), reason: "UI rollback" }),
           });
@@ -2723,7 +3248,7 @@
       });
       revEl.querySelectorAll("[data-wc-rb-rev]").forEach((b) => {
         b.onclick = async () => {
-          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
+          await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
             method: "POST",
             body: JSON.stringify({ file_path: b.dataset.wcRbFile, target_revision: Number(b.dataset.wcRbRev) }),
           });
@@ -2740,14 +3265,7 @@
     state.hoveredBuilding = null;
     state.lastCam = { eye: [0, 3, 6], invVP: null, w: 1, h: 1 };
 
-    // Real 3D building volumes measured from hospital_campus.splat (normalized model space)
-    const CAMPUS_BUILDINGS = [
-      { id: "bldg-main", name: "中央核心主楼（门诊 / 住院大楼）", min: [-0.85, -0.12, -1.45], max: [1.45, 0.85, 2.35], color: [0.22, 0.74, 0.97], hex: "#38bdf8", hint: "点击聚焦整栋核心主楼", targetSceneId: null },
-      { id: "bldg-nw-energy", name: "西北冷热源能源楼", min: [-2.65, -0.12, -2.85], max: [-0.45, 0.85, -1.35], color: [0.29, 0.87, 0.50], hex: "#4ade80", hint: "点击进入冷热源热泵机房 ↗", targetSceneId: "scene-chiller-001" },
-      { id: "bldg-west-sub", name: "西侧高压配电综合楼", min: [-2.85, -0.12, -0.95], max: [-1.75, 0.55, 1.85], color: [0.98, 0.75, 0.14], hex: "#fbbf24", hint: "点击进入高压配电室 ↗", targetSceneId: "scene-substation-001" },
-      { id: "bldg-ne-aux", name: "东北设备副楼", min: [1.40, -0.12, -2.85], max: [2.85, 0.72, -1.85], color: [0.75, 0.52, 0.99], hex: "#c084fc", hint: "点击聚焦东北设备副楼", targetSceneId: null },
-      { id: "bldg-se-wing", name: "东南南翼辅楼", min: [2.15, -0.12, 0.45], max: [2.90, 0.60, 2.35], color: [0.22, 0.74, 0.97], hex: "#38bdf8", hint: "点击聚焦东南南翼辅楼", targetSceneId: null },
-    ];
+
 
     function mat4Invert(m) {
       const inv = new Float32Array(16);
@@ -2805,12 +3323,7 @@
       const { eye, invVP, w, h } = state.lastCam;
       const ray = screenToWorldRay(mx, my, w, h, invVP, eye);
       if (!ray) return null;
-      let candidates = [];
-      if (state.activeModelType === "glb") {
-        candidates = glbRenderer.getActiveBuildings();
-      } else if (state.activeSceneId.includes("hospital")) {
-        candidates = CAMPUS_BUILDINGS;
-      }
+      const candidates = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
       let best = null, bestT = Infinity;
       for (const b of candidates) {
         const t = rayIntersectsAABB(ray.o, ray.d, b.min, b.max);
@@ -2835,16 +3348,10 @@
       const mvp = mat4Mul(proj, view);
       state.lastCam = { eye, invVP: mat4Invert(mvp), w, h };
 
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
       const hbldg = state.hoveredBuilding;
-      const splatHighlight = (hbldg && state.activeModelType !== "glb")
-        ? { min: hbldg.min, max: hbldg.max, color: [hbldg.color[0], hbldg.color[1], hbldg.color[2], 0.34 + 0.14 * pulse] }
-        : null;
-
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
-      if (state.activeModelType === "glb") glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes);
-      else splatRenderer.render(proj, view, glW, glH, splatHighlight);
+      glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes, state.pipeLookMode, state.isolatedEquipKey);
 
       const ctx = hud.getContext("2d");
       ctx.clearRect(0, 0, w, h);
@@ -2963,7 +3470,7 @@
           }
           const act = hb.proxy.onClickAction;
           if (act?.type === "navigate_dashboard" && act.targetDashboardId) {
-            loadDashboard(act.targetDashboardId, { pushHistory: true, overrideSceneId: act.targetSceneId || null });
+            triggerSciFiPortal(act.targetDashboardId, hb.cleanLabel);
           } else {
             const [px, py, pz] = proxyToModelSpace(hb.proxy);
             state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz; state.cam.targetDist = 4.6;
@@ -2973,12 +3480,21 @@
       }
       const bldg = raycastSceneBuilding(mx, my);
       if (bldg) {
-        if (bldg.targetSceneId) {
-          state.activeSceneId = bldg.targetSceneId;
+        if (bldg.targetDashboardId) {
           state.hoveredBuilding = null;
-          state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0; state.cam.targetDist = 6.2;
-          loadActiveSceneSplat();
-          showToast(`已从「${bldg.name}」进入内部实景`);
+          triggerSciFiPortal(bldg.targetDashboardId, "风冷热泵冷热机柜组");
+        } else if (bldg.hmiRole) {
+          state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
+          state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
+          state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
+          state.cam.targetDist = 3.2;
+          const devs = roleDevices(bldg.hmiRole);
+          const dev = devs[bldg.hmiIndex || 0] || devs[0];
+          if (dev) {
+            openDeviceDrawer(dev.id, dev.displayName || bldg.name);
+          } else {
+            showToast(`已聚焦设备：${bldg.name}`);
+          }
         } else {
           state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
           state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
@@ -3001,10 +3517,8 @@
     };
 
     const DEFAULT_SCENE_CATALOG = [
-      { id: "scene-glb-park-001", name: "园区综合能源站 GLB 孪生场景" },
-      { id: "scene-park-001", name: "全园冷热源拓扑总览场景" },
-      { id: "scene-hospital-001", name: "院区风冷热泵机房场景" },
-      { id: "scene-chiller-001", name: "热泵水力与防冻环路场景" }
+      { id: "scene-sx5h-campus", name: "山西省第五人民医院 · 院区冷热源总览 (GLB)" },
+      { id: "scene-chiller-unit", name: "风冷热泵冷热机柜组 (GLB · HMI Schema)" }
     ];
 
     async function safeApiOrNull(url, options = {}) {
@@ -3061,29 +3575,6 @@
           updated_time: Date.now(),
         });
       });
-
-      if (!out.length) {
-        const tbDashUrl = isTenant
-          ? "/api/tenant/dashboards?pageSize=100&page=0"
-          : `/api/customer/${encodeURIComponent(state.customerId || "customer-001")}/dashboards?pageSize=100&page=0`;
-        const tbPage = await safeApiOrNull(tbDashUrl);
-        (tbPage?.data || []).forEach((d) => {
-          const did = typeof d.id === "string" ? d.id : d.id?.id;
-          const assignedCid = d.assignedCustomers?.[0]?.customerId?.id || d.assignedCustomers?.[0]?.customerId || null;
-          const isTpl = d.kind === "template" || Boolean(d.readonly) || String(d.title || "").startsWith("[模板]");
-          pushRow({
-            id: did,
-            tenant_id: state.tenantId,
-            customer_id: assignedCid || (isTenant ? null : state.customerId),
-            title: d.title || d.name || did,
-            kind: isTpl ? "template" : "instance",
-            readonly: isTpl,
-            source_template_id: d.sourceTemplateId || null,
-            revision: Number(d.revision || 1),
-            updated_time: Number(d.createdTime || Date.now()),
-          });
-        });
-      }
       return out;
     }
 
@@ -3115,10 +3606,10 @@
               const sid = normId(s);
               const sname = s.label || s.name || sid;
               const regions = [
-                { id: sid, name: `${sname} · 全区总览`, defaultSceneId: "scene-glb-park-001" },
+                { id: sid, name: `${sname} · 院区冷热源总览`, defaultSceneId: "scene-sx5h-campus" },
                 ...subAssets.map((sub) => {
                   const rid = normId(sub);
-                  return { id: rid, name: sub.label || sub.name || rid, defaultSceneId: "scene-glb-park-001" };
+                  return { id: rid, name: sub.label || sub.name || rid, defaultSceneId: "scene-chiller-unit" };
                 }),
               ];
               return { id: sid, name: sname, deviceCount: devs.length, regions };
@@ -3181,8 +3672,13 @@
 
     async function enterDesignDashboard(dashId) {
       document.getElementById("tenantConsole").style.display = "none";
+      const cfg = state.transitionCfg || {};
+      const spec = pickTransitionSpec(dashId);
+      const label = dashId.includes("chiller") ? "风冷热泵冷热机柜组" : "山西省第五人民医院 · 院区冷热源总览";
+      const animP = cfg.enabled !== false && cfg.triggerOnInitialEnter !== false ? playSmartAssemblyOverlay(`正在进入 · ${label}`, spec, cfg.durationMs || 3000) : Promise.resolve();
       await loadDashboard(dashId);
       if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+      await animP;
     }
 
     function renderTemplatesView() {
@@ -3196,8 +3692,9 @@
           </div>
           <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${escapeHtml(t.title)}</div>
           <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">零设备 ID 耦合，声明式区域卡片 + 语义角色契约；派生客户实例时按所选场站分区自动完成拓扑挂接。</div>
-          <div style="display:flex;gap:8px;margin-top:12px;">
+          <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
             <button class="btn-primary" style="flex:1;" data-tpl-use="${escapeHtml(t.id)}">基于此模板新建大屏</button>
+            <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">📂 模板资源/SKILL</button>
             <button data-tpl-prev="${escapeHtml(t.id)}">预览骨架</button>
           </div>
         </div>`).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
@@ -3208,7 +3705,87 @@
       grid.querySelectorAll("[data-tpl-prev]").forEach((b) => {
         b.onclick = () => enterDesignDashboard(b.dataset.tplPrev);
       });
+      grid.querySelectorAll("[data-tpl-files]").forEach((b) => {
+        b.onclick = () => openTemplateFilesModal(b.dataset.tplFiles, b.dataset.tplTitle);
+      });
     }
+
+    async function openTemplateFilesModal(templateId, title) {
+      const modal = document.getElementById("tplFilesModal");
+      const listEl = document.getElementById("tplFilesList");
+      const headEl = document.getElementById("tplFilePreviewHead");
+      const bodyEl = document.getElementById("tplFilePreviewBody");
+      document.getElementById("tplFilesModalTitle").textContent = `📂 模板资源与 SKILL 套件 · ${title || templateId}`;
+      modal.style.display = "flex";
+      listEl.innerHTML = `<div style="color:#94a3b8;font-size:12px;padding:8px;">正在加载模板文件清单...</div>`;
+      bodyEl.textContent = "加载中...";
+      try {
+        const res = await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files`);
+        const files = res?.data?.files || [];
+        const loadItem = async (f) => {
+          listEl.querySelectorAll("[data-fname]").forEach((el) => {
+            el.style.borderColor = el.dataset.fname === f.name ? "#38bdf8" : "#1e293b";
+            el.style.background = el.dataset.fname === f.name ? "rgba(14,165,233,0.16)" : "rgba(15,23,42,0.7)";
+          });
+          headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · ${escapeHtml(f.kind)} · ${(Number(f.size || 0) / 1024).toFixed(1)} KB</span>`;
+          if (f.kind === "pdf" || f.kind === "glb") {
+            const linkUrl = f.downloadUrl || (f.kind === "pdf" ? "/docs/30RBRQ065-750VHS-manual.pdf" : "/models/tianjiao.glb");
+            bodyEl.innerHTML = `<div style="padding:12px;color:#cbd5e1;">二进制资源文件：<strong>${escapeHtml(f.name)}</strong><br/><br/><a href="${escapeHtml(linkUrl)}" target="_blank" rel="noreferrer" style="color:#38bdf8;">↗ 在新窗口打开或下载该资源</a></div>`;
+            return;
+          }
+          bodyEl.textContent = "正在读取文件内容...";
+          const cRes = await api(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/files/content?name=${encodeURIComponent(f.name)}`);
+          bodyEl.textContent = cRes?.data?.content ?? "";
+        };
+        listEl.innerHTML = files.map((f) => {
+          const isSkill = /SKILL\.md|^references\/|README-母本|^models\//.test(f.name);
+          const badgeColor = isSkill ? "#f59e0b" : f.kind === "json" ? "#38bdf8" : "#4ade80";
+          const badgeText = isSkill ? "SKILL套件" : (f.kind || "FILE").toUpperCase();
+          return `<button data-fname="${escapeHtml(f.name)}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid #1e293b;background:rgba(15,23,42,0.7);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#e2e8f0;">${escapeHtml(f.name)}</span>
+            <span style="font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid ${badgeColor};color:${badgeColor};flex:none;">${badgeText}</span>
+          </button>`;
+        }).join("");
+        listEl.querySelectorAll("[data-fname]").forEach((btn) => {
+          btn.onclick = () => {
+            const found = files.find((x) => x.name === btn.dataset.fname);
+            if (found) loadItem(found);
+          };
+        });
+        const firstDoc = files.find((x) => x.name === "SKILL.md") || files.find((x) => x.kind !== "glb") || files[0];
+        if (firstDoc) await loadItem(firstDoc);
+      } catch (err) {
+        bodyEl.textContent = `读取模板文件失败：${err.message}`;
+      }
+    }
+    document.getElementById("btnCloseTplFiles")?.addEventListener("click", () => {
+      document.getElementById("tplFilesModal").style.display = "none";
+    });
+    document.getElementById("btnDrawerIsolate")?.addEventListener("click", () => {
+      if (!activeDrawerDeviceId) return;
+      let nodeKey = null;
+      const mHp = /^dev-chiller-00([1-9])$/.exec(activeDrawerDeviceId);
+      if (mHp) nodeKey = mHp[1];
+      else if (activeDrawerDeviceId === "dev-inv-001") nodeKey = "立式管道离心泵";
+      else if (activeDrawerDeviceId === "dev-inv-002") nodeKey = "立式管道离心泵_2";
+      else if (activeDrawerDeviceId === "dev-plc-001") nodeKey = "PLC控制柜";
+      else if (activeDrawerDeviceId === "dev-plc-002") nodeKey = "PLC控制柜_2";
+      if (!nodeKey) return;
+      state.isolatedEquipKey = state.isolatedEquipKey === nodeKey ? null : nodeKey;
+      const exitBtn = document.getElementById("btnExitIsolate");
+      if (exitBtn) {
+        exitBtn.style.display = state.isolatedEquipKey ? "inline-flex" : "none";
+        exitBtn.textContent = state.isolatedEquipKey ? `✕ 退出隔离 (${state.isolatedEquipKey}#)` : "✕ 退出隔离";
+      }
+      const isoBtn = document.getElementById("btnDrawerIsolate");
+      if (isoBtn) isoBtn.textContent = state.isolatedEquipKey ? "✕ 退出隔离" : "⌖ 单体隔离";
+    });
+    document.getElementById("btnExitIsolate")?.addEventListener("click", () => {
+      state.isolatedEquipKey = null;
+      document.getElementById("btnExitIsolate").style.display = "none";
+      const isoBtn = document.getElementById("btnDrawerIsolate");
+      if (isoBtn) isoBtn.textContent = "⌖ 单体隔离";
+    });
 
     function renderCustomersView() {
       const grid = document.getElementById("customerGrid");
@@ -3269,7 +3846,7 @@
       grid.querySelectorAll("[data-del-dash]").forEach((b) => {
         b.onclick = async () => {
           const delRes = await safeApiOrNull(`/api/energy/topologies/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
-          if (!delRes) await api(`/api/dashboard/${encodeURIComponent(b.dataset.delDash)}`, { method: "DELETE" });
+          
           showToast("已删除大屏实例");
           await openTenantConsole("customer-dashboards");
         };
@@ -3323,13 +3900,99 @@
       }
     }
 
+    let _miniTransRaf = 0;
+    function renderTransitionSettingsGrid() {
+      cancelAnimationFrame(_miniTransRaf);
+      const cfg = state.transitionCfg;
+      document.getElementById("transEnabledChk").checked = cfg.enabled !== false;
+      document.getElementById("transDurationInput").value = cfg.durationMs || 3000;
+      document.getElementById("transModeSelect").value = cfg.selectionMode || "cycle";
+      const all = getAllTransitions();
+      const grid = document.getElementById("transAnimGrid");
+      grid.innerHTML = all.map((a) => {
+        const active = cfg.activeAnimationId === a.id;
+        return `<div class="entity-card" style="border-color:${active ? a.palette.primary : '#1e293b'};padding:0;overflow:hidden;">
+          <div style="position:relative;height:168px;background:#040814;">
+            <canvas data-mini-trans="${escapeHtml(a.id)}" style="width:100%;height:100%;display:block;"></canvas>
+            <div style="position:absolute;top:8px;left:10px;display:flex;gap:6px;">
+              <span class="badge" style="color:${a.palette.glow};border-color:${a.palette.primary};background:rgba(2,6,23,0.82);">${a.builtin ? '内置 WebGL2 主题' : '自定义扩展'}</span>
+              ${active ? '<span class="badge" style="color:#4ade80;background:rgba(2,6,23,0.82);">★ 主选</span>' : ''}
+            </div>
+          </div>
+          <div style="padding:12px 14px;display:flex;flex-direction:column;flex:1;">
+            <div style="font-size:15px;font-weight:700;margin-bottom:4px;color:#f8fafc;">${escapeHtml(a.name)}</div>
+            <div style="font-size:11px;color:#94a3b8;line-height:1.45;flex:1;">${escapeHtml(a.subtitle)}<br/>元素：天车 · 机械臂×${a.actors?.roboticArms||3} · 产线×${a.actors?.conveyorLines||2} · 叉车×${a.actors?.forklifts||2} · AGV×${a.actors?.agvCarts||3} · 工程师×${a.actors?.engineers||2} · 风机×${a.actors?.axialFans||4}</div>
+            <div style="display:flex;gap:6px;margin-top:12px;">
+              <button class="btn-primary" data-prev-trans="${escapeHtml(a.id)}">▶ 全屏 ${(cfg.durationMs||3000)/1000}s 预览</button>
+              <button class="btn-green" style="flex:1;" data-use-trans="${escapeHtml(a.id)}">设为默认</button>
+              ${!a.builtin ? `<button class="btn-red" data-del-trans="${escapeHtml(a.id)}">删</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+      const miniList = Array.from(grid.querySelectorAll("canvas[data-mini-trans]")).map((cvs) => ({
+        cvs, ctx: cvs.getContext("2d"), spec: all.find((x) => x.id === cvs.dataset.miniTrans), sparks: []
+      })).filter((x) => x.ctx && x.spec);
+      const tStart = performance.now();
+      const tickMini = (now) => {
+        if (tenantState.view !== "settings" || document.getElementById("tenantConsole").style.display === "none") return;
+        const el = (now - tStart) / 1000;
+        const p = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(el * 1.1));
+        miniList.forEach((m) => {
+          const r = m.cvs.getBoundingClientRect();
+          if (r.width < 20 || r.height < 20) return;
+          const w = Math.floor(r.width), h = Math.floor(r.height);
+          if (m.cvs.width !== w || m.cvs.height !== h) { m.cvs.width = w; m.cvs.height = h; }
+          drawCinematicAssemblyFrame(m.ctx, w, h, m.spec, p, el, m.sparks, true);
+        });
+        _miniTransRaf = requestAnimationFrame(tickMini);
+      };
+      _miniTransRaf = requestAnimationFrame(tickMini);
+
+      grid.querySelectorAll("[data-prev-trans]").forEach((b) => {
+        b.onclick = () => {
+          const sp = all.find((x) => x.id === b.dataset.prevTrans);
+          if (sp) playSmartAssemblyOverlay(`预览效果 · ${sp.name}`, sp, Number(document.getElementById("transDurationInput").value) || 3000);
+        };
+      });
+      grid.querySelectorAll("[data-use-trans]").forEach((b) => {
+        b.onclick = async () => {
+          state.transitionCfg.selectionMode = "fixed";
+          state.transitionCfg.activeAnimationId = b.dataset.useTrans;
+          await saveTransitionCfgToServer();
+          renderTransitionSettingsGrid();
+        };
+      });
+      grid.querySelectorAll("[data-del-trans]").forEach((b) => {
+        b.onclick = async () => {
+          state.transitionCfg.customAnimations = (state.transitionCfg.customAnimations || []).filter((x) => x.id !== b.dataset.delTrans);
+          await saveTransitionCfgToServer();
+          renderTransitionSettingsGrid();
+        };
+      });
+    }
+    async function saveTransitionCfgToServer() {
+      const tid = state.tenantId || "tenant-001";
+      state.transitionCfg.enabled = document.getElementById("transEnabledChk").checked;
+      state.transitionCfg.durationMs = Math.max(1500, Number(document.getElementById("transDurationInput").value) || 3000);
+      state.transitionCfg.selectionMode = document.getElementById("transModeSelect").value;
+      await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, {
+        method: "POST",
+        body: JSON.stringify({ sceneTransitionConfig: state.transitionCfg }),
+      });
+      showToast("过场动画配置已统一保存至平台服务端属性");
+    }
     async function loadAndRenderSettings() {
       const tid = state.tenantId || "tenant-001";
-      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_base_url,llm_api_key,llm_model`);
+      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_base_url,llm_api_key,llm_model,sceneTransitionConfig`);
       const kv = Object.fromEntries((attrs || []).map((a) => [a.key, a.value]));
       document.getElementById("setLlmBaseUrl").value = kv.llm_base_url || "https://api.deepseek.com/v1";
       document.getElementById("setLlmApiKey").value = kv.llm_api_key || "";
       document.getElementById("setLlmModel").value = kv.llm_model || "deepseek-chat";
+      if (kv.sceneTransitionConfig && typeof kv.sceneTransitionConfig === "object") {
+        state.transitionCfg = { ...state.transitionCfg, ...kv.sceneTransitionConfig };
+      }
+      renderTransitionSettingsGrid();
     }
 
     // Event Wiring
@@ -3341,12 +4004,21 @@
     document.getElementById("btnWidgetLibTab").onclick = toggleWidgetLibDrawer;
     document.getElementById("btnCloseWidgetLib").onclick = () => document.getElementById("widgetLibDrawer").classList.remove("open");
     document.getElementById("wcLibSearch").oninput = () => renderWidgetLibraryDrawer();
+    document.querySelectorAll("#wcLibFilterBar .lib-filter-btn").forEach((btn) => {
+      btn.onclick = () => {
+        state.libTrackFilter = btn.dataset.libFilter || "all";
+        document.querySelectorAll("#wcLibFilterBar .lib-filter-btn").forEach((x) => x.classList.toggle("active", x === btn));
+        renderWidgetLibraryDrawer();
+      };
+    });
+    document.getElementById("btnOpenManual").onclick = () => { document.getElementById("manualModal").style.display = "flex"; };
+    document.getElementById("btnCloseManual").onclick = () => { document.getElementById("manualModal").style.display = "none"; };
     document.getElementById("btnBackNav").onclick = () => { const prev = state.navStack.pop(); if (prev) loadDashboard(prev, { pushHistory: false }); };
     document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
 
     document.getElementById("btnClone").onclick = async () => {
       const targetCust = tenantState.selectedCustomerId || "customer-001";
-      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
+      const res = await api(`/api/energy/scene-templates/${encodeURIComponent(state.dashboardId)}/clone`, {
         method: "POST",
         body: JSON.stringify({ title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`, customer_id: targetCust }),
       });
@@ -3377,7 +4049,7 @@
       const title = document.getElementById("promoteTplTitle").value.trim();
       if (!title) { showToast("请输入新模板名称", true); return; }
       try {
-        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/promote-template`, {
+        const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/promote-template`, {
           method: "POST",
           body: JSON.stringify({ title, description: document.getElementById("promoteTplDesc").value.trim() }),
         });
@@ -3416,7 +4088,7 @@
       btn.disabled = true;
       btn.textContent = "AI 正在分析并构建热预览...";
       try {
-        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/build`, {
+        const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/build`, {
           method: "POST",
           body: JSON.stringify({ prompt, track, slot: "auto" }),
         });
@@ -3476,6 +4148,71 @@
       }
     };
 
+    document.getElementById("btnSaveTransCfg").onclick = () => saveTransitionCfgToServer();
+    let _addTransPreviewRaf = 0;
+    function buildDraftTransitionSpecFromModal() {
+      const dom = document.getElementById("addTransDomain").value || "factory";
+      const name = (document.getElementById("addTransName").value || "自定义智能装配过场").trim();
+      const sub = (document.getElementById("addTransSub").value || "机械臂 · 产线 · 叉车 · AGV · 巡检员 · 风机").trim();
+      const pri = document.getElementById("addTransPri").value || "#a855f7";
+      const sec = document.getElementById("addTransSec").value || "#38bdf8";
+      const glow = document.getElementById("addTransGlow").value || "#c084fc";
+      const arms = Math.min(4, Math.max(1, Number(document.getElementById("addTransArms").value) || 3));
+      const forks = Math.min(2, Math.max(1, Number(document.getElementById("addTransForks").value) || 2));
+      const agvs = Math.min(4, Math.max(1, Number(document.getElementById("addTransAgvs").value) || 3));
+      const fans = Math.min(6, Math.max(1, Number(document.getElementById("addTransFans").value) || 4));
+      return {
+        id: `custom-${Date.now().toString(36)}`,
+        builtin: false,
+        domain: dom,
+        name,
+        badge: `CUSTOM ${dom.toUpperCase()} TWIN · 智能装配引擎`,
+        subtitle: sub,
+        palette: { bg: "#06081a", primary: pri, secondary: sec, accent: "#22c55e", glow },
+        actors: { roboticArms: arms, engineers: 2, agvCarts: agvs, forklifts: forks, conveyorLines: 2, axialFans: fans, drones: 2, aiNeuralHub: true },
+        stages: ["01 · 全息空间坐标与智造产线初始化", "02 · 机械臂/叉车/AGV/巡检员多智能体装配", "03 · 风机满载启旋 · AIoT 数字孪生实时并网"],
+        iotTags: ["AI 视觉引导", "AGV 协同调度", "Modbus/MQTT 网关", "数字孪生并网"]
+      };
+    }
+    function closeAddTransModal() {
+      cancelAnimationFrame(_addTransPreviewRaf);
+      document.getElementById("addTransModal").style.display = "none";
+    }
+    document.getElementById("btnCloseAddTransModal").onclick = closeAddTransModal;
+    document.getElementById("btnCancelAddTrans").onclick = closeAddTransModal;
+    document.getElementById("btnOpenAddTransModal").onclick = () => {
+      const modal = document.getElementById("addTransModal");
+      modal.style.display = "flex";
+      const cvs = document.getElementById("modalAddTransCanvas");
+      const ctx = cvs.getContext("2d");
+      const sparks = [];
+      const tStart = performance.now();
+      cancelAnimationFrame(_addTransPreviewRaf);
+      const loop = (now) => {
+        if (modal.style.display === "none") return;
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 10 && rect.height > 10) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
+          if (cvs.width !== cw || cvs.height !== ch) { cvs.width = cw; cvs.height = ch; }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const elapsed = (now - tStart) / 1000;
+          const p = (elapsed % 3.0) / 3.0;
+          drawSmartAssemblyFrame(ctx, rect.width, rect.height, p, elapsed, buildDraftTransitionSpecFromModal(), sparks);
+        }
+        _addTransPreviewRaf = requestAnimationFrame(loop);
+      };
+      _addTransPreviewRaf = requestAnimationFrame(loop);
+    };
+    document.getElementById("btnConfirmAddTrans").onclick = async () => {
+      const newItem = buildDraftTransitionSpecFromModal();
+      if (!newItem.name) { showToast("请输入过场动画名称", true); return; }
+      state.transitionCfg.customAnimations = [...(state.transitionCfg.customAnimations || []), newItem];
+      state.transitionCfg.activeAnimationId = newItem.id;
+      closeAddTransModal();
+      await saveTransitionCfgToServer();
+      renderTransitionSettingsGrid();
+    };
     document.getElementById("btnSaveSettings").onclick = async () => {
       try {
         const tid = state.tenantId || "tenant-001";
@@ -3506,13 +4243,22 @@
       document.getElementById("consoleUserBadge").textContent = `${session.display_name || session.username || "租户管理员"}`;
       document.getElementById("loginScreen").style.display = "none";
       sessionStorage.setItem("3dngx_session", JSON.stringify(session));
+      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(state.tenantId)}/values/attributes/SERVER_SCOPE?keys=sceneTransitionConfig`);
+      const hit = (attrs || []).find((a) => a.key === "sceneTransitionConfig");
+      if (hit && hit.value && typeof hit.value === "object") state.transitionCfg = { ...state.transitionCfg, ...hit.value };
       if (state.role === "TENANT_ADMIN") {
         const initialView = window.location.pathname === "/templates" ? "templates" : window.location.pathname === "/settings" ? "settings" : "customers";
         await openTenantConsole(initialView);
       } else {
         document.getElementById("tenantConsole").style.display = "none";
-        await loadDashboard(session.default_dashboard_id || "");
+        const targetDash = session.default_dashboard_id || "inst-sx5h-campus";
+        const spec = pickTransitionSpec(targetDash);
+        const animP = state.transitionCfg.enabled !== false && state.transitionCfg.triggerOnInitialEnter !== false
+          ? playSmartAssemblyOverlay("正在进入 · 山西省第五人民医院", spec, state.transitionCfg.durationMs || 3000)
+          : Promise.resolve();
+        await loadDashboard(targetDash);
         if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+        await animP;
       }
     }
 

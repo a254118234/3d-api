@@ -17,9 +17,9 @@ from app.services.simulator_service import energy_simulator
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_INDEX = STATIC_DIR / "index.html"
-SPLATS_DIR = STATIC_DIR / "splats"
-SPLATS_DIR.mkdir(parents=True, exist_ok=True)
 NGX_PUBLIC_MODELS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models")
+NGX_PUBLIC_DOCS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/docs")
+NGX_PUBLIC_PACKS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs")
 
 
 @asynccontextmanager
@@ -53,16 +53,12 @@ app.include_router(tb_core.router)
 app.include_router(tb_energy_ngx.router)
 app.include_router(ai_studio.router)
 app.include_router(ws_telemetry.router)
-app.mount("/assets/splats", StaticFiles(directory=str(SPLATS_DIR)), name="splats")
 if NGX_PUBLIC_MODELS_DIR.exists():
     app.mount("/models", StaticFiles(directory=str(NGX_PUBLIC_MODELS_DIR)), name="public-models")
-
-TIANJIAO_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/天骄科技园.glb")
-
-
-@app.get("/assets/models/tianjiao_park.glb", include_in_schema=False)
-def serve_tianjiao_glb() -> FileResponse:
-    return FileResponse(TIANJIAO_GLB_PATH, media_type="model/gltf-binary")
+if NGX_PUBLIC_DOCS_DIR.exists():
+    app.mount("/docs", StaticFiles(directory=str(NGX_PUBLIC_DOCS_DIR)), name="public-docs")
+if NGX_PUBLIC_PACKS_DIR.exists():
+    app.mount("/template-packs", StaticFiles(directory=str(NGX_PUBLIC_PACKS_DIR)), name="public-template-packs")
 
 
 @app.get("/api/health", tags=["System"])
@@ -92,6 +88,8 @@ def studio_spa_fallback(full_path: str, customer_id: Optional[str] = None) -> Fi
     normalized = full_path.lstrip("/")
     if normalized == "api" or normalized.startswith("api/"):
         raise HTTPException(status_code=404, detail="API endpoint not found")
+    if normalized.startswith("splats/") or normalized.lower().endswith((".splat", ".ply", ".sog", ".ksplat")):
+        raise HTTPException(status_code=404, detail="Gaussian splatting assets are disabled; pure GLB mode active")
 
     candidate = (STATIC_DIR / normalized).resolve()
     if candidate.is_file() and str(candidate).startswith(str(STATIC_DIR)):

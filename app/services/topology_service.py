@@ -231,6 +231,7 @@ DEFAULT_KEYS_BY_TYPE: Dict[str, List[str]] = {
         "alarm_active",
     ],
     "HVAC_PUMP": ["running", "pv_power_kw", "pump_freq", "inverter_temp_c", "alarm_active"],
+    "PLC_CONTROLLER": ["running", "online_slaves", "sys_run_state", "alarm_active"],
     "HVAC_FAN": ["running", "ess_soc_pct", "ess_power_kw", "alarm_active"],
     "ENV_SENSOR": ["irradiance_wm2", "ambient_temp_c", "ambient_temp"],
 }
@@ -363,54 +364,25 @@ def query_tb_fault_codes(
 
 
 def get_scene_catalog() -> List[Dict[str, Any]]:
-    """Return dynamically discovered 3DGS (.splat) and GLB (.glb) base scenes."""
-    base_dir = Path(__file__).resolve().parent.parent
-    splat_dir = base_dir / "static" / "splats"
-    glb_path = Path("/Volumes/Data/workspace/3d-ngx/天骄科技园.glb")
-
-    catalog: List[Dict[str, Any]] = []
-    preset_meta = {
-        "hospital_campus.splat": ("scene-hospital-001", "园区全景实景底图 (3DGS)", [0.0, 28.0, 52.0]),
-        "park_overview.splat": ("scene-park-001", "综合能源总站鸟瞰 (3DGS)", [0.0, 32.0, 56.0]),
-        "chiller_module.splat": ("scene-chiller-001", "冷热源热泵机房实景 (3DGS)", [0.0, 8.5, 18.0]),
-        "substation_room.splat": ("scene-substation-001", "冷热站配电间实景 (3DGS)", [0.0, 7.5, 16.0]),
-    }
-    if splat_dir.exists():
-        for f in sorted(splat_dir.glob("*.splat")):
-            sid, title, cam_pos = preset_meta.get(
-                f.name,
-                (f"scene-{f.stem}", f"{f.stem} 实景模型 (3DGS)", [0.0, 24.0, 45.0]),
-            )
-            catalog.append({
-                "id": sid,
-                "name": title,
-                "modelType": "splat",
-                "splatUrl": f"/assets/splats/{f.name}",
-                "modelUrl": f"/assets/splats/{f.name}",
-                "camera": {"position": cam_pos, "target": [0.0, 1.5, 0.0], "fov": 45.0},
-            })
-    if glb_path.exists():
-        catalog.insert(
-            1 if catalog else 0,
-            {
-                "id": "scene-glb-park-001",
-                "name": "实景冷热站三维模型 (GLB)",
-                "modelType": "glb",
-                "splatUrl": "",
-                "modelUrl": "/assets/models/tianjiao_park.glb",
-                "camera": {"position": [0.0, 26.0, 46.0], "target": [0.0, 1.0, 0.0], "fov": 45.0},
-            },
-        )
-    if not catalog:
-        catalog.append({
-            "id": "scene-park-001",
-            "name": "默认园区三维场景",
-            "modelType": "splat",
-            "splatUrl": "/assets/splats/park_overview.splat",
-            "modelUrl": "/assets/splats/park_overview.splat",
-            "camera": {"position": [0.0, 30.0, 52.0], "target": [0.0, 1.5, 0.0], "fov": 45.0},
-        })
-    return catalog
+    """Return ONLY the 2 focused pure GLB scenes (Fifth People's Hospital Campus & Chiller Cabinet Group)."""
+    return [
+        {
+            "id": "scene-sx5h-campus",
+            "name": "山西省第五人民医院 · 院区冷热源总览 (GLB)",
+            "modelType": "glb",
+            "splatUrl": "",
+            "modelUrl": "/models/shanxi_5th_hospital.glb",
+            "camera": {"position": [0.0, 28.0, 52.0], "target": [0.0, 1.0, 0.0], "fov": 45.0},
+        },
+        {
+            "id": "scene-chiller-unit",
+            "name": "风冷热泵冷热机柜组 (GLB · HMI Schema)",
+            "modelType": "glb",
+            "splatUrl": "",
+            "modelUrl": "/models/tianjiao.glb",
+            "camera": {"position": [0.0, 12.0, 24.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
+        },
+    ]
 
 
 def _load_entity_attrs(conn: sqlite3.Connection) -> Dict[Tuple[str, str], Dict[str, Any]]:
@@ -481,7 +453,7 @@ def get_customer_sites_with_regions(conn: sqlite3.Connection, tenant_id: str, cu
                 "regionLabel": "全区总览",
                 "isFullSite": True,
                 "deviceCount": len(all_devs),
-                "defaultSceneId": s_attrs.get("scene3d_id") or "scene-hospital-001",
+                "defaultSceneId": "scene-sx5h-campus",
             }
         ]
         for ctype, cid in children_map.get(sid, []):
@@ -489,14 +461,14 @@ def get_customer_sites_with_regions(conn: sqlite3.Connection, tenant_id: str, cu
                 c_row = asset_map[cid]
                 c_disp = display_name_of(c_row.get("label"), c_row.get("name"), cid)
                 _, r_devs = _collect_subtree_ids(cid, children_map)
-                c_attrs = attrs.get(("ASSET", cid), {})
+                default_sc = "scene-chiller-unit" if ("hvac" in cid or "热泵" in c_disp or "机柜" in c_disp) else "scene-sx5h-campus"
                 regions.append({
                     "id": cid,
                     "name": f"{c_disp}（{len(r_devs)} 台设备）",
                     "regionLabel": c_disp,
                     "isFullSite": False,
                     "deviceCount": len(r_devs),
-                    "defaultSceneId": c_attrs.get("scene3d_id") or s_attrs.get("scene3d_id") or "scene-hospital-001",
+                    "defaultSceneId": default_sc,
                 })
         sites.append({
             "id": sid,
@@ -505,7 +477,7 @@ def get_customer_sites_with_regions(conn: sqlite3.Connection, tenant_id: str, cu
             "type": s_row["type"],
             "label": s_row["label"],
             "deviceCount": len(all_devs),
-            "defaultSceneId": s_attrs.get("scene3d_id") or "scene-hospital-001",
+            "defaultSceneId": "scene-sx5h-campus",
             "regions": regions,
         })
     return sites
@@ -685,25 +657,27 @@ def auto_bind_instance_to_topology(
             "anchor": [idx * 3.0, 3.5, 0.0],
         })
 
-    rebuilt_scenes: List[Dict[str, Any]] = []
-    for c in catalog:
-        rebuilt_scenes.append({
-            "id": c["id"],
+    chosen_cat = next((c for c in catalog if c["id"] == default_scene), catalog[0])
+    rebuilt_scenes: List[Dict[str, Any]] = [
+        {
+            "id": chosen_cat["id"],
             "assetId": resolved_root_id or resolved_site_id or "asset-root",
-            "name": c["name"],
-            "modelType": c["modelType"],
-            "splatUrl": c["splatUrl"],
-            "modelUrl": c["modelUrl"],
-            "camera": c["camera"],
+            "name": chosen_cat["name"],
+            "modelType": "glb",
+            "splatUrl": "",
+            "modelUrl": chosen_cat["modelUrl"],
+            "camera": chosen_cat["camera"],
             "spatialProxies": copy.deepcopy(proxies),
             "overlays": copy.deepcopy(overlays),
-        })
+        }
+    ]
 
     out["scene3d"] = {
-        "activeSceneId": default_scene,
-        "lruMaxScenes": out.get("scene3d", {}).get("lruMaxScenes", 3),
+        "activeSceneId": chosen_cat["id"],
+        "lruMaxScenes": 2,
         "scenes": rebuilt_scenes,
     }
+    default_scene = chosen_cat["id"]
     out.setdefault("runtime", {})
     out["runtime"]["activeSceneId"] = default_scene
 

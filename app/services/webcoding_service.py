@@ -625,11 +625,47 @@ async def dual_track_ai_build(
 
 
 def list_widget_library(tenant_id: str) -> List[Dict[str, Any]]:
+    from app.services.heat_pump_dictionary import PRESET_DECLARATIVE_L1_WIDGETS, PRESET_HEAT_PUMP_WIDGET_TYPES
+
+    all_presets = list(PRESET_HEAT_PUMP_WIDGET_TYPES) + list(PRESET_DECLARATIVE_L1_WIDGETS)
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM tenant_widget_library WHERE tenant_id = ? ORDER BY updated_time DESC",
             (tenant_id,),
         ).fetchall()
+        existing_ids = {r["plugin_id"] for r in rows}
+        ts = now_ms()
+        missing = [p for p in all_presets if p["plugin_id"] not in existing_ids]
+        if missing:
+            for idx, p in enumerate(missing):
+                mf = dict(p.get("manifest") or {})
+                if p.get("category") and "category" not in mf:
+                    mf["category"] = p["category"]
+                if "kind" not in mf:
+                    mf["kind"] = "l1_declarative" if str(p["plugin_id"]).startswith("l1:") else "l2_widget"
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO tenant_widget_library
+                    (id, tenant_id, plugin_id, title, slot, description, manifest_json, source_code, actor, updated_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'system-preset', ?)
+                    """,
+                    (
+                        f"wlib-preset-{_to_snake_alias(p['plugin_id']).replace(':', '-')}",
+                        tenant_id,
+                        p["plugin_id"],
+                        p["title"],
+                        p["slot"],
+                        p.get("description", ""),
+                        json.dumps(mf, ensure_ascii=False),
+                        p["source_code"],
+                        ts - idx,
+                    ),
+                )
+            rows = conn.execute(
+                "SELECT * FROM tenant_widget_library WHERE tenant_id = ? ORDER BY updated_time DESC",
+                (tenant_id,),
+            ).fetchall()
+
     out: List[Dict[str, Any]] = []
     for r in rows:
         d = dict(r)
@@ -637,7 +673,11 @@ def list_widget_library(tenant_id: str) -> List[Dict[str, Any]]:
             d["manifest"] = json.loads(d.get("manifest_json") or "{}")
         except Exception:
             d["manifest"] = {}
-        d["fqn"] = f"{d['manifest'].get('bundleAlias', 'heat_pump_diagnostics')}.{_to_snake_alias(d['plugin_id'])}"
+        kind = d["manifest"].get("kind") or ("l1_declarative" if str(d["plugin_id"]).startswith("l1:") else "l2_widget")
+        d["manifest"]["kind"] = kind
+        d["kind"] = kind
+        d["category"] = d["manifest"].get("category") or ("标准声明式卡" if kind == "l1_declarative" else "冷热源机理微件")
+        d["fqn"] = f"{d['manifest'].get('bundleAlias', 'heat_pump_diagnostics')}.{_to_snake_alias(d['plugin_id']).replace(':', '_')}"
         out.append(d)
     return out
 
@@ -651,7 +691,7 @@ def publish_override_to_library(
 ) -> Dict[str, Any]:
     """
     Publishes a custom L2 widget to the Tenant Library AND registers it as a native
-    ThingsBoard `widget_type` inside `bundle_alias='heat_pump_diagnostics'`.
+    reusable `tenant_widget_library` inside `bundle_alias='heat_pump_diagnostics'`.
     """
     ts = now_ms()
     with get_conn() as conn:
@@ -674,6 +714,8 @@ def publish_override_to_library(
         except Exception:
             manifest_obj = {}
         manifest_obj.setdefault("bundleAlias", "heat_pump_diagnostics")
+        manifest_obj.setdefault("kind", "l2_widget")
+        manifest_obj.setdefault("category", "定制沙箱微件")
         desc = description.strip() or f"从实例沉淀的无硬编码风冷热泵微件（{ov['title']}）"
 
         conn.execute(
@@ -683,30 +725,6 @@ def publish_override_to_library(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (lid, tenant_id, plugin_id, ov["title"], ov["slot"], desc, json.dumps(manifest_obj, ensure_ascii=False), ov["source_code"], actor, ts),
-        )
-
-        # Mirror 1:1 into ThingsBoard `widget_type`
-        descriptor = {
-            "type": "latest",
-            "sizeX": 6,
-            "sizeY": 4,
-            "resources": [],
-            "templateHtml": "<div class='ngx-tb-sandbox-widget'></div>",
-            "templateCss": "",
-            "controllerScript": ov["source_code"],
-            "settingsSchema": "{}",
-            "dataKeySettingsSchema": "{}",
-            "defaultConfig": json.dumps(
-                {"title": ov["title"], "slot": ov["slot"], "pluginId": plugin_id, "manifest": manifest_obj},
-                ensure_ascii=False,
-            ),
-        }
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO widget_type (id, tenant_id, bundle_alias, alias, name, descriptor, created_time)
-            VALUES (?, ?, 'heat_pump_diagnostics', ?, ?, ?, ?)
-            """,
-            (f"wt-{tb_alias}", tenant_id, tb_alias, ov["title"], json.dumps(descriptor, ensure_ascii=False), ts),
         )
 
     return {"id": lid, "plugin_id": plugin_id, "fqn": f"heat_pump_diagnostics.{tb_alias}", "title": ov["title"], "slot": ov["slot"]}
@@ -719,6 +737,7 @@ def install_library_widget_to_dashboard(
     actor: str,
     slot_override: Optional[str] = None,
 ) -> Dict[str, Any]:
+    list_widget_library(tenant_id)
     with get_conn() as conn:
         lib = conn.execute(
             "SELECT * FROM tenant_widget_library WHERE tenant_id = ? AND plugin_id = ?",
@@ -727,17 +746,96 @@ def install_library_widget_to_dashboard(
         if not lib:
             raise HTTPException(status_code=404, detail=f"Widget plugin '{plugin_id}' not found in library")
         manifest = json.loads(lib["manifest_json"] or "{}")
-    return apply_code_override(
+
+    chosen_slot = slot_override if slot_override in ("left", "right") else lib["slot"]
+    if str(plugin_id).startswith("l1:") or manifest.get("kind") == "l1_declarative":
+        ts = now_ms()
+        raw_spec = dict(manifest.get("widgetSpec") or {})
+        w_type = str(raw_spec.get("type") or str(plugin_id).replace("l1:", ""))
+        with get_conn() as conn:
+            dash = conn.execute("SELECT id, readonly, revision, configuration FROM dashboard WHERE id = ?", (dashboard_id,)).fetchone()
+            if not dash:
+                raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
+            if bool(dash["readonly"]):
+                raise HTTPException(status_code=403, detail="只读基线模板禁止直接修改，请对客户大屏实例安装微件")
+            before_str = dash["configuration"]
+            cfg = json.loads(before_str or "{}")
+            widgets: List[Dict[str, Any]] = list(cfg.get("widgets") or [])
+            same_side = [w for w in widgets if (w.get("slot") or ("right" if (w.get("layout") or {}).get("x", 0) >= 12 else "left")) == chosen_slot]
+            next_y = max([(w.get("layout") or {}).get("y", 0) + (w.get("layout") or {}).get("h", 6) for w in same_side], default=0)
+            wid = f"w-lib-{w_type}-{uuid.uuid4().hex[:4]}"
+            new_widget = {
+                "id": wid,
+                "type": w_type,
+                "title": raw_spec.get("title") or lib["title"],
+                "slot": chosen_slot,
+                "layout": {
+                    "x": 18 if chosen_slot == "right" else 0,
+                    "y": min(24, next_y),
+                    "w": 6,
+                    "h": int((raw_spec.get("layout") or {}).get("h", 6)),
+                    "zIndex": 2,
+                },
+                "dataSourceIds": [],
+                "roleBindings": list(raw_spec.get("roleBindings") or manifest.get("requiredRoles") or ["heat_pump_units"]),
+                "props": dict(raw_spec.get("props") or {}),
+            }
+            replaced = False
+            for idx, w in enumerate(widgets):
+                if w.get("type") == w_type and w.get("slot") == chosen_slot:
+                    new_widget["id"] = w.get("id") or wid
+                    new_widget["layout"] = w.get("layout") or new_widget["layout"]
+                    widgets[idx] = new_widget
+                    replaced = True
+                    break
+            if not replaced:
+                widgets.append(new_widget)
+            cfg["widgets"] = widgets
+            next_rev = int(dash["revision"] or 1) + 1
+            cfg.setdefault("meta", {})["revision"] = next_rev
+            conn.execute(
+                "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
+                (next_rev, json.dumps(cfg, ensure_ascii=False), ts, dashboard_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO dashboard_revision (id, dashboard_id, revision, patch_json, snapshot_before, actor, summary, created_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    f"rev-{uuid.uuid4().hex[:10]}",
+                    dashboard_id,
+                    next_rev,
+                    json.dumps([{"op": "add", "path": "/widgets/-", "value": new_widget}], ensure_ascii=False),
+                    before_str,
+                    actor,
+                    f"从微件库安装标准卡片「{lib['title']}」",
+                    ts,
+                ),
+            )
+        return {
+            "id": new_widget["id"],
+            "track": "l1_declarative",
+            "dashboard_id": dashboard_id,
+            "slot": chosen_slot,
+            "title": lib["title"],
+            "revision": next_rev,
+            "updated_time": ts,
+        }
+
+    applied = apply_code_override(
         dashboard_id=dashboard_id,
         tenant_id=tenant_id,
-        slot=slot_override if slot_override in ("left", "right") else lib["slot"],
+        slot=chosen_slot,
         file_path=f"overrides/{plugin_id}.js",
         title=lib["title"],
         source_code=lib["source_code"],
-        summary=f"从 ThingsBoard 微件包安装「{lib['title']}」",
+        summary=f"从租户微件库安装「{lib['title']}」",
         actor=actor,
         manifest=manifest,
     )
+    applied["track"] = "l2_widget"
+    return applied
 
 
 def PathLikeStem(file_path: str) -> str:

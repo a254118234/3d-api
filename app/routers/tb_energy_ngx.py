@@ -35,7 +35,15 @@ from app.services.topology_service import (
 
 router = APIRouter(prefix="/api", tags=["Guard-Energy & 3D-NGX Native Scene/Topology APIs"])
 
-DEFAULT_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/天骄科技园.glb")
+CAMPUS_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models/shanxi_5th_hospital.glb")
+CHILLER_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models/tianjiao.glb")
+DEFAULT_GLB_PATH = CHILLER_GLB_PATH
+
+
+def _resolve_builtin_glb_path(hint: str) -> Path:
+    if any(k in (hint or "") for k in ("shanxi_5th_hospital", "sx5h-campus", "campus")):
+        return CAMPUS_GLB_PATH if CAMPUS_GLB_PATH.exists() else DEFAULT_GLB_PATH
+    return CHILLER_GLB_PATH
 
 STYLE_PACKS_CATALOG: Dict[str, Any] = {
     "packs": [
@@ -129,13 +137,47 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
     }
     if include_keys and has_model:
         card["glbObjectKey"] = glb_key
-        card["glb"] = {"objectKey": glb_key, "fileName": extra.get("glbFileName") or "tianjiao_park.glb"}
+        card["glb"] = {"objectKey": glb_key, "fileName": extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in tpl_id else "tianjiao.glb")}
         if extra.get("styleFiles"):
             card["styleFiles"] = extra["styleFiles"]
     return card
 
 
-def _default_template_markdown_files(tpl_title: str, tpl_desc: str) -> Dict[str, str]:
+CHILLER_TEMPLATE_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs/tpl-chiller-unit")
+
+CHILLER_PACK_ORDERED_FILES: List[str] = [
+    "SKILL.md",
+    "README-母本.md",
+    "references/layout-spec.md",
+    "references/pipeline-pitfalls.md",
+    "references/bootstrap-checklist.md",
+    "models/天骄科技园.md",
+    "models/冷热源机房.md",
+    "scada3d-seed.json",
+    "template.json",
+    "binding-plan.json",
+    "scene-form.json",
+    "object-binding.json",
+    "gaps.json",
+    "unit-manual-2026-04.md",
+    "manifest.json",
+]
+
+
+def _load_chiller_template_pack_files() -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if CHILLER_TEMPLATE_PACK_DIR.exists():
+        for rel in CHILLER_PACK_ORDERED_FILES:
+            fp = CHILLER_TEMPLATE_PACK_DIR / rel
+            if fp.is_file():
+                out[rel] = fp.read_text(encoding="utf-8")
+    return out
+
+
+def _default_template_markdown_files(tpl_title: str, tpl_desc: str, template_id: str = "") -> Dict[str, str]:
+    is_chiller = any(k in f"{template_id} {tpl_title}" for k in ("chiller", "机柜", "机组", "热泵")) and not any(
+        k in f"{template_id} {tpl_title}" for k in ("医院", "院区", "campus")
+    )
     req_md = f"""# {tpl_title} · 场景搭建需求说明
 
 ## 1. 监控对象与业务目标
@@ -150,13 +192,18 @@ def _default_template_markdown_files(tpl_title: str, tpl_desc: str) -> Dict[str,
 ## 3. 告警与远程控制边界
 - 支持按 `standardKeys[].diagnosis` 制冷/制热双工况自动判读异常，并关联手册 §18 故障码与 40057/40054 复位指引。
 """
+    if is_chiller:
+        pack_files = _load_chiller_template_pack_files()
+        pack_files["requirements.md"] = req_md
+        return pack_files
+
     skill_md = f"""# {tpl_title} · AI 搭建技能约束 (SKILL)
 
 1. 严禁写死具体设备 ID、厂商名称或具体型号编号，一律使用设备中文 `label` 与标准点位 `code`。
-2. 仅聚焦风冷热泵冷热站水力、防冻、冷媒回路与变频驱动诊断，不引入谐波或闪变等电能质量卡片。
+2. 院区总览聚焦医院宏观冷热负荷供需、供回水干管均温与设备投运率，微观压缩机/冷媒/变频器参数下钻至「风冷热泵冷热机柜组」场景。
 3. 增改卡片优先使用注册表标准组件（`metric-card`、`device-list`、`bar-compare`）。
 """
-    return {"requirements.md": req_md, "SKILL.md": skill_md}
+    return {"SKILL.md": skill_md, "requirements.md": req_md}
 
 
 def _resolve_instance_scope(conn: Any, row: Any, cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -223,10 +270,11 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     pack_ver = extra.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0")
     roots = extra.get("roots") or [sc["rootId"]]
     root_names = extra.get("rootNames") or [sc["rootName"]]
+    default_glb_file = "shanxi_5th_hospital.glb" if "campus" in did else "tianjiao.glb"
     glb_obj = extra.get("glb") or {
-        "objectKey": f"topology/{tid}/{did}/model.glb",
-        "fileName": "tianjiao_park.glb",
-        "url": "/assets/models/tianjiao_park.glb",
+        "objectKey": f"topology/{tid}/{did}/{default_glb_file}",
+        "fileName": default_glb_file,
+        "url": f"/models/{default_glb_file}",
     }
     return {
         "id": did,
@@ -427,6 +475,19 @@ def list_scene_templates(
     return cards
 
 
+@router.get("/energy/scene-template-options")
+def list_scene_template_options(
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM dashboard WHERE tenant_id = ? AND kind = 'template' ORDER BY updated_time DESC",
+            (auth.tenant_id,),
+        ).fetchall()
+    cards = [_template_card_from_row(r, auth.tenant_id, include_keys=False) for r in rows]
+    return {"items": cards, "data": cards, "total": len(cards)}
+
+
 @router.get("/energy/scene-templates/{template_id}")
 def get_scene_template(template_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
     with get_conn() as conn:
@@ -469,9 +530,9 @@ def create_scene_template(
         "meta": {"id": tpl_id, "name": name, "kind": "template", "readonly": True, "revision": 1, "description": desc},
         "scope": {"siteId": None, "siteName": None, "rootAssetId": None, "regionLabel": "全区总览"},
         "interfaces": [],
-        "runtime": {"layout": {"mode": "grid", "cols": 24, "rowHeight": 30, "width": 1920, "height": 1080}, "dataMode": "real", "activeSceneId": "scene-glb-park-001"},
+        "runtime": {"layout": {"mode": "grid", "cols": 24, "rowHeight": 30, "width": 1920, "height": 1080}, "dataMode": "real", "activeSceneId": "scene-chiller-unit"},
         "dataSources": {"realBindings": [], "roleBindings": {}, "demoSnapshotRef": "snap-hospital-baseline", "historyWindowMs": 3600000, "timeOffsetMs": 0},
-        "scene3d": {"activeSceneId": "scene-glb-park-001", "lruMaxScenes": 4, "scenes": [{"id": "scene-glb-park-001", "assetId": "template-root", "name": name, "modelType": "glb", "splatUrl": "/assets/splats/park_overview.splat", "modelUrl": "/assets/models/tianjiao_park.glb", "camera": {"position": [0, 28, 52], "target": [0, 0, 0], "fov": 45}, "spatialProxies": [], "overlays": []}]},
+        "scene3d": {"activeSceneId": "scene-chiller-unit", "lruMaxScenes": 2, "scenes": [{"id": "scene-chiller-unit", "assetId": "template-root", "name": name, "modelType": "glb", "modelUrl": "/models/tianjiao.glb", "camera": {"position": [18, 12, 22], "target": [0, 1.8, 0], "fov": 42}, "spatialProxies": [], "overlays": []}]},
         "widgets": widgets,
         "ngxTemplateMeta": {
             "templateVersion": tpl_ver,
@@ -479,7 +540,7 @@ def create_scene_template(
             "packId": payload.get("packId") or style_pack.split("@")[0],
             "packVersion": payload.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0"),
             "glbObjectKey": glb_key,
-            "glbFileName": (glb_in.get("fileName") if isinstance(glb_in, dict) else None) or "tianjiao_park.glb",
+            "glbFileName": (glb_in.get("fileName") if isinstance(glb_in, dict) else None) or "tianjiao.glb",
             "hasModel": True,
             "styleFiles": payload.get("styleFiles") or [],
             "textFiles": _default_template_markdown_files(name, desc),
@@ -547,6 +608,18 @@ def delete_scene_template(template_id: str, auth: AuthContext = Depends(require_
     return {"ok": True, "deleted": template_id}
 
 
+def _merged_template_text_files(template_id: str, row: Any, cfg: Dict[str, Any]) -> Dict[str, str]:
+    defaults = _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", ""), template_id)
+    saved = dict((cfg.get("ngxTemplateMeta") or {}).get("textFiles") or {})
+    # Merge defaults first, then user-saved overrides (except legacy short SKILL.md placeholder < 1200 chars)
+    merged = dict(defaults)
+    for k, v in saved.items():
+        if k == "SKILL.md" and k in defaults and len(str(v)) < 1200 < len(defaults["SKILL.md"]):
+            continue
+        merged[k] = v
+    return merged
+
+
 @router.get("/energy/scene-templates/{template_id}/files")
 def list_scene_template_files(template_id: str, auth: AuthContext = Depends(require_tenant_admin)) -> Dict[str, Any]:
     with get_conn() as conn:
@@ -558,13 +631,30 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
         raise HTTPException(status_code=404, detail=f"Scene template '{template_id}' not found")
     cfg = json.loads(row["configuration"] or "{}")
     extra = cfg.get("ngxTemplateMeta") or {}
-    text_files: Dict[str, str] = extra.get("textFiles") or _default_template_markdown_files(
-        row["title"], cfg.get("meta", {}).get("description", "")
-    )
-    files = [{"name": extra.get("glbFileName") or "model.glb", "kind": "glb", "ext": "glb", "editable": False}]
-    for fname in sorted(text_files.keys()):
+    text_files = _merged_template_text_files(template_id, row, cfg)
+    ordered_keys = list(text_files.keys())
+    files: List[Dict[str, Any]] = []
+    for fname in ordered_keys:
         ext = Path(fname).suffix.lstrip(".").lower() or "md"
-        files.append({"name": fname, "kind": "pack", "ext": ext, "editable": ext in {"md", "json", "css", "js", "txt", "svg", "html"}})
+        content_bytes = len(text_files[fname].encode("utf-8"))
+        files.append({
+            "name": fname,
+            "kind": "skill" if ("SKILL" in fname or fname.startswith(("references/", "models/")) or "母本" in fname) else "pack",
+            "ext": ext,
+            "size": content_bytes,
+            "editable": ext in {"md", "json", "css", "js", "txt", "svg", "html"},
+        })
+    if "chiller" in template_id or "机柜" in row["title"] or "机组" in row["title"]:
+        pdf_p = Path("/Volumes/Data/workspace/设备文档/30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf")
+        files.append({
+            "name": "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf",
+            "kind": "pdf",
+            "ext": "pdf",
+            "size": pdf_p.stat().st_size if pdf_p.is_file() else 0,
+            "editable": False,
+            "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
+        })
+    files.append({"name": extra.get("glbFileName") or "model.glb", "kind": "glb", "ext": "glb", "editable": False})
     return {"files": files}
 
 
@@ -585,8 +675,7 @@ def read_scene_template_file_content(
     if not row:
         raise HTTPException(status_code=404, detail=f"Scene template '{template_id}' not found")
     cfg = json.loads(row["configuration"] or "{}")
-    extra = cfg.get("ngxTemplateMeta") or {}
-    text_files = extra.get("textFiles") or _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", ""))
+    text_files = _merged_template_text_files(template_id, row, cfg)
     if name not in text_files:
         raise HTTPException(status_code=404, detail=f"File '{name}' not found in template")
     content = text_files[name]
@@ -662,8 +751,9 @@ def download_scene_template_model(template_id: str, auth: AuthContext = Depends(
     custom_file = _safe_obj_file(glb_key)
     if custom_file.exists():
         return FileResponse(custom_file, media_type="model/gltf-binary")
-    if DEFAULT_GLB_PATH.exists():
-        return FileResponse(DEFAULT_GLB_PATH, media_type="model/gltf-binary")
+    fallback_p = _resolve_builtin_glb_path(f"{locals().get('template_id', '')} {locals().get('objectKey', '')}")
+    if fallback_p.exists():
+        return FileResponse(fallback_p, media_type="model/gltf-binary")
     raise HTTPException(status_code=404, detail="Model file not found")
 
 
@@ -722,8 +812,9 @@ def download_scene_template_asset(
     custom = _safe_obj_file(objectKey)
     if custom.exists():
         return FileResponse(custom, media_type="model/gltf-binary")
-    if DEFAULT_GLB_PATH.exists():
-        return FileResponse(DEFAULT_GLB_PATH, media_type="model/gltf-binary")
+    fallback_p = _resolve_builtin_glb_path(f"{locals().get('template_id', '')} {locals().get('objectKey', '')}")
+    if fallback_p.exists():
+        return FileResponse(fallback_p, media_type="model/gltf-binary")
     raise HTTPException(status_code=404, detail=f"Asset '{objectKey}' not found")
 
 
@@ -836,9 +927,10 @@ def create_energy_topology(
     name = str(payload.get("name") or payload.get("title") or "新建风冷热泵三维场景").strip()
     roots = payload.get("roots") or ([payload.get("root_asset_id")] if payload.get("root_asset_id") else [site_id])
     root_id = str(roots[0]) if roots else site_id
-    tpl_id = str(payload.get("templateId") or payload.get("template_id") or "dash-tpl-energy-001").strip()
-    active_scene_id = str(payload.get("activeSceneId") or payload.get("active_scene_id") or "scene-glb-park-001").strip()
-    new_id = f"dash-inst-{uuid.uuid4().hex[:8]}"
+    tpl_id = str(payload.get("templateId") or payload.get("template_id") or "tpl-chiller-unit").strip()
+    default_sc = "scene-sx5h-campus" if "campus" in tpl_id else "scene-chiller-unit"
+    active_scene_id = str(payload.get("activeSceneId") or payload.get("active_scene_id") or default_sc).strip()
+    new_id = f"inst-{uuid.uuid4().hex[:8]}"
 
     with get_conn() as conn:
         site_row = conn.execute("SELECT * FROM asset WHERE id = ?", (site_id,)).fetchone()
@@ -886,9 +978,9 @@ def create_energy_topology(
             "publishState": payload.get("publishState") or "published",
             "templateVersion": payload.get("templateVersion") or "1.0.0",
             "glb": payload.get("glb") or {
-                "objectKey": f"topology/{auth.tenant_id}/{new_id}/model.glb",
-                "fileName": "tianjiao_park.glb",
-                "url": "/assets/models/tianjiao_park.glb",
+                "objectKey": f"topology/{auth.tenant_id}/{new_id}/{'shanxi_5th_hospital.glb' if active_scene_id == 'scene-sx5h-campus' else 'tianjiao.glb'}",
+                "fileName": "shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "tianjiao.glb",
+                "url": "/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb",
             },
         }
         conn.execute(
@@ -1017,8 +1109,9 @@ def download_topology_asset(
     custom = _safe_obj_file(objectKey)
     if custom.exists():
         return FileResponse(custom, media_type="model/gltf-binary")
-    if DEFAULT_GLB_PATH.exists():
-        return FileResponse(DEFAULT_GLB_PATH, media_type="model/gltf-binary")
+    fallback_p = _resolve_builtin_glb_path(f"{locals().get('template_id', '')} {locals().get('objectKey', '')}")
+    if fallback_p.exists():
+        return FileResponse(fallback_p, media_type="model/gltf-binary")
     raise HTTPException(status_code=404, detail=f"Topology asset '{objectKey}' not found")
 
 
@@ -1207,3 +1300,113 @@ def ngx_ai_chat_bridge(
             "• 调整整屏标题或优化主机群负荷对比布局"
         )
     return {"content": reply, "actions": actions}
+
+
+@router.get("/energy/site-devices")
+def list_energy_site_devices(
+    siteId: str = Query(...),
+    pageSize: int = Query(default=200, ge=1, le=500),
+    page: int = Query(default=0, ge=0),
+    nameFilter: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    """`guard-energy` `GET /api/energy/site-devices` (`packages/data-adapter/src/list-realtime.ts`)."""
+    with get_conn() as conn:
+        site_row = conn.execute("SELECT id, customer_id FROM asset WHERE id = ? AND tenant_id = ?", (siteId, auth.tenant_id)).fetchone()
+        if site_row and site_row["customer_id"]:
+            rows = conn.execute(
+                "SELECT id, name, label FROM device WHERE tenant_id = ? AND customer_id = ? ORDER BY id",
+                (auth.tenant_id, site_row["customer_id"]),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT id, name, label FROM device WHERE tenant_id = ? ORDER BY id", (auth.tenant_id,)).fetchall()
+    if nameFilter:
+        kw = nameFilter.strip().lower()
+        rows = [r for r in rows if kw in f"{r['label'] or ''} {r['name'] or ''}".lower()]
+    sliced = rows[page * pageSize : (page + 1) * pageSize]
+    has_next = (page + 1) * pageSize < len(rows)
+    return {
+        "data": [{"id": r["id"], "name": display_name_of(r["label"], r["name"], r["id"])} for r in sliced],
+        "hasNext": has_next,
+        "truncated": False,
+    }
+
+
+@router.get("/energy/scene-catalog")
+def get_energy_scene_catalog(auth: AuthContext = Depends(get_auth_context)) -> List[Dict[str, Any]]:
+    from app.services.topology_service import get_scene_catalog
+    _ = auth
+    return get_scene_catalog()
+
+
+@router.get("/energy/topologies/{topology_id}/config")
+def get_energy_topology_config(topology_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+    if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return {
+        "id": row["id"],
+        "tenant_id": row["tenant_id"],
+        "customer_id": row["customer_id"],
+        "title": row["title"],
+        "kind": row["kind"],
+        "readonly": bool(row["readonly"]),
+        "source_template_id": row["source_template_id"],
+        "revision": row["revision"],
+        "updated_time": row["updated_time"],
+        "configuration": json.loads(row["configuration"] or "{}"),
+    }
+
+
+@router.get("/energy/topologies/{topology_id}/runtime-context")
+def get_energy_topology_runtime_context(topology_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    return build_dashboard_runtime_context(topology_id, auth)
+
+
+@router.get("/energy/topologies/{topology_id}/snapshot")
+def get_energy_topology_snapshot(topology_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    ts = now_ms()
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard_snapshot WHERE dashboard_id = ? ORDER BY created_time DESC LIMIT 1", (topology_id,)).fetchone()
+    if row:
+        return {"id": row["id"], "dashboard_id": topology_id, "snapshot_type": row["snapshot_type"], "payload": json.loads(row["payload"] or "{}"), "created_time": row["created_time"]}
+    return {"id": f"snap-{topology_id}", "dashboard_id": topology_id, "snapshot_type": "demo", "payload": {"capturedAt": ts, "mode": "demo", "entities": {}}, "created_time": ts}
+
+
+@router.post("/energy/topologies/{topology_id}/data-mode")
+def post_energy_topology_data_mode(
+    topology_id: str,
+    dataMode: str = Query(default="real"),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT configuration FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        cfg = json.loads(row["configuration"] or "{}")
+        cfg.setdefault("runtime", {})["dataMode"] = dataMode
+        conn.execute("UPDATE dashboard SET configuration = ?, updated_time = ? WHERE id = ?", (json.dumps(cfg, ensure_ascii=False), now_ms(), topology_id))
+    return {"id": topology_id, "dataMode": dataMode}
+
+
+@router.post("/energy/scene-templates/{template_id}/clone")
+def clone_energy_scene_template(
+    template_id: str,
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    created = create_energy_topology(
+        payload={
+            "name": payload.get("title") or payload.get("name") or "新建冷热源三维场景",
+            "customerId": payload.get("customer_id") or payload.get("customerId") or "customer-001",
+            "siteId": payload.get("site_id") or payload.get("siteId") or "asset-park-001",
+            "roots": [payload.get("root_asset_id") or "asset-park-001"],
+            "templateId": template_id,
+            "sceneInstance": True,
+        },
+        auth=auth,
+    )
+    return get_energy_topology_config(created["id"], auth)

@@ -102,15 +102,6 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "actor": "kh@client.local",
         "display_name": "智慧医院后勤客户 (kh)",
     },
-    "kh2": {
-        "user_id": "user-cust-kh2",
-        "password": "123456",
-        "role": UserRole.CUSTOMER_USER,
-        "tenant_id": "tenant-001",
-        "customer_id": "customer-002",
-        "actor": "kh2@client.local",
-        "display_name": "科技园物业客户 (kh2)",
-    },
     "tenant": {
         "user_id": "user-tenant-admin",
         "password": "123456",
@@ -137,15 +128,6 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "customer_id": "customer-001",
         "actor": "customer-001@client.local",
         "display_name": "智慧医院后勤客户",
-    },
-    "customer2": {
-        "user_id": "user-cust-002",
-        "password": "123456",
-        "role": UserRole.CUSTOMER_USER,
-        "tenant_id": "tenant-001",
-        "customer_id": "customer-002",
-        "actor": "customer-002@client.local",
-        "display_name": "科技园物业客户",
     },
 }
 
@@ -232,41 +214,39 @@ def login(payload: Dict[str, str] = Body(...)) -> Dict[str, Any]:
         "tenant@thingsboard.org": "zh",
         "kh@client.local": "kh",
         "customer-001@client.local": "kh",
-        "kh2@client.local": "kh2",
-        "customer-002@client.local": "kh2",
     }
     username = alias_map.get(raw_user, raw_user)
     password = payload.get("password") or ""
     acct = DEMO_ACCOUNTS.get(username)
     if not acct or acct["password"] != password:
-        raise HTTPException(status_code=401, detail="用户名或密码错误（演示账号：zh / kh / kh2，密码均为 123456）")
+        raise HTTPException(status_code=401, detail="用户名或密码错误（演示账号：zh / kh，密码均为 123456）")
 
-    default_dashboard_id: Optional[str] = None
+    default_scene_id: Optional[str] = None
     with get_conn() as conn:
         if acct["role"] == UserRole.CUSTOMER_USER and acct["customer_id"]:
             c_row = conn.execute("SELECT additional_info FROM customer WHERE id = ?", (acct["customer_id"],)).fetchone()
             if c_row:
                 info = json.loads(c_row["additional_info"] or "{}")
-                default_dashboard_id = info.get("defaultDashboardId")
-            if default_dashboard_id:
+                default_scene_id = info.get("defaultTopologyId")
+            if default_scene_id:
                 exists = conn.execute(
                     "SELECT id FROM dashboard WHERE id = ? AND customer_id = ? AND kind = 'instance'",
-                    (default_dashboard_id, acct["customer_id"]),
+                    (default_scene_id, acct["customer_id"]),
                 ).fetchone()
                 if not exists:
-                    default_dashboard_id = None
-            if not default_dashboard_id:
+                    default_scene_id = None
+            if not default_scene_id:
                 first_inst = conn.execute(
                     "SELECT id FROM dashboard WHERE customer_id = ? AND kind = 'instance' ORDER BY updated_time DESC LIMIT 1",
                     (acct["customer_id"],),
                 ).fetchone()
-                default_dashboard_id = first_inst["id"] if first_inst else None
+                default_scene_id = first_inst["id"] if first_inst else None
         else:
-            first_dash = conn.execute(
-                "SELECT id FROM dashboard WHERE tenant_id = ? ORDER BY updated_time DESC LIMIT 1",
+            first_topo = conn.execute(
+                "SELECT id FROM dashboard WHERE tenant_id = ? AND kind = 'instance' ORDER BY updated_time DESC LIMIT 1",
                 (acct["tenant_id"],),
             ).fetchone()
-            default_dashboard_id = first_dash["id"] if first_dash else None
+            default_scene_id = first_topo["id"] if first_topo else None
 
     claims = {
         "sub": acct["actor"],
@@ -291,7 +271,8 @@ def login(payload: Dict[str, str] = Body(...)) -> Dict[str, Any]:
         "customer_id": acct["customer_id"],
         "actor": acct["actor"],
         "display_name": acct["display_name"],
-        "default_dashboard_id": default_dashboard_id,
+        "default_scene_id": default_scene_id,
+        "default_dashboard_id": default_scene_id,
     }
 
 
@@ -346,7 +327,7 @@ def list_tb_user_infos(
     """ThingsBoard `GET /api/userInfos/all?includeCustomers=true` used for alarm assignee selection."""
     seen_ids = set()
     items: List[Dict[str, Any]] = []
-    for key in ("zh", "kh", "kh2"):
+    for key in ("zh", "kh"):
         acct = DEMO_ACCOUNTS[key]
         if not includeCustomers and acct["role"] == UserRole.CUSTOMER_USER:
             continue
@@ -534,52 +515,6 @@ def list_tb_customer_assets(
         "totalElements": total,
         "hasNext": (page + 1) < total_pages,
     }
-
-
-@router.put("/customer/{customer_id}/default-dashboard")
-def set_customer_default_dashboard(
-    customer_id: str,
-    payload: Dict[str, str] = Body(...),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    dashboard_id = (payload.get("dashboard_id") or "").strip()
-    if not dashboard_id:
-        raise HTTPException(status_code=400, detail="dashboard_id is required")
-
-    with get_conn() as conn:
-        cust = conn.execute("SELECT * FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
-        if not cust:
-            raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
-
-        dash = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (dashboard_id, auth.tenant_id)).fetchone()
-        if not dash:
-            raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
-        if dash["kind"] != "instance" or dash["customer_id"] != customer_id:
-            raise HTTPException(
-                status_code=400,
-                detail="Only an instance dashboard assigned to this customer can be set as their default display dashboard.",
-            )
-
-        info = json.loads(cust["additional_info"] or "{}")
-        info["defaultDashboardId"] = dashboard_id
-        conn.execute("UPDATE customer SET additional_info = ? WHERE id = ?", (json.dumps(info, ensure_ascii=False), customer_id))
-
-    return {"customer_id": customer_id, "default_dashboard_id": dashboard_id, "dashboard_title": dash["title"]}
-
-
-@router.get("/customer/{customer_id}/default-dashboard")
-def get_customer_default_dashboard(
-    customer_id: str,
-    auth: AuthContext = Depends(get_auth_context),
-) -> Dict[str, Any]:
-    if auth.role == UserRole.CUSTOMER_USER and auth.customer_id != customer_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    with get_conn() as conn:
-        cust = conn.execute("SELECT additional_info FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
-        if not cust:
-            raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
-        info = json.loads(cust["additional_info"] or "{}")
-    return {"customer_id": customer_id, "default_dashboard_id": info.get("defaultDashboardId")}
 
 
 @router.get("/tenants", response_model=List[TenantOut])
@@ -1050,6 +985,8 @@ def save_attributes(
                 for k in ("llm_base_url", "llm_api_key", "llm_model"):
                     if k in payload and payload[k] is not None:
                         t_settings[k] = str(payload[k]).strip()
+                if "sceneTransitionConfig" in payload and payload["sceneTransitionConfig"] is not None:
+                    t_settings["sceneTransitionConfig"] = payload["sceneTransitionConfig"]
                 t_info["settings"] = t_settings
                 conn.execute("UPDATE tenant SET additional_info = ? WHERE id = ?", (json.dumps(t_info, ensure_ascii=False), entity_id))
     return {"status": "ok", "entityType": entity_type.value, "entityId": entity_id, "updatedKeys": list(payload.keys()), "ts": ts}
@@ -1581,6 +1518,11 @@ def get_energy_scene_template_options(auth: AuthContext = Depends(get_auth_conte
             "packId": extra.get("packId") or style_pack.split("@")[0],
             "packVersion": extra.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0"),
             "hasModel": bool(extra.get("hasModel", True)),
+            "glbObjectKey": extra.get("glbObjectKey") or f"scene-template/{auth.tenant_id}/{r['id']}/model.glb",
+            "glb": {
+                "objectKey": extra.get("glbObjectKey") or f"scene-template/{auth.tenant_id}/{r['id']}/model.glb",
+                "fileName": extra.get("glbFileName") or "tianjiao.glb",
+            },
             "revision": r["revision"],
             "interfaces": cfg.get("interfaces", []),
             "widgetCount": len(cfg.get("widgets", [])),
@@ -1602,7 +1544,7 @@ def get_energy_customer_default_scene(
         if not cust:
             return {"customerId": customer_id, "topologyId": None}
         info = json.loads(cust["additional_info"] or "{}")
-        topo_id = info.get("defaultTopologyId") or info.get("defaultDashboardId")
+        topo_id = info.get("defaultTopologyId")
     return {"customerId": customer_id, "topologyId": topo_id}
 
 
@@ -1619,8 +1561,6 @@ def put_energy_customer_default_scene(
             raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
         info = json.loads(cust["additional_info"] or "{}")
         info["defaultTopologyId"] = topology_id
-        if topology_id:
-            info["defaultDashboardId"] = topology_id
         conn.execute("UPDATE customer SET additional_info = ? WHERE id = ?", (json.dumps(info, ensure_ascii=False), customer_id))
     return {"customerId": customer_id, "topologyId": topology_id}
 
@@ -1713,458 +1653,22 @@ def put_energy_scene_jumps(
 
 
 # =============================================================================
-# 7. ThingsBoard Native Widget Bundles & Widget Types (`widgets_bundle` / `widget_type`)
+# 7. ThingsBoard Native Tenant Customers Lookup (`/api/tenant/customers`)
 # =============================================================================
-
-
-@router.get("/widgetsBundles")
-def list_tb_widgets_bundles(auth: AuthContext = Depends(get_auth_context)) -> List[Dict[str, Any]]:
-    """ThingsBoard `GET /api/widgetsBundles`."""
-    with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM widgets_bundle WHERE tenant_id = ? ORDER BY created_time DESC", (auth.tenant_id,)).fetchall()
-    return [
-        {
-            "id": {"id": r["id"], "entityType": "WIDGETS_BUNDLE"},
-            "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
-            "alias": r["alias"],
-            "title": r["title"],
-            "description": r["description"],
-            "createdTime": r["created_time"],
-        }
-        for r in rows
-    ]
-
-
-@router.get("/widgetTypes")
-def list_tb_widget_types(
-    bundleAlias: str = Query(default="heat_pump_diagnostics"),
-    isSystem: bool = Query(default=False),
-    auth: AuthContext = Depends(get_auth_context),
-) -> List[Dict[str, Any]]:
-    """ThingsBoard `GET /api/widgetTypes?bundleAlias=...`."""
-    with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM widget_type WHERE tenant_id = ? AND bundle_alias = ? ORDER BY created_time DESC",
-            (auth.tenant_id, bundleAlias),
-        ).fetchall()
-    return [
-        {
-            "id": {"id": r["id"], "entityType": "WIDGET_TYPE"},
-            "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
-            "bundleAlias": r["bundle_alias"],
-            "alias": r["alias"],
-            "name": r["name"],
-            "fqn": f"{r['bundle_alias']}.{r['alias']}",
-            "descriptor": json.loads(r["descriptor"]),
-            "createdTime": r["created_time"],
-        }
-        for r in rows
-    ]
-
-
-@router.get("/widgetType")
-def get_tb_widget_type(
-    bundleAlias: str = Query(...),
-    alias: str = Query(...),
-    auth: AuthContext = Depends(get_auth_context),
-) -> Dict[str, Any]:
-    """ThingsBoard `GET /api/widgetType?bundleAlias=...&alias=...`."""
-    with get_conn() as conn:
-        r = conn.execute(
-            "SELECT * FROM widget_type WHERE tenant_id = ? AND bundle_alias = ? AND alias = ?",
-            (auth.tenant_id, bundleAlias, alias),
-        ).fetchone()
-    if not r:
-        raise HTTPException(status_code=404, detail=f"WidgetType '{bundleAlias}.{alias}' not found")
-    return {
-        "id": {"id": r["id"], "entityType": "WIDGET_TYPE"},
-        "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
-        "bundleAlias": r["bundle_alias"],
-        "alias": r["alias"],
-        "name": r["name"],
-        "fqn": f"{r['bundle_alias']}.{r['alias']}",
-        "descriptor": json.loads(r["descriptor"]),
-        "createdTime": r["created_time"],
-    }
-
-
-@router.post("/widgetType")
-def save_tb_widget_type(
-    payload: Dict[str, Any] = Body(...),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    """ThingsBoard `POST /api/widgetType` — saves a `widget_type` and mirrors to `tenant_widget_library`."""
-    bundle_alias = str(payload.get("bundleAlias") or "heat_pump_diagnostics").strip()
-    alias = str(payload.get("alias") or f"custom_{uuid.uuid4().hex[:6]}").strip()
-    name = str(payload.get("name") or alias).strip()
-    descriptor = payload.get("descriptor") if isinstance(payload.get("descriptor"), dict) else {}
-    ts = now_ms()
-    wt_id = f"wt-{alias}"
-
-    default_cfg_raw = descriptor.get("defaultConfig") or "{}"
-    default_cfg = json.loads(default_cfg_raw) if isinstance(default_cfg_raw, str) else default_cfg_raw
-    plugin_id = str(default_cfg.get("pluginId") or alias)
-    slot = str(default_cfg.get("slot") or "left")
-    if slot not in ("left", "right"):
-        slot = "left"
-    manifest = default_cfg.get("manifest") if isinstance(default_cfg.get("manifest"), dict) else {"bundleAlias": bundle_alias}
-    source_code = str(descriptor.get("controllerScript") or "")
-
-    with get_conn() as conn:
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO widget_type (id, tenant_id, bundle_alias, alias, name, descriptor, created_time)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (wt_id, auth.tenant_id, bundle_alias, alias, name, json.dumps(descriptor, ensure_ascii=False), ts),
-        )
-        if source_code:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO tenant_widget_library
-                (id, tenant_id, plugin_id, title, slot, description, manifest_json, source_code, actor, updated_time)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (f"wlib-{alias}", auth.tenant_id, plugin_id, name, slot, str(payload.get("description") or ""), json.dumps(manifest, ensure_ascii=False), source_code, auth.actor, ts),
-            )
-
-    return {
-        "id": {"id": wt_id, "entityType": "WIDGET_TYPE"},
-        "tenantId": {"id": auth.tenant_id, "entityType": "TENANT"},
-        "bundleAlias": bundle_alias,
-        "alias": alias,
-        "name": name,
-        "fqn": f"{bundle_alias}.{alias}",
-        "descriptor": descriptor,
-        "createdTime": ts,
-    }
-
-
-# =============================================================================
-# 8. Dashboards, Template Instantiation & Tenant Console Endpoints
-# =============================================================================
-
-
-def _tb_dashboard_info_row(r: Any, cust_title_map: Dict[str, str]) -> Dict[str, Any]:
-    cid = r["customer_id"]
-    assigned = []
-    if cid:
-        assigned.append(
-            {
-                "customerId": {"id": cid, "entityType": "CUSTOMER"},
-                "title": cust_title_map.get(cid, cid),
-                "public": False,
-            }
-        )
-    return {
-        "id": {"id": r["id"], "entityType": "DASHBOARD"},
-        "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
-        "title": r["title"],
-        "name": r["title"],
-        "createdTime": r["updated_time"],
-        "assignedCustomers": assigned,
-        "kind": r["kind"],
-        "readonly": bool(r["readonly"]),
-        "sourceTemplateId": r["source_template_id"],
-        "revision": r["revision"],
-    }
-
-
-@router.get("/tenant/dashboards")
-def list_tb_tenant_dashboards(
-    pageSize: int = Query(default=100, ge=1, le=500),
-    page: int = Query(default=0, ge=0),
-    textSearch: Optional[str] = Query(default=None),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM dashboard WHERE tenant_id = ? ORDER BY updated_time DESC", (auth.tenant_id,)).fetchall()
-        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
-    cust_map = {c["id"]: c["title"] for c in cust_rows}
-    if textSearch:
-        q = textSearch.strip().lower()
-        rows = [r for r in rows if q in (r["title"] or "").lower() or q in r["id"].lower()]
-    total = len(rows)
-    sliced = rows[page * pageSize : (page + 1) * pageSize]
-    total_pages = (total + pageSize - 1) // pageSize if total else 0
-    return {
-        "data": [_tb_dashboard_info_row(r, cust_map) for r in sliced],
-        "totalPages": total_pages,
-        "totalElements": total,
-        "hasNext": (page + 1) < total_pages,
-    }
-
-
-@router.get("/customer/{customer_id}/dashboards")
-def list_tb_customer_dashboards(
-    customer_id: str,
-    pageSize: int = Query(default=100, ge=1, le=500),
-    page: int = Query(default=0, ge=0),
-    textSearch: Optional[str] = Query(default=None),
-    auth: AuthContext = Depends(get_auth_context),
-) -> Dict[str, Any]:
-    _assert_customer_access(auth, customer_id, allow_unassigned=False)
-    with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM dashboard WHERE tenant_id = ? AND customer_id = ? AND kind = 'instance' ORDER BY updated_time DESC",
-            (auth.tenant_id, customer_id),
-        ).fetchall()
-        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
-    cust_map = {c["id"]: c["title"] for c in cust_rows}
-    if textSearch:
-        q = textSearch.strip().lower()
-        rows = [r for r in rows if q in (r["title"] or "").lower() or q in r["id"].lower()]
-    total = len(rows)
-    sliced = rows[page * pageSize : (page + 1) * pageSize]
-    total_pages = (total + pageSize - 1) // pageSize if total else 0
-    return {
-        "data": [_tb_dashboard_info_row(r, cust_map) for r in sliced],
-        "totalPages": total_pages,
-        "totalElements": total,
-        "hasNext": (page + 1) < total_pages,
-    }
-
-
-@router.post("/dashboard")
-def save_tb_dashboard(
-    payload: Dict[str, Any] = Body(...),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    raw_id = payload.get("id")
-    dash_id = raw_id.get("id") if isinstance(raw_id, dict) else (str(raw_id) if raw_id else f"dash-inst-{uuid.uuid4().hex[:8]}")
-    title = str(payload.get("title") or payload.get("name") or "新建三维孪生大屏").strip()
-    cfg = payload.get("configuration") or {"schemaVersion": "2.0.0", "widgets": []}
-    assigned = payload.get("assignedCustomers") or []
-    cid = None
-    if isinstance(assigned, list) and assigned:
-        first_c = assigned[0].get("customerId") if isinstance(assigned[0], dict) else None
-        cid = first_c.get("id") if isinstance(first_c, dict) else (str(first_c) if first_c else None)
-    kind = "template" if payload.get("kind") == "template" or title.startswith("[模板]") else "instance"
-    readonly = 1 if kind == "template" else 0
-    ts = now_ms()
-    with get_conn() as conn:
-        existing = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (dash_id, auth.tenant_id)).fetchone()
-        if existing:
-            rev = int(existing["revision"] or 1) + 1
-            conn.execute(
-                "UPDATE dashboard SET title = ?, customer_id = COALESCE(?, customer_id), configuration = ?, revision = ?, updated_time = ? WHERE id = ?",
-                (title, cid, json.dumps(cfg, ensure_ascii=False), rev, ts, dash_id),
-            )
-        else:
-            conn.execute(
-                "INSERT INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-                (dash_id, auth.tenant_id, cid, title, kind, readonly, payload.get("sourceTemplateId"), json.dumps(cfg, ensure_ascii=False), ts),
-            )
-        saved = conn.execute("SELECT * FROM dashboard WHERE id = ?", (dash_id,)).fetchone()
-        cust_rows = conn.execute("SELECT id, title FROM customer WHERE tenant_id = ?", (auth.tenant_id,)).fetchall()
-    cust_map = {c["id"]: c["title"] for c in cust_rows}
-    out = _tb_dashboard_info_row(saved, cust_map)
-    out["configuration"] = json.loads(saved["configuration"])
-    return out
-
-
-@router.get("/dashboards", response_model=List[DashboardSummaryOut])
-def list_dashboards(
-    kind: Optional[DashboardKind] = Query(default=None),
-    auth: AuthContext = Depends(get_auth_context),
-) -> List[DashboardSummaryOut]:
-    clauses = ["tenant_id = ?"]
-    params: List[Any] = [auth.tenant_id]
-    if kind:
-        clauses.append("kind = ?")
-        params.append(kind.value)
-    if auth.role == UserRole.CUSTOMER_USER:
-        clauses.append("customer_id = ? AND kind = 'instance'")
-        params.append(auth.customer_id)
-
-    with get_conn() as conn:
-        rows = conn.execute(f"SELECT * FROM dashboard WHERE {' AND '.join(clauses)} ORDER BY updated_time DESC", params).fetchall()
-
-    return [
-        DashboardSummaryOut(
-            id=r["id"],
-            tenant_id=r["tenant_id"],
-            customer_id=r["customer_id"],
-            title=r["title"],
-            kind=DashboardKind(r["kind"]),
-            readonly=bool(r["readonly"]),
-            source_template_id=r["source_template_id"],
-            revision=r["revision"],
-            updated_time=r["updated_time"],
-        )
-        for r in rows
-    ]
-
-
-@router.get("/dashboard/{dashboard_id}", response_model=DashboardDetailOut)
-def get_dashboard(
-    dashboard_id: str,
-    auth: AuthContext = Depends(get_auth_context),
-) -> DashboardDetailOut:
-    with get_conn() as conn:
-        r = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (dashboard_id, auth.tenant_id)).fetchone()
-    if not r:
-        raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
-    _assert_customer_access(auth, r["customer_id"], allow_unassigned=False)
-    return DashboardDetailOut(
-        id=r["id"],
-        tenant_id=r["tenant_id"],
-        customer_id=r["customer_id"],
-        title=r["title"],
-        kind=DashboardKind(r["kind"]),
-        readonly=bool(r["readonly"]),
-        source_template_id=r["source_template_id"],
-        revision=r["revision"],
-        updated_time=r["updated_time"],
-        configuration=json.loads(r["configuration"]),
-    )
-
-
-@router.post("/dashboard/{template_id}/clone", response_model=DashboardDetailOut)
-def clone_dashboard_instance(
-    template_id: str,
-    req: CloneDashboardRequest,
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> DashboardDetailOut:
-    ts = now_ms()
-    with get_conn() as conn:
-        tpl = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (template_id, auth.tenant_id)).fetchone()
-        if not tpl:
-            raise HTTPException(status_code=404, detail=f"Source template '{template_id}' not found")
-        cust = conn.execute("SELECT id FROM customer WHERE id = ? AND tenant_id = ?", (req.customer_id, auth.tenant_id)).fetchone()
-        if not cust:
-            raise HTTPException(status_code=404, detail=f"Customer '{req.customer_id}' not found")
-
-        new_id = f"dash-inst-{uuid.uuid4().hex[:8]}"
-        cfg = copy.deepcopy(json.loads(tpl["configuration"]))
-        cfg["meta"]["id"] = new_id
-        cfg["meta"]["name"] = req.title
-        cfg["meta"]["kind"] = "instance"
-        cfg["meta"]["readonly"] = False
-        cfg["meta"]["revision"] = 1
-        cfg["meta"]["sourceTemplateId"] = template_id
-        cfg, _ = auto_bind_instance_to_topology(
-            conn,
-            cfg,
-            tenant_id=auth.tenant_id,
-            customer_id=req.customer_id,
-            active_scene_id=req.active_scene_id,
-        )
-
-        validated = DashboardConfig.model_validate(cfg)
-        final_cfg = validated.model_dump()
-
-        conn.execute(
-            """
-            INSERT INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time)
-            VALUES (?, ?, ?, ?, 'instance', 0, ?, 1, ?, ?)
-            """,
-            (new_id, auth.tenant_id, req.customer_id, req.title, template_id, json.dumps(final_cfg, ensure_ascii=False), ts),
-        )
-
-        tpl_overrides = conn.execute(
-            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
-            (template_id, auth.tenant_id),
-        ).fetchall()
-        for ov in tpl_overrides:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO dashboard_code_override
-                (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """,
-                (f"ovr-{uuid.uuid4().hex[:10]}", new_id, auth.tenant_id, ov["slot"], ov["file_path"], ov["title"], ov["manifest_json"] if "manifest_json" in ov.keys() else "{}", ov["source_code"], auth.actor, ts),
-            )
-
-        tpl_snap = conn.execute("SELECT payload, desensitized FROM dashboard_snapshot WHERE dashboard_id = ? ORDER BY created_time DESC LIMIT 1", (template_id,)).fetchone()
-        if tpl_snap:
-            conn.execute(
-                "INSERT INTO dashboard_snapshot (id, dashboard_id, tenant_id, snapshot_type, payload, desensitized, created_time) VALUES (?, ?, ?, 'demo', ?, ?, ?)",
-                (f"snap-demo-{new_id}", new_id, auth.tenant_id, tpl_snap["payload"], tpl_snap["desensitized"], ts),
-            )
-
-    return DashboardDetailOut(
-        id=new_id,
-        tenant_id=auth.tenant_id,
-        customer_id=req.customer_id,
-        title=req.title,
-        kind=DashboardKind.INSTANCE,
-        readonly=False,
-        source_template_id=template_id,
-        revision=1,
-        updated_time=ts,
-        configuration=final_cfg,
-    )
-
-
-@router.get("/dashboard/{dashboard_id}/snapshot", response_model=SnapshotOut)
-def get_dashboard_snapshot(
-    dashboard_id: str,
-    auth: AuthContext = Depends(get_auth_context),
-) -> SnapshotOut:
-    with get_conn() as conn:
-        dash = conn.execute("SELECT id, customer_id, kind FROM dashboard WHERE id = ? AND tenant_id = ?", (dashboard_id, auth.tenant_id)).fetchone()
-        if not dash:
-            raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
-        _assert_customer_access(auth, dash["customer_id"], allow_unassigned=dash["kind"] in ("template", "mirror"))
-
-        snap = conn.execute("SELECT * FROM dashboard_snapshot WHERE dashboard_id = ? ORDER BY created_time DESC LIMIT 1", (dashboard_id,)).fetchone()
-        if not snap:
-            raise HTTPException(status_code=404, detail=f"No snapshot found for dashboard '{dashboard_id}'")
-
-    return SnapshotOut(
-        id=snap["id"],
-        dashboard_id=snap["dashboard_id"],
-        tenant_id=snap["tenant_id"],
-        snapshot_type=snap["snapshot_type"],
-        payload=json.loads(snap["payload"]),
-        desensitized=bool(snap["desensitized"]),
-        created_time=snap["created_time"],
-    )
-
-
-@router.post("/dashboard/{dashboard_id}/data-mode")
-def switch_data_mode(
-    dashboard_id: str,
-    dataMode: str = Query(..., pattern="^(demo|real)$"),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    res = apply_patch(
-        dashboard_id=dashboard_id,
-        patch_ops=[JsonPatchOp(op="replace", path="/runtime/dataMode", value=dataMode)],
-        summary=f"Switch runtime.dataMode to '{dataMode}'",
-        actor=auth.actor,
-        confirmed=True,
-    )
-    return {"dashboard_id": res.dashboard_id, "dataMode": dataMode, "revision": res.revision}
-
-
-@router.get("/dashboard/{dashboard_id}/runtime-context")
-def get_dashboard_runtime_context(
-    dashboard_id: str,
-    auth: AuthContext = Depends(get_auth_context),
-) -> Dict[str, Any]:
-    return build_dashboard_runtime_context(dashboard_id, auth)
-
-
-@router.get("/tenant/scene-catalog")
-def list_tenant_scene_catalog(auth: AuthContext = Depends(get_auth_context)) -> List[Dict[str, Any]]:
-    return get_scene_catalog()
 
 
 @router.get("/tenant/customers")
 def list_tenant_customers(
     customerTitle: Optional[str] = Query(default=None),
-    pageSize: Optional[int] = Query(default=None, ge=1, le=500),
+    pageSize: int = Query(default=100, ge=1, le=500),
     page: int = Query(default=0, ge=0),
     textSearch: Optional[str] = Query(default=None),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Any:
     """
-    Multi-mode ThingsBoard `/api/tenant/customers`:
-    - With `customerTitle`: ThingsBoard `getTenantCustomer` exact lookup (returns TB Customer JSON or 404).
-    - With `pageSize`: ThingsBoard `PageData<Customer>`.
-    - Without params: Studio enriched customer cards.
+    ThingsBoard native `/api/tenant/customers`:
+    - With `customerTitle`: ThingsBoard `getTenantCustomer` exact lookup.
+    - Otherwise: ThingsBoard `PageData<Customer>` pagination.
     """
     if customerTitle is not None:
         with get_conn() as conn:
@@ -2176,167 +1680,4 @@ def list_tenant_customers(
             raise HTTPException(status_code=404, detail=f"Customer '{customerTitle}' not found")
         return _tb_customer_payload(row)
 
-    if pageSize is not None:
-        return list_customers(pageSize=pageSize, page=page, textSearch=textSearch, auth=auth)
-
-    with get_conn() as conn:
-        custs = conn.execute("SELECT * FROM customer WHERE tenant_id = ? ORDER BY id ASC", (auth.tenant_id,)).fetchall()
-        dash_rows = conn.execute("SELECT id, customer_id, title, kind, readonly, updated_time FROM dashboard WHERE tenant_id = ? AND kind = 'instance'", (auth.tenant_id,)).fetchall()
-        dash_by_id = {d["id"]: dict(d) for d in dash_rows}
-        result: List[Dict[str, Any]] = []
-        for c in custs:
-            info = json.loads(c["additional_info"] or "{}")
-            cid = c["id"]
-            c_dashes = [dict(d) for d in dash_rows if d["customer_id"] == cid]
-            sites_tree = get_customer_sites_with_regions(conn, auth.tenant_id, cid)
-            def_id = info.get("defaultDashboardId")
-            def_title = dash_by_id.get(def_id, {}).get("title") if def_id else None
-            result.append({
-                "id": cid,
-                "title": c["title"],
-                "industry": info.get("industry", "冷热源与暖通"),
-                "default_dashboard_id": def_id,
-                "default_dashboard_title": def_title,
-                "dashboard_count": len(c_dashes),
-                "sites": sites_tree,
-            })
-    return result
-
-
-@router.get("/tenant/settings")
-def get_tenant_settings(auth: AuthContext = Depends(require_tenant_admin)) -> Dict[str, Any]:
-    with get_conn() as conn:
-        row = conn.execute("SELECT additional_info FROM tenant WHERE id = ?", (auth.tenant_id,)).fetchone()
-    info = json.loads(row["additional_info"] or "{}") if row else {}
-    settings = info.get("settings") or {}
-    return {
-        "llm_base_url": settings.get("llm_base_url", "https://api.deepseek.com/v1"),
-        "llm_api_key": settings.get("llm_api_key", ""),
-        "llm_model": settings.get("llm_model", "deepseek-chat"),
-    }
-
-
-@router.put("/tenant/settings")
-def update_tenant_settings(
-    payload: Dict[str, Any] = Body(...),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    with get_conn() as conn:
-        row = conn.execute("SELECT additional_info FROM tenant WHERE id = ?", (auth.tenant_id,)).fetchone()
-        info = json.loads(row["additional_info"] or "{}") if row else {}
-        settings = info.get("settings") or {}
-        for k in ("llm_base_url", "llm_api_key", "llm_model"):
-            if k in payload and payload[k] is not None:
-                settings[k] = str(payload[k]).strip()
-        info["settings"] = settings
-        conn.execute("UPDATE tenant SET additional_info = ? WHERE id = ?", (json.dumps(info, ensure_ascii=False), auth.tenant_id))
-    return {"status": "ok", "settings": settings}
-
-
-@router.post("/tenant/dashboards/create")
-def create_customer_dashboard(
-    payload: Dict[str, Any] = Body(...),
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    customer_id = str(payload.get("customer_id") or "customer-001")
-    template_id = str(payload.get("template_id") or "dash-tpl-energy-001")
-    title = str(payload.get("title") or "").strip()
-    site_id = str(payload.get("site_id") or "").strip()
-    root_asset_id = str(payload.get("root_asset_id") or site_id or "").strip()
-    region = str(payload.get("region") or "全区总览").strip()
-    active_scene_id = payload.get("active_scene_id") or None
-    if not title:
-        raise HTTPException(status_code=400, detail="大屏名称不能为空")
-
-    ts = now_ms()
-    with get_conn() as conn:
-        tpl = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (template_id, auth.tenant_id)).fetchone()
-        if not tpl:
-            raise HTTPException(status_code=404, detail=f"Template '{template_id}' not found")
-        cust = conn.execute("SELECT id, additional_info FROM customer WHERE id = ? AND tenant_id = ?", (customer_id, auth.tenant_id)).fetchone()
-        if not cust:
-            raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found")
-
-        new_id = f"dash-inst-{uuid.uuid4().hex[:8]}"
-        cfg = copy.deepcopy(json.loads(tpl["configuration"]))
-        cfg["meta"]["id"] = new_id
-        cfg["meta"]["name"] = title
-        cfg["meta"]["kind"] = "instance"
-        cfg["meta"]["readonly"] = False
-        cfg["meta"]["revision"] = 1
-        cfg["meta"]["sourceTemplateId"] = template_id
-
-        cfg, bind_report = auto_bind_instance_to_topology(
-            conn,
-            cfg,
-            tenant_id=auth.tenant_id,
-            customer_id=customer_id,
-            site_id=site_id or None,
-            root_asset_id=root_asset_id or None,
-            region_label=region or None,
-            active_scene_id=active_scene_id,
-        )
-        cfg["meta"]["tags"] = [f"site:{bind_report['siteName']}", f"region:{bind_report['regionLabel']}"]
-
-        validated = DashboardConfig.model_validate(cfg)
-        final_cfg = validated.model_dump()
-
-        conn.execute(
-            """
-            INSERT INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time)
-            VALUES (?, ?, ?, ?, 'instance', 0, ?, 1, ?, ?)
-            """,
-            (new_id, auth.tenant_id, customer_id, title, template_id, json.dumps(final_cfg, ensure_ascii=False), ts),
-        )
-
-        tpl_overrides = conn.execute("SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?", (template_id, auth.tenant_id)).fetchall()
-        for ov in tpl_overrides:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO dashboard_code_override
-                (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """,
-                (f"ovr-{uuid.uuid4().hex[:10]}", new_id, auth.tenant_id, ov["slot"], ov["file_path"], ov["title"], ov["manifest_json"] if "manifest_json" in ov.keys() else "{}", ov["source_code"], auth.actor, ts),
-            )
-
-        tpl_snap = conn.execute("SELECT payload, desensitized FROM dashboard_snapshot WHERE dashboard_id = ? ORDER BY created_time DESC LIMIT 1", (template_id,)).fetchone()
-        if tpl_snap:
-            conn.execute(
-                "INSERT INTO dashboard_snapshot (id, dashboard_id, tenant_id, snapshot_type, payload, desensitized, created_time) VALUES (?, ?, ?, 'demo', ?, ?, ?)",
-                (f"snap-demo-{new_id}", new_id, auth.tenant_id, tpl_snap["payload"], tpl_snap["desensitized"], ts),
-            )
-
-        c_info = json.loads(cust["additional_info"] or "{}")
-        if not c_info.get("defaultDashboardId"):
-            c_info["defaultDashboardId"] = new_id
-            conn.execute("UPDATE customer SET additional_info = ? WHERE id = ?", (json.dumps(c_info, ensure_ascii=False), customer_id))
-
-    return {
-        "id": new_id,
-        "customer_id": customer_id,
-        "title": title,
-        "template_id": template_id,
-        "site_id": bind_report["siteId"],
-        "site_name": bind_report["siteName"],
-        "root_asset_id": bind_report["rootAssetId"],
-        "region": bind_report["regionLabel"],
-        "active_scene_id": final_cfg["runtime"]["activeSceneId"],
-        "auto_bind_report": bind_report,
-    }
-
-
-@router.delete("/dashboard/{dashboard_id}")
-def delete_customer_dashboard(
-    dashboard_id: str,
-    auth: AuthContext = Depends(require_tenant_admin),
-) -> Dict[str, Any]:
-    with get_conn() as conn:
-        row = conn.execute("SELECT id, readonly, kind FROM dashboard WHERE id = ? AND tenant_id = ?", (dashboard_id, auth.tenant_id)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
-        if bool(row["readonly"]) or row["kind"] == "template":
-            raise HTTPException(status_code=403, detail="只读基线模板不允许删除")
-        conn.execute("DELETE FROM dashboard WHERE id = ?", (dashboard_id,))
-        conn.execute("DELETE FROM dashboard_code_override WHERE dashboard_id = ?", (dashboard_id,))
-    return {"deleted": True, "id": dashboard_id}
+    return list_customers(pageSize=pageSize, page=page, textSearch=textSearch, auth=auth)
