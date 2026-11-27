@@ -3000,7 +3000,7 @@
             llm_model: document.getElementById("setLlmModel").value.trim(),
           }),
         });
-        showToast("系统大模型配置已写入 ThingsBoard 租户服务端属性");
+        showToast("系统大模型配置已写入租户服务端属性");
       } catch (err) {
         showToast(`保存失败：${err.message}`, true);
       }

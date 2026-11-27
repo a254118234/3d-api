@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import AsyncIterator, Dict, Optional
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +19,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_INDEX = STATIC_DIR / "index.html"
 SPLATS_DIR = STATIC_DIR / "splats"
 SPLATS_DIR.mkdir(parents=True, exist_ok=True)
+NGX_PUBLIC_MODELS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models")
 
 
 @asynccontextmanager
@@ -53,6 +54,8 @@ app.include_router(tb_energy_ngx.router)
 app.include_router(ai_studio.router)
 app.include_router(ws_telemetry.router)
 app.mount("/assets/splats", StaticFiles(directory=str(SPLATS_DIR)), name="splats")
+if NGX_PUBLIC_MODELS_DIR.exists():
+    app.mount("/models", StaticFiles(directory=str(NGX_PUBLIC_MODELS_DIR)), name="public-models")
 
 TIANJIAO_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/天骄科技园.glb")
 
@@ -72,18 +75,28 @@ def health_check() -> Dict[str, str]:
 
 
 @app.get("/", include_in_schema=False)
-@app.get("/login", include_in_schema=False)
-@app.get("/customers", include_in_schema=False)
-@app.get("/customers/{customer_id}/scenes", include_in_schema=False)
-@app.get("/templates", include_in_schema=False)
-@app.get("/settings", include_in_schema=False)
-@app.get("/closed-loop", include_in_schema=False)
-@app.get("/runtime", include_in_schema=False)
-@app.get("/studio/editor/{scene_id}", include_in_schema=False)
-@app.get("/digital-twin/runtime/{scene_id}", include_in_schema=False)
-def studio_spa_index(customer_id: Optional[str] = None, scene_id: Optional[str] = None) -> FileResponse:
-    """Serve Studio SPA shell on all frontend history routes so refresh/direct open never returns 404."""
-    _ = (customer_id, scene_id)
+def studio_root() -> FileResponse:
+    return FileResponse(STATIC_INDEX)
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def studio_spa_fallback(full_path: str, customer_id: Optional[str] = None) -> FileResponse:
+    """
+    Universal SPA history fallback:
+    - Any unmatched `/api/...` route returns a proper HTTP 404 JSON error.
+    - Static files under `app/static/` are served directly if present.
+    - Every frontend browser route (`/customers`, `/customers/.../scenes`, `/templates`, `/studio/editor/...`, etc.)
+      serves `index.html` so browser refresh NEVER shows `{"detail":"Not Found"}`.
+    """
+    _ = customer_id
+    normalized = full_path.lstrip("/")
+    if normalized == "api" or normalized.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API endpoint not found")
+
+    candidate = (STATIC_DIR / normalized).resolve()
+    if candidate.is_file() and str(candidate).startswith(str(STATIC_DIR)):
+        return FileResponse(candidate)
+
     return FileResponse(STATIC_INDEX)
 
 
