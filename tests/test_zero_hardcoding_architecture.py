@@ -31,6 +31,7 @@ def test_zero_hardcoding_and_zero_vendor_or_pq_leakage_audit():
 
     ui_and_ai_targets = [
         api_root / "app" / "static" / "index.html",
+        api_root / "app" / "routers" / "tb_energy_ngx.py",
         api_root / "app" / "services" / "webcoding_service.py",
         api_root / "app" / "services" / "ai_service.py",
         ngx_src / "widgets" / "WidgetRegistry.tsx",
@@ -512,3 +513,57 @@ def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClien
     reused_overrides = client.get(f"/api/ai-studio/dashboards/{reused['id']}/code/overrides").json()
     assert len(reused_overrides) == 1
     assert reused_overrides[0]["file_path"] == l2_res["file_path"]
+
+
+def test_3d_ngx_tenant_console_endpoints_alignment(client: TestClient):
+    """
+    Verify that every endpoint consumed by `3d-ngx` after Tenant (`zh`) login
+    (`/customers`, `/templates`, `/customers/:id/scenes`, `/studio/editor/:id`, `/digital-twin/runtime/:id`)
+    returns populated ThingsBoard / `guard-energy` data.
+    """
+    tok = client.post("/api/auth/login", json={"username": "zh", "password": "123456"}).json()["token"]
+    h = {"X-Authorization": f"Bearer {tok}"}
+
+    # 1. `/customers` -> `GET /api/customers?pageSize=100&page=0`
+    cust_page = client.get("/api/customers?pageSize=100&page=0", headers=h).json()
+    assert cust_page["totalElements"] == 2
+    assert len(cust_page["data"]) == 2
+    assert cust_page["data"][0]["id"]["entityType"] == "CUSTOMER"
+    assert cust_page["data"][0]["title"]
+
+    # 2. `/templates` -> `GET /api/energy/scene-templates` + `/files` + `/files/content`
+    tpls = client.get("/api/energy/scene-templates", headers=h).json()
+    assert len(tpls) >= 4
+    hyd_tpl = next(t for t in tpls if t["id"] == "dash-tpl-hydronic-001")
+    assert hyd_tpl["hasModel"] is True
+    assert hyd_tpl["stylePack"] == "hvac-hud-v1@1.0.0"
+    files = client.get("/api/energy/scene-templates/dash-tpl-hydronic-001/files", headers=h).json()["files"]
+    assert any(f["name"] == "requirements.md" and f["editable"] is True for f in files)
+    req_md = client.get("/api/energy/scene-templates/dash-tpl-hydronic-001/files/content?name=requirements.md", headers=h).json()
+    assert "water_delta_t_c" in req_md["content"]
+
+    # 3. `/customers/:id/scenes` & runtime -> `GET /api/energy/topologies`, `/{id}`, `/{id}/scene-widgets`
+    topos = client.get("/api/energy/topologies?page=0&pageSize=100", headers=h).json()
+    assert len(topos["sites"]) >= 2
+    assert len(topos["items"]) >= 1
+    first_topo_id = topos["items"][0]["id"]
+    assert topos["items"][0]["sceneInstance"] is True
+
+    graph = client.get(f"/api/energy/topologies/{first_topo_id}", headers=h).json()
+    assert len(graph["nodes"]) >= 1
+    sw = client.get(f"/api/energy/topologies/{first_topo_id}/scene-widgets", headers=h).json()
+    assert len(sw["widgets"]) >= 3
+
+    # 4. `/api/energy/comprehensive` & `/api/ngx/ai/chat`
+    comp = client.get("/api/energy/comprehensive?siteId=asset-park-001&gran=day", headers=h).json()
+    assert comp["kpi"]["tce"] > 0
+    assert len(comp["series"]) >= 10
+    assert len(comp["devices"]) >= 2
+
+    chat = client.post(
+        "/api/ngx/ai/chat",
+        headers=h,
+        json={"messages": [{"role": "user", "content": "新增板换压降监控卡片"}]},
+    ).json()
+    assert chat["content"]
+    assert len(chat["actions"]) == 1

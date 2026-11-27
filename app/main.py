@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator, Dict
 
 import uvicorn
-from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.db import get_db_path, init_db, seed_db
-from app.routers import ai_studio, tb_core, ws_telemetry
+from app.routers import ai_studio, tb_core, tb_energy_ngx, ws_telemetry
 from app.services.simulator_service import energy_simulator
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -34,9 +34,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="3d-api (IoT-Platform Local Simulation Backend)",
-    version="1.0.0",
-    description="Local FastAPI + SQLite backend for 3d-ngx with IoT-aligned REST/WS, VFS projection, RFC 6902 AI Patch gate, and desensitized mirror release pipeline.",
+    title="3d-api (ThingsBoard & Guard-Energy Aligned Simulation Backend)",
+    version="2.0.0",
+    description="Local FastAPI + SQLite stand-in backend strictly aligned with ThingsBoard (`guard-server` + `guard-energy`) and `3d-ngx`.",
     lifespan=lifespan,
 )
 
@@ -49,6 +49,7 @@ app.add_middleware(
 )
 
 app.include_router(tb_core.router)
+app.include_router(tb_energy_ngx.router)
 app.include_router(ai_studio.router)
 app.include_router(ws_telemetry.router)
 app.mount("/assets/splats", StaticFiles(directory=str(SPLATS_DIR)), name="splats")

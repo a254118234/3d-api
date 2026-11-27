@@ -1304,7 +1304,7 @@
         status: verdict === "ok" ? "normal" : "fault",
         range: matched,
         rangeText,
-        reason: verdict === "ok" ? `在正常范围 ${rangeText} 内` : `${verdict === "high" ? "高于" : "低于"}正常范围 ${rangeText}`,
+        reason: verdict === "ok" ? ("在正常范围 " + rangeText + " 内") : ((verdict === "high" ? "高于" : "低于") + "正常范围 " + rangeText),
         faultMeaning: item.diagnosis.faultMeaning || "",
         actions: item.diagnosis.actions || [],
         faultCodes: item.diagnosis.faultCodes || [],

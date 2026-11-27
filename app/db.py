@@ -1054,6 +1054,10 @@ def _ensure_tb_alignment_and_heat_pump_migration(conn: sqlite3.Connection, ts: i
     conn.execute(f"DELETE FROM ts_kv WHERE key IN ({ph})", obsolete_pq_keys)
     conn.execute("DELETE FROM tenant_widget_library WHERE plugin_id IN ('PowerQualityScoreCard', 'HarmonicSpectrumWidget', 'FlickerSagWidget')")
 
+    # Normalize customer-001 asset labels away from stale Power Quality analyzer labels
+    conn.execute("UPDATE asset SET name = '智慧医院综合能源总站', label = '智慧医院综合能源总站' WHERE id = 'asset-park-001'")
+    conn.execute("UPDATE asset SET name = '1号冷热站配电室', label = '1号冷热站配电室' WHERE id = 'asset-sub-001'")
+
     # Ensure customer-002 rich isolated topology (3 heat pumps = 700kW total, sub-regions, pump, fan)
     c2_assets = [
         ("asset-park-002", "tenant-001", "customer-002", "ap-park", "科技园综合能源总站", "综合能源园区", "科技园综合能源总站"),

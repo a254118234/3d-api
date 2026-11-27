@@ -225,7 +225,17 @@ def login(payload: Dict[str, str] = Body(...)) -> Dict[str, Any]:
     ThingsBoard `/api/auth/login` + Studio Session Resolver:
     Returns `{token, refreshToken}` (consumed by `GuardClient`) alongside studio session fields.
     """
-    username = (payload.get("username") or "").strip().lower()
+    raw_user = (payload.get("username") or "").strip().lower()
+    alias_map = {
+        "zh@tianjiao.local": "zh",
+        "tenant-admin@tianjiao.local": "zh",
+        "tenant@thingsboard.org": "zh",
+        "kh@client.local": "kh",
+        "customer-001@client.local": "kh",
+        "kh2@client.local": "kh2",
+        "customer-002@client.local": "kh2",
+    }
+    username = alias_map.get(raw_user, raw_user)
     password = payload.get("password") or ""
     acct = DEMO_ACCOUNTS.get(username)
     if not acct or acct["password"] != password:
@@ -587,13 +597,44 @@ def list_tenants(auth: AuthContext = Depends(get_auth_context)) -> List[TenantOu
     ]
 
 
-@router.get("/customers", response_model=List[CustomerOut])
-def list_customers(auth: AuthContext = Depends(get_auth_context)) -> List[CustomerOut]:
+@router.get("/customers")
+def list_customers(
+    pageSize: Optional[int] = Query(default=None, ge=1, le=500),
+    page: int = Query(default=0, ge=0),
+    textSearch: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Any:
+    """
+    Dual-mode ThingsBoard `/api/customers` endpoint:
+    - When `pageSize` is passed (`3d-ngx` `listPlatformCustomers`), returns TB `PageData` with `{id: {id, entityType: 'CUSTOMER'}, title, name}`.
+    - When `pageSize` is omitted, returns legacy `List[CustomerOut]`.
+    """
     with get_conn() as conn:
         if auth.role == UserRole.CUSTOMER_USER:
             rows = conn.execute("SELECT * FROM customer WHERE tenant_id = ? AND id = ?", (auth.tenant_id, auth.customer_id)).fetchall()
         else:
             rows = conn.execute("SELECT * FROM customer WHERE tenant_id = ? ORDER BY id", (auth.tenant_id,)).fetchall()
+
+    if textSearch:
+        q = textSearch.strip().lower()
+        rows = [r for r in rows if q in (r["title"] or "").lower() or q in r["id"].lower()]
+
+    if pageSize is not None:
+        total = len(rows)
+        sliced = rows[page * pageSize : (page + 1) * pageSize]
+        total_pages = (total + pageSize - 1) // pageSize if total else 0
+        data = [
+            {
+                "id": {"id": r["id"], "entityType": "CUSTOMER"},
+                "tenantId": {"id": r["tenant_id"], "entityType": "TENANT"},
+                "title": r["title"],
+                "name": r["title"],
+                "additionalInfo": json.loads(r["additional_info"] or "{}"),
+            }
+            for r in sliced
+        ]
+        return {"data": data, "totalPages": total_pages, "totalElements": total, "hasNext": (page + 1) < total_pages}
+
     return [
         CustomerOut(
             id=r["id"],
@@ -851,6 +892,41 @@ def list_tb_attribute_keys_by_scope(
 
 
 @router.get(
+    "/plugins/telemetry/{entity_type}/{entity_id}/values/attributes",
+    response_model=List[AttributeKVOut],
+)
+def get_all_scope_attributes(
+    entity_type: EntityType,
+    entity_id: str,
+    keys: Optional[str] = Query(default=None),
+    key: Optional[List[str]] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> List[AttributeKVOut]:
+    wanted = set()
+    if keys:
+        wanted.update(k.strip() for k in keys.split(",") if k.strip())
+    if key:
+        for item in key:
+            wanted.update(k.strip() for k in item.split(",") if k.strip())
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM attribute_kv WHERE entity_type = ? AND entity_id = ? ORDER BY attribute_key",
+            (entity_type.value, entity_id),
+        ).fetchall()
+    seen = set()
+    result: List[AttributeKVOut] = []
+    for r in rows:
+        ak = r["attribute_key"]
+        if wanted and ak not in wanted:
+            continue
+        if ak in seen:
+            continue
+        seen.add(ak)
+        result.append(AttributeKVOut(key=ak, value=extract_typed_value(r), lastUpdateTs=r["last_update_ts"]))
+    return result
+
+
+@router.get(
     "/plugins/telemetry/{entity_type}/{entity_id}/values/attributes/{scope}",
     response_model=List[AttributeKVOut],
 )
@@ -859,9 +935,15 @@ def get_attributes(
     entity_id: str,
     scope: AttributeScope,
     keys: Optional[str] = Query(default=None),
+    key: Optional[List[str]] = Query(default=None),
     auth: AuthContext = Depends(get_auth_context),
 ) -> List[AttributeKVOut]:
-    key_filter = [k.strip() for k in keys.split(",") if k.strip()] if keys else None
+    wanted = set()
+    if keys:
+        wanted.update(k.strip() for k in keys.split(",") if k.strip())
+    if key:
+        for item in key:
+            wanted.update(k.strip() for k in item.split(",") if k.strip())
     with get_conn() as conn:
         rows = conn.execute(
             """
@@ -873,7 +955,7 @@ def get_attributes(
         ).fetchall()
     result: List[AttributeKVOut] = []
     for r in rows:
-        if key_filter and r["attribute_key"] not in key_filter:
+        if wanted and r["attribute_key"] not in wanted:
             continue
         result.append(AttributeKVOut(key=r["attribute_key"], value=extract_typed_value(r), lastUpdateTs=r["last_update_ts"]))
     return result
@@ -1415,10 +1497,19 @@ def get_energy_scene_template_options(auth: AuthContext = Depends(get_auth_conte
     out: List[Dict[str, Any]] = []
     for r in rows:
         cfg = json.loads(r["configuration"])
+        extra = cfg.get("ngxTemplateMeta") or {}
+        style_pack = extra.get("stylePack") or "hvac-hud-v1@1.0.0"
         out.append({
             "id": r["id"],
+            "label": r["title"],
+            "displayName": r["title"],
             "name": r["title"],
             "description": cfg.get("meta", {}).get("description", ""),
+            "templateVersion": extra.get("templateVersion") or f"1.{int(r['revision'] or 1)}.0",
+            "stylePack": style_pack,
+            "packId": extra.get("packId") or style_pack.split("@")[0],
+            "packVersion": extra.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0"),
+            "hasModel": bool(extra.get("hasModel", True)),
             "revision": r["revision"],
             "interfaces": cfg.get("interfaces", []),
             "widgetCount": len(cfg.get("widgets", [])),
@@ -1506,7 +1597,11 @@ def _write_topology_attr(topology_id: str, attr_key: str, doc: Dict[str, Any]) -
 
 @router.get("/energy/topologies/{topology_id}/scene-widgets")
 def get_energy_scene_widgets(topology_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
-    return _read_topology_attr(topology_id, "sceneWidgets", {"schemaVersion": "1.0.0", "widgets": []})
+    saved = _read_topology_attr(topology_id, "sceneWidgets", {})
+    if saved and isinstance(saved.get("widgets"), list) and len(saved["widgets"]) > 0:
+        return saved
+    from app.routers.tb_energy_ngx import build_default_ngx_scene_widgets
+    return build_default_ngx_scene_widgets(topology_id, auth)
 
 
 @router.put("/energy/topologies/{topology_id}/scene-widgets")
