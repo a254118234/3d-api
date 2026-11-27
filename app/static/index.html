@@ -3692,10 +3692,10 @@
           </div>
           <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${escapeHtml(t.title)}</div>
           <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">零设备 ID 耦合，声明式区域卡片 + 语义角色契约；派生客户实例时按所选场站分区自动完成拓扑挂接。</div>
-          <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
-            <button class="btn-primary" style="flex:1;" data-tpl-use="${escapeHtml(t.id)}">基于此模板新建大屏</button>
-            <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">📂 模板资源/SKILL</button>
-            <button data-tpl-prev="${escapeHtml(t.id)}">预览骨架</button>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:nowrap;">
+            <button class="btn-primary" style="flex:1;white-space:nowrap;" data-tpl-use="${escapeHtml(t.id)}" title="基于此模板新建客户大屏">新建大屏</button>
+            <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" title="查看模板文件资源与 SKILL 套件" style="flex:1;white-space:nowrap;border-color:rgba(56,189,248,0.55);color:#7dd3fc;">文件资源</button>
+            <button data-tpl-prev="${escapeHtml(t.id)}" title="进入三维骨架预览" style="flex:1;white-space:nowrap;">预览模板</button>
           </div>
         </div>`).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
 
