@@ -678,11 +678,20 @@
             <strong>L2 隔离沙箱微件</strong>：基于语义角色（<code>roles</code>）与场站属性（<code>siteAttrs</code>）生成定制卡片，运行于无同源权限 <code>iframe sandbox</code>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="把区域实时设备告警卡片移到左侧栏，并在右侧新增一个循环水泵群总功率卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">⇄ L1 编排布局</button>
-            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="删除分项用电分布卡片，并在左侧新增一个三相电压与电流对称监测卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 替换基础卡</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">💰 L2 峰谷电费微件</button>
+            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="新增风冷热泵水力温差 ΔT 与防冻保护卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 水力防冻卡</button>
+            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="新增压缩机冷媒回路与手册故障排障卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 冷媒故障卡</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个风冷热泵压缩机排气过热度与变频驱动 IPM 母线健康微件" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">🧊 L2 压缩机驱动微件</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个风冷热泵手册故障码自动联查与复位条件排障微件" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">📖 L2 手册故障联查</button>
             <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个冷热源群控能效诊断微件，聚合全部主机 COP 对比场站基准并支持调优控台" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">⚡ L2 群控节能微件</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个电能质量健康综合评分微件，结合场站不平衡度与谐波限值打 0-100 分" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">🛡 L2 电能评分微件</button>
+            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">💰 L2 峰谷电费微件</button>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:5px 7px;">
+            <span style="font-size:10px;color:#94a3b8;">手册故障模拟:</span>
+            <button class="sim-fault-btn" data-fault-code="SW754" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">SW754 高压</button>
+            <button class="sim-fault-btn" data-fault-code="RT823" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">RT823 排气过热</button>
+            <button class="sim-fault-btn" data-fault-code="VF115" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">VF115 IPM过温</button>
+            <button class="sim-fault-btn" data-fault-code="WT787" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">WT787 板换防冻</button>
+            <button class="sim-fault-btn" data-fault-code="WP804" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">WP804 滤网脏堵</button>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <select id="aiTrackSelect" style="flex:1;">
@@ -1126,6 +1135,7 @@
     const state = {
       role: "TENANT_ADMIN",
       customerId: null,
+      token: null,
       dashboardId: "dash-inst-001",
       navStack: [],
       dashboards: [],
@@ -1184,6 +1194,7 @@
         "X-TB-Actor": state.role === "CUSTOMER_USER" ? `${state.customerId}@client.local` : "tenant-admin@tianjiao.local",
       };
       if (state.customerId) h["X-TB-Customer-Id"] = state.customerId;
+      if (state.token) h["X-Authorization"] = `Bearer ${state.token}`;
       return h;
     }
 
@@ -1231,6 +1242,8 @@
         roles: rolesData,
         siteAttrs: state.runtimeCtx?.siteAttrs || {},
         telemetry: state.telemetry,
+        standardKeys: state.runtimeCtx?.standardKeys || [],
+        alarmCatalog: state.runtimeCtx?.alarmCatalog || state.runtimeCtx?.faultCodes || {},
       };
     }
 
@@ -1264,6 +1277,8 @@
     const roles = (payload && payload.roles) || {};
     const siteAttrs = (payload && payload.siteAttrs) || {};
     const telemetry = (payload && payload.telemetry) || {};
+    const standardKeys = (payload && payload.standardKeys) || [];
+    const alarmCatalog = (payload && payload.alarmCatalog) || {};
     const roleList = (r) => roles[r] || [];
     const roleFirst = (r) => roleList(r)[0] || {};
     const roleSum = (r, k) => roleList(r).reduce((a, x) => a + (Number(x[k]) || 0), 0);
@@ -1272,7 +1287,30 @@
       return arr.length ? arr.reduce((a, x) => a + Number(x[k]), 0) / arr.length : 0;
     };
     const formatNum = (v, d = 1) => Number.isFinite(Number(v)) ? Number(v).toFixed(d) : "--";
-    return { roles, siteAttrs, telemetry, roleList, roleFirst, roleSum, roleAvg, formatNum };
+    const lookupFault = (code) => alarmCatalog[String(code || "").trim().toUpperCase()] || null;
+    const diagnose = (key, val, sysMode = 0) => {
+      const item = standardKeys.find((s) => (s.code || s.key) === key);
+      if (!item || !item.diagnosis || !Number.isFinite(Number(val))) return { verdict: "unknown", status: "unknown", rangeText: "--", reason: "暂无判据", faultMeaning: "", actions: [] };
+      const ranges = Array.isArray(item.diagnosis.normalRange) ? item.diagnosis.normalRange : [item.diagnosis.normalRange];
+      const modeWord = Number(sysMode) === 1 ? "制热" : "制冷";
+      const matched = ranges.find((r) => r && r.when && r.when.includes(modeWord)) || ranges[0] || {};
+      const num = Number(val);
+      const low = matched.min !== undefined && num < Number(matched.min);
+      const high = matched.max !== undefined && num > Number(matched.max);
+      const verdict = low ? "low" : high ? "high" : "ok";
+      const rangeText = (matched.min ?? "--") + "~" + (matched.max ?? "--") + (matched.unit || item.unit || "");
+      return {
+        verdict,
+        status: verdict === "ok" ? "normal" : "fault",
+        range: matched,
+        rangeText,
+        reason: verdict === "ok" ? `在正常范围 ${rangeText} 内` : `${verdict === "high" ? "高于" : "低于"}正常范围 ${rangeText}`,
+        faultMeaning: item.diagnosis.faultMeaning || "",
+        actions: item.diagnosis.actions || [],
+        faultCodes: item.diagnosis.faultCodes || [],
+      };
+    };
+    return { roles, siteAttrs, telemetry, standardKeys, alarmCatalog, roleList, roleFirst, roleSum, roleAvg, formatNum, lookupFault, diagnose };
   }
 
   function notifyHeight() {
@@ -1383,14 +1421,13 @@
         if (!hasMeter) {
           return `<div class="card"><div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">待绑定</span></div><div style="font-size:12px;color:#94a3b8;">当前区域暂无总进线电能表</div></div>`;
         }
-        const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
-        const hvacPower = roleSum("heat_pump_units", "system_power_kw");
+        const load = Number(m.power_total ?? m.active_power_kw ?? m.load_power_kw ?? 0);
+        const hvacPower = roleDevices("heat_pump_units").reduce((acc, u) => acc + Number(u.power_total ?? u.system_power_kw ?? 0), 0);
         const hasHvac = (w.roleBindings || []).includes("heat_pump_units") && roleDevices("heat_pump_units").length > 0;
         const pf = m.power_factor, freq = m.frequency_hz;
         const totalKwh = Number(m.active_energy_kwh ?? m.total_energy_kwh ?? 0);
-        const vUnbal = m.voltage_unbalance_pct, thdu = m.voltage_thd_pct;
+        const vUnbal = m.voltage_unbalance_pct;
         const unbalLim = Number(siteAttrs.voltageUnbalanceLimitPct ?? 2.0);
-        const thduLim = Number(siteAttrs.thduLimitPct ?? 5.0);
         return `
           <div class="card" data-widget-id="${escapeHtml(w.id)}">
             <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge" style="color:#38bdf8;">${escapeHtml(m.displayName)}</span></div>
@@ -1404,10 +1441,8 @@
               <div class="kpi-box"><div class="kpi-label">累计有功电能</div><div class="kpi-val" style="color:#fbbf24;font-size:15px;">${totalKwh ? formatNum(totalKwh / 1000, 1) + " MWh" : "--"}</div></div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11px;">
-              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">不平衡度(限${unbalLim}%)</span><div style="font-weight:700;margin-top:2px;color:${Number(vUnbal) > unbalLim ? "#f87171" : "#4ade80"};">${formatNum(vUnbal, 2)} %</div></div>
-              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">谐波THDu(限${thduLim}%)</span><div style="font-weight:700;margin-top:2px;color:${Number(thdu) > thduLim ? "#f87171" : "#4ade80"};">${formatNum(thdu, 2)} %</div></div>
+              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">供电不平衡(限${unbalLim}%)</span><div style="font-weight:700;margin-top:2px;color:${Number(vUnbal) > unbalLim ? "#f87171" : "#4ade80"};">${formatNum(vUnbal, 2)} %</div></div>
               <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">实时需量</span><div style="font-weight:700;margin-top:2px;color:#38bdf8;">${formatNum(m.realtime_demand_kw, 1)} kW</div></div>
-              <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">暂降事件</span><div style="font-weight:700;margin-top:2px;color:#fbbf24;">${m.voltage_sag_count ?? 0} 次</div></div>
             </div>
           </div>`;
       }
@@ -1416,7 +1451,7 @@
         const m = roleFirst("inlet_meter");
         return `
           <div class="card" data-widget-id="${escapeHtml(w.id)}">
-            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">Class A</span></div>
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">380V±10%</span></div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:11px;">
               <div class="kpi-box" style="padding:6px;"><div class="kpi-label">Ua / Ia</div><div style="font-weight:700;color:#38bdf8;margin-top:2px;">${formatNum(m.ua_v, 1)}V</div><div style="color:#cbd5e1;">${formatNum(m.ia_a, 1)}A</div></div>
               <div class="kpi-box" style="padding:6px;"><div class="kpi-label">Ub / Ib</div><div style="font-weight:700;color:#4ade80;margin-top:2px;">${formatNum(m.ub_v, 1)}V</div><div style="color:#cbd5e1;">${formatNum(m.ib_a, 1)}A</div></div>
@@ -1600,6 +1635,112 @@
           <div class="card" data-widget-id="${escapeHtml(w.id)}">
             <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">${devs.length} 台</span></div>
             <div style="display:flex;flex-direction:column;gap:5px;max-height:165px;overflow-y:auto;">${rows}</div>
+          </div>`;
+      }
+
+      if (w.type === "hvac-hydronic-envelope-card") {
+        const units = roleDevices("heat_pump_units");
+        const pumps = roleDevices("circulation_pumps");
+        if (!units.length) {
+          return `<div class="card" data-widget-id="${escapeHtml(w.id)}"><div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">无主机</span></div><div style="font-size:12px;color:#94a3b8;">当前分区未绑定风冷热泵机组</div></div>`;
+        }
+        const runUnits = units.filter((u) => u.running !== false);
+        const active = runUnits.length ? runUnits : units;
+        const avgIn = active.reduce((a, u) => a + Number(u.water_in_temp ?? u.inlet_water_temp_c ?? 0), 0) / active.length;
+        const avgOut = active.reduce((a, u) => a + Number(u.water_out_temp ?? u.outlet_water_temp_c ?? 0), 0) / active.length;
+        const avgDt = active.reduce((a, u) => a + Number(u.water_delta_t_c ?? Math.abs((u.water_in_temp ?? u.inlet_water_temp_c ?? 0) - (u.water_out_temp ?? u.outlet_water_temp_c ?? 0))), 0) / active.length;
+        const maxDp = Math.max(...active.map((u) => Number(u.water_pressure_drop_kpa ?? 0)));
+        const pumpFreq = pumps.length ? pumps.reduce((a, p) => a + Number(p.pump_freq ?? p.frequency_hz ?? 0), 0) / pumps.length : 0;
+        const dtMin = Number(siteAttrs.hydronicDeltaTMinC ?? 2.8), dtMax = Number(siteAttrs.hydronicDeltaTMaxC ?? 8.0), dpMax = Number(siteAttrs.hydronicPressureDropMaxKpa ?? 100.0);
+        const dtWarn = avgDt < dtMin || avgDt > dtMax, dpWarn = maxDp > dpMax;
+        const outTemps = active.map((u) => Number(u.water_out_temp ?? u.outlet_water_temp_c ?? 0));
+        const modDev = outTemps.length > 1 ? Math.max(...outTemps) - Math.min(...outTemps) : 0;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge" style="color:${dtWarn || dpWarn ? "#fbbf24" : "#4ade80"};">ΔT ${dtMin}~${dtMax}°C</span></div>
+            <div class="kpi-grid">
+              <div class="kpi-box"><div class="kpi-label">进/出水均温</div><div class="kpi-val" style="color:#38bdf8;font-size:14px;">${formatNum(avgIn, 1)} / ${formatNum(avgOut, 1)} °C</div></div>
+              <div class="kpi-box"><div class="kpi-label">进出水温差 ΔT</div><div class="kpi-val" style="color:${dtWarn ? "#f87171" : "#4ade80"};">${formatNum(avgDt, 2)} °C</div></div>
+              <div class="kpi-box"><div class="kpi-label">板换最高水压降</div><div class="kpi-val" style="color:${dpWarn ? "#f87171" : "#60a5fa"};">${formatNum(maxDp, 1)} kPa</div></div>
+              <div class="kpi-box"><div class="kpi-label">循环泵均频 / 偏差</div><div class="kpi-val" style="color:#c084fc;font-size:14px;">${pumpFreq > 0 ? formatNum(pumpFreq, 1) + "Hz" : "--"} / ${formatNum(modDev, 2)}K</div></div>
+            </div>
+            <div style="margin-top:6px;font-size:10.5px;color:#94a3b8;">手册 §6.1/§6.4：稳态 ΔT 宜控 3~7°C，20目滤网压降 ≤${dpMax}kPa，模块出水偏差 &lt;1.0K</div>
+          </div>`;
+      }
+
+      if (w.type === "hvac-antifreeze-guard-card") {
+        const units = roleDevices("heat_pump_units");
+        const env = roleFirst("env_sensor");
+        const u0 = units[0] || {};
+        const glycol = Number(u0.glycol_pct ?? siteAttrs.glycolConcentrationPct ?? 0);
+        const freezePt = glycol >= 40 ? -23 : glycol >= 30 ? -15 : glycol >= 20 ? -9 : glycol >= 10 ? -4 : 0;
+        const minMargin = units.length ? Math.min(...units.map((u) => Number(u.antifreeze_margin_c ?? 8.0))) : 0;
+        const amb = Number(u0.ambient_temp ?? u0.ambient_temp_c ?? env.outdoor_temp_c ?? 20);
+        const afLevel = Math.max(0, ...units.map((u) => Number(u.antifreeze_active ?? 0)));
+        const danger = minMargin < 4.0 || afLevel > 0;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge" style="color:${danger ? "#f87171" : "#4ade80"};">${afLevel > 0 ? "L" + afLevel + "防冻干预" : "防冻安全"}</span></div>
+            <div class="kpi-grid">
+              <div class="kpi-box"><div class="kpi-label">防冻温度裕度</div><div class="kpi-val" style="color:${danger ? "#f87171" : "#4ade80"};">${formatNum(minMargin, 1)} K</div></div>
+              <div class="kpi-box"><div class="kpi-label">乙二醇浓度 / 冰点</div><div class="kpi-val" style="color:#38bdf8;font-size:14px;">${formatNum(glycol, 0)}% (${freezePt}°C)</div></div>
+              <div class="kpi-box"><div class="kpi-label">室外环温</div><div class="kpi-val" style="color:#fbbf24;">${formatNum(amb, 1)} °C</div></div>
+              <div class="kpi-box"><div class="kpi-label">冬季曲轴箱预热</div><div class="kpi-val" style="color:#c084fc;font-size:13px;">禁止断主电(≥12h)</div></div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "compressor-refrigerant-card") {
+        const units = roleDevices("heat_pump_units");
+        if (!units.length) {
+          return `<div class="card" data-widget-id="${escapeHtml(w.id)}"><div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">无主机</span></div><div style="font-size:12px;color:#94a3b8;">当前区域无热泵主机</div></div>`;
+        }
+        const maxDisT = Math.max(...units.map((u) => Number(u.discharge_temp_c ?? 0)));
+        const maxDisP = Math.max(...units.map((u) => Number(u.discharge_pressure_kpa ?? 0)));
+        const minSucP = Math.min(...units.map((u) => Number(u.suction_pressure_kpa ?? 900)));
+        const maxIpm = Math.max(...units.map((u) => Number(u.ipm_temp_c ?? 0)));
+        const avgBus = roleAvg("heat_pump_units", "dc_bus_voltage_v", false);
+        const warn = maxDisT > 96 || maxDisP > 4050 || maxIpm > 92;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge" style="color:${warn ? "#f87171" : "#38bdf8"};">R410A · 限4200kPa</span></div>
+            <div class="kpi-grid">
+              <div class="kpi-box"><div class="kpi-label">最高排气温度</div><div class="kpi-val" style="color:${maxDisT > 96 ? "#f87171" : "#fb923c"};">${formatNum(maxDisT, 1)} °C</div></div>
+              <div class="kpi-box"><div class="kpi-label">高/低压侧压力</div><div class="kpi-val" style="color:${maxDisP > 4050 ? "#f87171" : "#38bdf8"};font-size:13.5px;">${formatNum(maxDisP, 0)} / ${formatNum(minSucP, 0)} kPa</div></div>
+              <div class="kpi-box"><div class="kpi-label">变频 IPM 模块温</div><div class="kpi-val" style="color:${maxIpm > 92 ? "#f87171" : "#4ade80"};">${formatNum(maxIpm, 1)} °C</div></div>
+              <div class="kpi-box"><div class="kpi-label">直流母线电压</div><div class="kpi-val" style="color:#c084fc;">${formatNum(avgBus, 0)} V</div></div>
+            </div>
+          </div>`;
+      }
+
+      if (w.type === "manual-fault-diagnostic-card") {
+        const units = roleDevices("heat_pump_units");
+        const catalog = state.runtimeCtx?.alarmCatalog || state.runtimeCtx?.faultCodes || {};
+        const activeFaults = [];
+        for (const u of units) {
+          const code = String(u.alarm_code || "").trim().toUpperCase();
+          if (code && catalog[code]) activeFaults.push({ dev: u, code, spec: catalog[code] });
+        }
+        for (const a of (state.alarms || [])) {
+          if (a.status.startsWith("ACTIVE")) {
+            const c = String(a.details?.code || a.type || "").trim().toUpperCase();
+            if (catalog[c] && !activeFaults.some((x) => x.code === c && x.dev.id === a.originator?.id)) {
+              activeFaults.push({ dev: { id: a.originator?.id, displayName: a.originatorName }, code: c, spec: catalog[c] });
+            }
+          }
+        }
+        const rows = activeFaults.length
+          ? activeFaults.slice(0, 3).map((f) => `
+              <div style="background:rgba(127,29,29,0.28);border:1px solid #ef4444;border-radius:7px;padding:6px 8px;font-size:11px;">
+                <div style="display:flex;justify-content:space-between;"><strong style="color:#fca5a5;">[${escapeHtml(f.code)}] ${escapeHtml(f.spec.desc || f.spec.title || f.code)}</strong><span style="color:#94a3b8;font-size:10px;">${escapeHtml(f.dev.displayName || "")} · 复位:${escapeHtml(f.spec.modbusResetReg || "40057")}</span></div>
+                <div style="color:#e2e8f0;margin-top:3px;">机理：${escapeHtml(f.spec.analysis || f.spec.cause || "")}</div>
+                <div style="color:#93c5fd;margin-top:2px;">处置：${escapeHtml(f.spec.solution || "")}</div>
+              </div>`).join("")
+          : `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 全部热泵主机无手册保护锁死故障（已装载 ${Object.keys(catalog).length} 个 §18 报警码字典）</div>`;
+        return `
+          <div class="card" data-widget-id="${escapeHtml(w.id)}">
+            <div class="card-title"><span>${escapeHtml(w.title)}</span><span class="badge">手册 §18 字典</span></div>
+            <div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>
           </div>`;
       }
 
@@ -1823,7 +1964,7 @@
       const fb = document.getElementById("drawerRpcFeedback");
       if (fb) fb.textContent = "指令下发中...";
       try {
-        const res = await api(`/api/plugins/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
+        const res = await api(`/api/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
           method: "POST",
           body: JSON.stringify({ method, params }),
         });
@@ -1975,35 +2116,57 @@
         return;
       }
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${proto}//${location.host}/api/ws/plugins/telemetry`);
+      const tokenQs = state.token ? `?token=${encodeURIComponent(state.token)}` : "";
+      const ws = new WebSocket(`${proto}//${location.host}/api/ws${tokenQs}`);
       state.ws = ws;
       ws.onopen = () => {
         document.getElementById("wsBadge").textContent = "实时遥测 ●";
         state.cmdMap = {};
-        const tsSubCmds = bindings.map((b, i) => {
+        const cmds = bindings.map((b, i) => {
           const cmdId = i + 1;
           state.cmdMap[cmdId] = b.entityId;
-          return { entityType: b.entityType, entityId: b.entityId, scope: "LATEST_TELEMETRY", cmdId, keys: b.keys.join(",") };
+          return {
+            type: "ENTITY_DATA",
+            cmdId,
+            query: {
+              entityFilter: { type: "singleEntity", singleEntity: { entityType: b.entityType, id: b.entityId } },
+              pageLink: { pageSize: 1, page: 0 },
+              latestValues: b.keys.map((k) => ({ type: "TIME_SERIES", key: k })),
+            },
+            latestCmd: { keys: b.keys.map((k) => ({ type: "TIME_SERIES", key: k })) },
+          };
         });
-        ws.send(JSON.stringify({ tsSubCmds }));
+        ws.send(JSON.stringify({ cmds }));
       };
       ws.onmessage = (ev) => {
         const frame = JSON.parse(ev.data);
-        const eid = state.cmdMap[frame.subscriptionId];
-        if (!eid || !frame.data) return;
+        const subId = frame.cmdId ?? frame.subscriptionId;
+        const eid = state.cmdMap[subId];
+        if (!eid) return;
         state.telemetry[eid] = state.telemetry[eid] || {};
-        for (const [k, pts] of Object.entries(frame.data)) {
-          if (pts.length) state.telemetry[eid][k] = pts[0][1];
+        let changed = false;
+        const applyTsMap = (tsMap) => {
+          for (const [k, raw] of Object.entries(tsMap || {})) {
+            if (Array.isArray(raw) && raw.length) { state.telemetry[eid][k] = raw[0][1]; changed = true; }
+            else if (raw && typeof raw === "object" && "value" in raw) { state.telemetry[eid][k] = raw.value; changed = true; }
+          }
+        };
+        if (frame.data?.data?.[0]?.latest?.TIME_SERIES) applyTsMap(frame.data.data[0].latest.TIME_SERIES);
+        else if (frame.data && !Array.isArray(frame.data.data)) applyTsMap(frame.data);
+        if (Array.isArray(frame.update)) {
+          for (const row of frame.update) {
+            if (row?.latest?.TIME_SERIES) applyTsMap(row.latest.TIME_SERIES);
+          }
         }
-        onTelemetryTick();
+        if (changed) onTelemetryTick();
       };
       ws.onclose = () => { document.getElementById("wsBadge").textContent = "离线"; };
     }
 
     function onTelemetryTick() {
       const m = roleFirst("inlet_meter");
-      const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
-      const hvac = roleSum("heat_pump_units", "system_power_kw");
+      const load = Number(m.power_total ?? m.active_power_kw ?? m.load_power_kw ?? 0);
+      const hvac = roleDevices("heat_pump_units").reduce((acc, u) => acc + Number(u.power_total ?? u.system_power_kw ?? 0), 0);
       if (load > 0 || hvac > 0) {
         state.trendHistory.push({ load, hvac });
         if (state.trendHistory.length > 24) state.trendHistory.shift();
@@ -2595,6 +2758,19 @@
         if (b.dataset.track) document.getElementById("aiTrackSelect").value = b.dataset.track;
       };
     });
+    document.querySelectorAll(".sim-fault-btn").forEach((b) => {
+      b.onclick = async () => {
+        const code = b.dataset.faultCode;
+        if (!code) return;
+        try {
+          const res = await api(`/api/alarm/simulate?code=${encodeURIComponent(code)}`, { method: "POST" });
+          showToast(`已模拟触发手册故障 [${res.code}] · ${res.originatorName}`);
+          await refreshAlarms();
+        } catch (err) {
+          showToast(`故障模拟失败：${err.message}`, true);
+        }
+      };
+    });
 
     document.getElementById("btnWcPropose").onclick = async () => {
       const prompt = document.getElementById("wcPrompt").value.trim();
@@ -2685,6 +2861,7 @@
     async function enterWithSession(session) {
       state.role = session.role;
       state.customerId = session.customer_id || null;
+      state.token = session.token || null;
       state.navStack = [];
       document.getElementById("userDisplayBadge").textContent = `${session.username}`;
       document.getElementById("consoleUserBadge").textContent = `${session.display_name}`;
@@ -2730,6 +2907,7 @@
     });
     document.getElementById("btnLogout").onclick = () => {
       sessionStorage.removeItem("3dngx_session");
+      state.token = null;
       if (state.ws) { state.ws.close(); state.ws = null; }
       document.getElementById("tenantConsole").style.display = "none";
       document.getElementById("loginScreen").style.display = "flex";

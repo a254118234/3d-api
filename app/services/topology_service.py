@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -11,73 +12,136 @@ from fastapi import HTTPException
 from app.db import extract_typed_value, get_conn, now_ms
 from app.models.dashboard import DashboardConfig
 from app.models.tb_models import AuthContext, UserRole
+from app.services.heat_pump_dictionary import HEAT_PUMP_FAULT_CODES, STANDARD_KEYS
 
 # =============================================================================
-# 1. Platform-Level Telemetry Dictionary & Capability Contracts (Zero UI Hardcode)
+# 1. ThingsBoard (`guard-energy`) Aligned Telemetry Dictionary & Capabilities
+#    Focused 100% on Air-Cooled Heat Pump & Cold/Hot Water Plant (Zero PQ Bloat)
 # =============================================================================
 
-TELEMETRY_DICTIONARY: Dict[str, Dict[str, Any]] = {
-    "active_power_kw": {"label": "总有功功率", "unit": "kW", "precision": 1, "category": "power"},
-    "load_power_kw": {"label": "总负荷功率", "unit": "kW", "precision": 1, "category": "power"},
-    "reactive_power_kvar": {"label": "无功功率", "unit": "kvar", "precision": 1, "category": "power"},
-    "apparent_power_kva": {"label": "视在功率", "unit": "kVA", "precision": 1, "category": "power"},
-    "power_factor": {"label": "功率因数", "unit": "", "precision": 3, "category": "power"},
-    "frequency_hz": {"label": "电网频率", "unit": "Hz", "precision": 2, "category": "power"},
-    "ua_v": {"label": "A相电压", "unit": "V", "precision": 1, "category": "power"},
-    "ub_v": {"label": "B相电压", "unit": "V", "precision": 1, "category": "power"},
-    "uc_v": {"label": "C相电压", "unit": "V", "precision": 1, "category": "power"},
-    "ia_a": {"label": "A相电流", "unit": "A", "precision": 1, "category": "power"},
-    "ib_a": {"label": "B相电流", "unit": "A", "precision": 1, "category": "power"},
-    "ic_a": {"label": "C相电流", "unit": "A", "precision": 1, "category": "power"},
-    "voltage_unbalance_pct": {"label": "三相电压不平衡度", "unit": "%", "precision": 2, "category": "pq"},
-    "current_unbalance_pct": {"label": "三相电流不平衡度", "unit": "%", "precision": 2, "category": "pq"},
-    "voltage_thd_pct": {"label": "电压谐波畸变率 THDu", "unit": "%", "precision": 2, "category": "pq"},
-    "current_thd_pct": {"label": "电流谐波畸变率 THDi", "unit": "%", "precision": 2, "category": "pq"},
-    "realtime_demand_kw": {"label": "实时用电需量", "unit": "kW", "precision": 1, "category": "power"},
-    "active_energy_kwh": {"label": "累计有功电能", "unit": "kWh", "precision": 1, "category": "energy"},
-    "total_energy_kwh": {"label": "累计总电能", "unit": "kWh", "precision": 1, "category": "energy"},
-    "voltage_sag_count": {"label": "电压暂降事件", "unit": "次", "precision": 0, "category": "pq"},
-    "cooling_load_kw": {"label": "实时制冷量", "unit": "kW", "precision": 1, "category": "hvac"},
-    "heating_load_kw": {"label": "实时制热量", "unit": "kW", "precision": 1, "category": "hvac"},
-    "system_power_kw": {"label": "主机输入功率", "unit": "kW", "precision": 1, "category": "hvac"},
-    "power_kw": {"label": "设备电功率", "unit": "kW", "precision": 1, "category": "hvac"},
-    "cop": {"label": "实时能效比 COP", "unit": "", "precision": 2, "category": "hvac"},
-    "inlet_water_temp_c": {"label": "系统进水温度", "unit": "°C", "precision": 1, "category": "hvac"},
-    "outlet_water_temp_c": {"label": "系统出水温度", "unit": "°C", "precision": 1, "category": "hvac"},
-    "cool_setpoint_c": {"label": "出水设定温度", "unit": "°C", "precision": 1, "category": "hvac"},
-    "discharge_temp_c": {"label": "压缩机排气温度", "unit": "°C", "precision": 1, "category": "hvac"},
-    "alarm_code": {"label": "设备故障码", "unit": "", "precision": 0, "category": "alarm"},
-    "pv_power_kw": {"label": "水泵/支路功率", "unit": "kW", "precision": 1, "category": "pump"},
-    "inverter_temp_c": {"label": "电机绕组温度", "unit": "°C", "precision": 1, "category": "pump"},
-    "ess_soc_pct": {"label": "风阀开度/负载比", "unit": "%", "precision": 1, "category": "fan"},
-    "ess_power_kw": {"label": "风机运行功率", "unit": "kW", "precision": 1, "category": "fan"},
-    "irradiance_wm2": {"label": "太阳辐照度", "unit": "W/m²", "precision": 0, "category": "env"},
-    "ambient_temp_c": {"label": "室外环境温度", "unit": "°C", "precision": 1, "category": "env"},
-}
+
+def _build_telemetry_dict() -> Dict[str, Dict[str, Any]]:
+    base: Dict[str, Dict[str, Any]] = {
+        "running": {"label": "启停运行状态", "unit": "", "precision": 0, "category": "hvac_state"},
+        "unit_status": {"label": "系统运行状态码", "unit": "", "precision": 0, "category": "hvac_state"},
+        "system_mode": {"label": "制冷/制热模式", "unit": "", "precision": 0, "category": "hvac_state"},
+        "system_fault": {"label": "系统故障等级", "unit": "", "precision": 0, "category": "alarm"},
+        "load_power_kw": {"label": "冷热站总负荷", "unit": "kW", "precision": 1, "category": "power"},
+        "reactive_power_kvar": {"label": "进线无功功率", "unit": "kvar", "precision": 1, "category": "power"},
+        "apparent_power_kva": {"label": "进线视在功率", "unit": "kVA", "precision": 1, "category": "power"},
+        "power_factor": {"label": "功率因数", "unit": "", "precision": 3, "category": "power"},
+        "frequency_hz": {"label": "供电频率", "unit": "Hz", "precision": 2, "category": "power"},
+        "ua_v": {"label": "A相电压", "unit": "V", "precision": 1, "category": "power"},
+        "ub_v": {"label": "B相电压", "unit": "V", "precision": 1, "category": "power"},
+        "uc_v": {"label": "C相电压", "unit": "V", "precision": 1, "category": "power"},
+        "ia_a": {"label": "A相电流", "unit": "A", "precision": 1, "category": "power"},
+        "ib_a": {"label": "B相电流", "unit": "A", "precision": 1, "category": "power"},
+        "ic_a": {"label": "C相电流", "unit": "A", "precision": 1, "category": "power"},
+        "realtime_demand_kw": {"label": "实时用电需量", "unit": "kW", "precision": 1, "category": "power"},
+        "total_energy_kwh": {"label": "累计总电能", "unit": "kWh", "precision": 1, "category": "energy"},
+        "load_capacity_pct": {"label": "压缩机加载容量比", "unit": "%", "precision": 1, "category": "hvac"},
+        "power_kw": {"label": "设备输入功率", "unit": "kW", "precision": 1, "category": "hvac"},
+        "cool_setpoint_c": {"label": "出水目标设定值", "unit": "°C", "precision": 1, "category": "hvac"},
+        "compressor_state": {"label": "压缩机运行状态", "unit": "", "precision": 0, "category": "refrigerant"},
+        "irradiance_wm2": {"label": "太阳辐照度", "unit": "W/m²", "precision": 0, "category": "env"},
+    }
+    for item in STANDARD_KEYS:
+        base[item["code"]] = {
+            "label": item["name"],
+            "unit": item.get("unit", ""),
+            "precision": item.get("precision", 1),
+            "category": item.get("category", "hvac"),
+            "modbusReg": item.get("modbusReg", ""),
+        }
+    return base
+
+
+TELEMETRY_DICTIONARY: Dict[str, Dict[str, Any]] = _build_telemetry_dict()
+
+
+def _build_fault_catalog_map(fault_list: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    out: Dict[str, Dict[str, Any]] = {}
+    for entry in fault_list:
+        codes = entry.get("codes") or ([entry["code"]] if entry.get("code") else [])
+        for c in codes:
+            code_str = str(c).strip().upper()
+            if not code_str:
+                continue
+            out[code_str] = {
+                "code": code_str,
+                "codes": codes,
+                "targetRole": "heat_pump_units",
+                "category": entry.get("category", "设备保护"),
+                "severity": entry.get("severity", "MAJOR"),
+                "title": entry.get("desc", code_str),
+                "desc": entry.get("desc", code_str),
+                "cause": entry.get("analysis", ""),
+                "analysis": entry.get("analysis", ""),
+                "solution": entry.get("solution", ""),
+                "docRef": entry.get("docRef", "风冷热泵运行维护手册 §18"),
+                "modbusResetReg": entry.get("modbusResetReg", "40057"),
+            }
+    return out
+
+
+MANUAL_ALARM_CATALOG: Dict[str, Dict[str, Any]] = _build_fault_catalog_map(HEAT_PUMP_FAULT_CODES)
+
 
 DEVICE_CAPABILITIES_BY_TYPE: Dict[str, Dict[str, Any]] = {
     "HVAC_HEAT_PUMP": {
         "controllable": True,
         "capabilities": ["start_stop", "mode_switch", "setpoint_adjust", "fault_reset"],
-        "setpoint": {"key": "cool_setpoint_c", "step": 0.5, "coolRange": [5.0, 25.0], "heatRange": [30.0, 55.0]},
+        "setpoint": {"key": "cool_setpoint_c", "step": 0.5, "coolRange": [5.0, 25.0], "heatRange": [15.0, 55.0]},
         "primaryKeys": [
-            "cooling_load_kw", "heating_load_kw", "system_power_kw", "cop",
-            "inlet_water_temp_c", "outlet_water_temp_c", "cool_setpoint_c", "discharge_temp_c", "alarm_code",
+            "cooling_load_kw",
+            "heating_load_kw",
+            "system_power_kw",
+            "cop",
+            "inlet_water_temp_c",
+            "outlet_water_temp_c",
+            "water_delta_t_c",
+            "water_pressure_drop_kpa",
+            "cool_setpoint_c",
+            "discharge_temp_c",
+            "discharge_pressure_kpa",
+            "suction_pressure_kpa",
+            "ipm_temp_c",
+            "dc_bus_voltage_v",
+            "antifreeze_margin_c",
+            "alarm_code",
         ],
     },
     "POWER_QUALITY_ANALYZER": {
         "controllable": True,
-        "capabilities": ["start_stop", "fault_reset"],
+        "capabilities": ["start_stop"],
         "primaryKeys": [
-            "active_power_kw", "reactive_power_kvar", "apparent_power_kva", "power_factor", "frequency_hz",
-            "ua_v", "ub_v", "uc_v", "ia_a", "ib_a", "ic_a",
-            "voltage_unbalance_pct", "voltage_thd_pct", "realtime_demand_kw", "active_energy_kwh", "voltage_sag_count",
+            "active_power_kw",
+            "power_factor",
+            "frequency_hz",
+            "ua_v",
+            "ub_v",
+            "uc_v",
+            "voltage_unbalance_pct",
+            "realtime_demand_kw",
+            "active_energy_kwh",
+        ],
+    },
+    "SMART_METER": {
+        "controllable": True,
+        "capabilities": ["start_stop"],
+        "primaryKeys": [
+            "active_power_kw",
+            "power_factor",
+            "frequency_hz",
+            "voltage_unbalance_pct",
+            "realtime_demand_kw",
+            "active_energy_kwh",
         ],
     },
     "HVAC_PUMP": {
         "controllable": True,
         "capabilities": ["start_stop"],
-        "primaryKeys": ["pv_power_kw", "inverter_temp_c"],
+        "primaryKeys": ["pv_power_kw", "pump_freq", "inverter_temp_c"],
     },
     "HVAC_FAN": {
         "controllable": True,
@@ -93,38 +157,209 @@ DEVICE_CAPABILITIES_BY_TYPE: Dict[str, Dict[str, Any]] = {
 
 DEFAULT_KEYS_BY_TYPE: Dict[str, List[str]] = {
     "HVAC_HEAT_PUMP": [
-        "running", "unit_status", "system_mode", "system_fault", "cooling_load_kw", "heating_load_kw",
-        "system_power_kw", "power_kw", "cop", "inlet_water_temp_c", "outlet_water_temp_c",
-        "cool_setpoint_c", "discharge_temp_c", "alarm_active", "alarm_code",
+        "sys_run_state",
+        "sys_switch",
+        "sys_mode",
+        "sys_fault_level",
+        "power_total",
+        "sys_setpoint",
+        "water_in_temp",
+        "water_out_temp",
+        "ambient_temp",
+        "load_rate",
+        "pump_freq",
+        "compressor_state",
+        "running",
+        "unit_status",
+        "system_mode",
+        "system_fault",
+        "cooling_load_kw",
+        "heating_load_kw",
+        "load_capacity_pct",
+        "system_power_kw",
+        "power_kw",
+        "cop",
+        "inlet_water_temp_c",
+        "outlet_water_temp_c",
+        "water_delta_t_c",
+        "water_pressure_drop_kpa",
+        "cool_setpoint_c",
+        "discharge_temp_c",
+        "suction_pressure_kpa",
+        "discharge_pressure_kpa",
+        "ipm_temp_c",
+        "dc_bus_voltage_v",
+        "glycol_pct",
+        "antifreeze_margin_c",
+        "alarm_active",
+        "alarm_code",
     ],
     "POWER_QUALITY_ANALYZER": [
-        "running", "active_power_kw", "load_power_kw", "reactive_power_kvar", "apparent_power_kva",
-        "power_factor", "frequency_hz", "ua_v", "ub_v", "uc_v", "ia_a", "ib_a", "ic_a",
-        "voltage_unbalance_pct", "current_unbalance_pct", "voltage_thd_pct", "current_thd_pct",
-        "realtime_demand_kw", "active_energy_kwh", "total_energy_kwh", "voltage_sag_count", "alarm_active",
+        "running",
+        "active_power_kw",
+        "load_power_kw",
+        "power_total",
+        "reactive_power_kvar",
+        "apparent_power_kva",
+        "power_factor",
+        "frequency_hz",
+        "ua_v",
+        "ub_v",
+        "uc_v",
+        "ia_a",
+        "ib_a",
+        "ic_a",
+        "voltage_unbalance_pct",
+        "realtime_demand_kw",
+        "active_energy_kwh",
+        "total_energy_kwh",
+        "alarm_active",
     ],
-    "HVAC_PUMP": ["running", "pv_power_kw", "inverter_temp_c", "alarm_active"],
+    "SMART_METER": [
+        "running",
+        "active_power_kw",
+        "load_power_kw",
+        "power_total",
+        "reactive_power_kvar",
+        "apparent_power_kva",
+        "power_factor",
+        "frequency_hz",
+        "voltage_unbalance_pct",
+        "realtime_demand_kw",
+        "active_energy_kwh",
+        "total_energy_kwh",
+        "alarm_active",
+    ],
+    "HVAC_PUMP": ["running", "pv_power_kw", "pump_freq", "inverter_temp_c", "alarm_active"],
     "HVAC_FAN": ["running", "ess_soc_pct", "ess_power_kw", "alarm_active"],
-    "ENV_SENSOR": ["irradiance_wm2", "ambient_temp_c"],
+    "ENV_SENSOR": ["irradiance_wm2", "ambient_temp_c", "ambient_temp"],
 }
+
+INTERNAL_SYSTEM_ASSET_TYPES = {"device_model", "energy_dictionary", "scene_template", "topology"}
 
 
 def display_name_of(label: Optional[str], name: Optional[str], fallback_id: str = "") -> str:
     """
     Naming Iron Law (PRODUCT-CHARTER §2.2):
     Technical `name` belongs to platform uniqueness; `label` belongs to human display.
-    If `label` is a spec string (containing '·' or long parameter specs) while `name` is clean Chinese,
-    prefer clean short human title; otherwise prefer `label` -> stripped `name` -> `fallback_id`.
     """
     lbl = (label or "").strip()
     nm = (name or "").strip()
-    # Strip platform uniqueness suffix like '·平台演示中心' from name if present
     clean_nm = nm.split("·")[0].strip() if "·" in nm else nm
     if lbl and len(lbl) <= 18 and "kW(" not in lbl and "点/周波" not in lbl:
         return lbl
     if clean_nm:
         return clean_nm
     return lbl or fallback_id
+
+
+# =============================================================================
+# 2. ThingsBoard (`guard-energy`) Core Dictionary & Fault Code Readers
+#    Reads directly from `attribute_kv` (`SERVER_SCOPE`) on TB `ASSET` entities!
+# =============================================================================
+
+
+def load_tb_core_dictionaries(conn: sqlite3.Connection, tenant_id: str = "tenant-001") -> Dict[str, Any]:
+    """
+    Aligns with ThingsBoard `GET /api/energy/core-dictionaries` (`twin-unit-maindata-plan.md` §4.6):
+    Reads `standardKeys` + `version` from `ASSET(type='energy_dictionary')` `SERVER_SCOPE` attributes.
+    """
+    dict_asset = conn.execute(
+        "SELECT id FROM asset WHERE tenant_id = ? AND type = 'energy_dictionary' LIMIT 1",
+        (tenant_id,),
+    ).fetchone()
+    std_keys = STANDARD_KEYS
+    version = 15
+    if dict_asset:
+        rows = conn.execute(
+            """
+            SELECT attribute_key, str_v, long_v, dbl_v, bool_v, json_v
+            FROM attribute_kv
+            WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE'
+            """,
+            (dict_asset["id"],),
+        ).fetchall()
+        for r in rows:
+            val = extract_typed_value(r)
+            if r["attribute_key"] == "standardKeys" and isinstance(val, list) and val:
+                std_keys = val
+            elif r["attribute_key"] == "version" and isinstance(val, int):
+                version = val
+    return {
+        "version": version,
+        "standardKeys": std_keys,
+        "telemetryDict": TELEMETRY_DICTIONARY,
+    }
+
+
+def query_tb_fault_codes(
+    conn: sqlite3.Connection,
+    tenant_id: str = "tenant-001",
+    code: Optional[str] = None,
+    device_id: Optional[str] = None,
+    category: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Aligns with ThingsBoard `GET /api/energy/fault-codes` (`twin-unit-maindata-plan.md` §33):
+    Resolves `modelId` from `DEVICE` `SERVER_SCOPE` attribute -> reads `faultCodes` from `ASSET(type='device_model')`.
+    """
+    model_asset_ids: List[str] = []
+    if device_id:
+        m_row = conn.execute(
+            """
+            SELECT str_v, long_v, dbl_v, bool_v, json_v FROM attribute_kv
+            WHERE entity_type = 'DEVICE' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'modelId'
+            """,
+            (device_id,),
+        ).fetchone()
+        if m_row:
+            mid = extract_typed_value(m_row)
+            if isinstance(mid, str) and mid:
+                model_asset_ids.append(mid)
+
+    if not model_asset_ids:
+        m_assets = conn.execute(
+            "SELECT id FROM asset WHERE tenant_id = ? AND type = 'device_model' ORDER BY id ASC",
+            (tenant_id,),
+        ).fetchall()
+        model_asset_ids = [r["id"] for r in m_assets]
+
+    merged: List[Dict[str, Any]] = []
+    for mid in model_asset_ids:
+        f_row = conn.execute(
+            """
+            SELECT str_v, long_v, dbl_v, bool_v, json_v FROM attribute_kv
+            WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'faultCodes'
+            """,
+            (mid,),
+        ).fetchone()
+        if f_row:
+            val = extract_typed_value(f_row)
+            if isinstance(val, list):
+                for item in val:
+                    if isinstance(item, dict):
+                        merged.append({**item, "modelAssetId": mid})
+
+    if not merged:
+        merged = [dict(x, modelAssetId="asset-model-vhs-hp") for x in HEAT_PUMP_FAULT_CODES]
+
+    q_code = (code or "").strip().upper()
+    q_cat = (category or "").strip()
+    filtered: List[Dict[str, Any]] = []
+    for item in merged:
+        codes_upper = [str(c).strip().upper() for c in (item.get("codes") or [item.get("code", "")]) if c]
+        if q_code and q_code not in codes_upper and not any(q_code in c for c in codes_upper):
+            continue
+        if q_cat and q_cat not in str(item.get("category", "")):
+            continue
+        filtered.append(item)
+
+    return {
+        "total": len(filtered),
+        "deviceId": device_id,
+        "code": q_code or None,
+        "items": filtered,
+    }
 
 
 def get_scene_catalog() -> List[Dict[str, Any]]:
@@ -138,7 +373,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         "hospital_campus.splat": ("scene-hospital-001", "园区全景实景底图 (3DGS)", [0.0, 28.0, 52.0]),
         "park_overview.splat": ("scene-park-001", "综合能源总站鸟瞰 (3DGS)", [0.0, 32.0, 56.0]),
         "chiller_module.splat": ("scene-chiller-001", "冷热源热泵机房实景 (3DGS)", [0.0, 8.5, 18.0]),
-        "substation_room.splat": ("scene-substation-001", "高压配电室实景 (3DGS)", [0.0, 7.5, 16.0]),
+        "substation_room.splat": ("scene-substation-001", "冷热站配电间实景 (3DGS)", [0.0, 7.5, 16.0]),
     }
     if splat_dir.exists():
         for f in sorted(splat_dir.glob("*.splat")):
@@ -178,7 +413,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
     return catalog
 
 
-def _load_entity_attrs(conn) -> Dict[Tuple[str, str], Dict[str, Any]]:
+def _load_entity_attrs(conn: sqlite3.Connection) -> Dict[Tuple[str, str], Dict[str, Any]]:
     attrs: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for r in conn.execute("SELECT * FROM attribute_kv").fetchall():
         attrs.setdefault((r["entity_type"], r["entity_id"]), {})[r["attribute_key"]] = extract_typed_value(r)
@@ -189,7 +424,6 @@ def _collect_subtree_ids(
     root_asset_id: str,
     children_map: Dict[str, List[Tuple[str, str]]],
 ) -> Tuple[Set[str], List[str]]:
-    """Return (asset_ids_in_scope, ordered_device_ids_in_scope) under root_asset_id."""
     visited_assets: Set[str] = set()
     ordered_devices: List[str] = []
     seen_devs: Set[str] = set()
@@ -209,15 +443,16 @@ def _collect_subtree_ids(
     return visited_assets, ordered_devices
 
 
-def get_customer_sites_with_regions(conn, tenant_id: str, customer_id: str) -> List[Dict[str, Any]]:
+def get_customer_sites_with_regions(conn: sqlite3.Connection, tenant_id: str, customer_id: str) -> List[Dict[str, Any]]:
     """
     Build dynamic Site -> Sub-Region tree for a customer directly from `asset` + `relation`.
-    Zero hardcoded '门诊与办公区' strings in frontend!
+    Filters out internal platform dictionary/model/topology assets.
     """
     assets = conn.execute(
         "SELECT * FROM asset WHERE tenant_id = ? AND customer_id = ? ORDER BY id ASC",
         (tenant_id, customer_id),
     ).fetchall()
+    assets = [r for r in assets if r["type"] not in INTERNAL_SYSTEM_ASSET_TYPES]
     if not assets:
         return []
     asset_map = {r["id"]: dict(r) for r in assets}
@@ -277,7 +512,7 @@ def get_customer_sites_with_regions(conn, tenant_id: str, customer_id: str) -> L
 
 
 def auto_bind_instance_to_topology(
-    conn,
+    conn: sqlite3.Connection,
     cfg: Dict[str, Any],
     tenant_id: str,
     customer_id: str,
@@ -288,8 +523,7 @@ def auto_bind_instance_to_topology(
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """
     L1 Auto-Bind Engine:
-    Matches template semantic `interfaces` to real customer devices inside `root_asset_id`,
-    populates `roleBindings`, `realBindings`, `scope`, and customer-scoped 3D `spatialProxies` + `overlays`.
+    Matches template semantic `interfaces` to real customer devices inside `root_asset_id`.
     """
     out = copy.deepcopy(cfg)
     sites = get_customer_sites_with_regions(conn, tenant_id, customer_id)
@@ -313,7 +547,6 @@ def auto_bind_instance_to_topology(
         "regionLabel": resolved_region_label,
     }
 
-    # Collect customer devices inside resolved_root_id (fallback to all customer devices if no relations)
     dev_rows = conn.execute(
         "SELECT * FROM device WHERE tenant_id = ? AND customer_id = ? ORDER BY id ASC",
         (tenant_id, customer_id),
@@ -324,7 +557,7 @@ def auto_bind_instance_to_topology(
         "SELECT * FROM asset WHERE tenant_id = ? AND customer_id = ? ORDER BY id ASC",
         (tenant_id, customer_id),
     ).fetchall()
-    asset_map = {r["id"]: dict(r) for r in asset_rows}
+    asset_map = {r["id"]: dict(r) for r in asset_rows if r["type"] not in INTERNAL_SYSTEM_ASSET_TYPES}
 
     rels = conn.execute("SELECT from_id, from_type, to_id, to_type FROM relation WHERE relation_type = 'Contains'").fetchall()
     children_map: Dict[str, List[Tuple[str, str]]] = {}
@@ -335,20 +568,17 @@ def auto_bind_instance_to_topology(
     attrs = _load_entity_attrs(conn)
 
     if resolved_root_id and resolved_root_id in asset_map:
-        scoped_asset_ids, scoped_dev_ids = _collect_subtree_ids(resolved_root_id, children_map)
+        _, scoped_dev_ids = _collect_subtree_ids(resolved_root_id, children_map)
         scoped_devices = [dev_map[did] for did in scoped_dev_ids if did in dev_map]
-        # If selecting a narrow sub-region without a main meter, still allow fallback lookup of site-level main meter ONLY for inlet_meter if needed?
-        # Wait: keeping strict region scoping is cleaner; if a sub-region has no meter, bindingGaps reports it transparently, OR if root == site all devices are included!
     else:
-        scoped_asset_ids = set(asset_map.keys())
         scoped_devices = list(dev_map.values())
 
     interfaces = out.get("interfaces") or [
-        {"role": "inlet_meter", "name": "总进线电能质量表", "deviceTypes": ["POWER_QUALITY_ANALYZER", "SMART_METER"], "multi": False, "required": False, "blocksCard": False},
-        {"role": "heat_pump_units", "name": "冷热源主机群", "deviceTypes": ["HVAC_HEAT_PUMP"], "multi": True, "required": False, "blocksCard": False},
+        {"role": "heat_pump_units", "name": "风冷热泵主机群", "deviceTypes": ["HVAC_HEAT_PUMP"], "multi": True, "required": False, "blocksCard": False},
         {"role": "circulation_pumps", "name": "循环水泵组", "deviceTypes": ["HVAC_PUMP"], "multi": True, "required": False, "blocksCard": False},
         {"role": "terminal_fans", "name": "末端风机组", "deviceTypes": ["HVAC_FAN"], "multi": True, "required": False, "blocksCard": False},
-        {"role": "env_sensor", "name": "环境监测站", "deviceTypes": ["ENV_SENSOR"], "multi": False, "required": False, "blocksCard": False},
+        {"role": "inlet_meter", "name": "冷热站进线电表", "deviceTypes": ["POWER_QUALITY_ANALYZER", "SMART_METER"], "multi": False, "required": False, "blocksCard": False},
+        {"role": "env_sensor", "name": "室外环境气象站", "deviceTypes": ["ENV_SENSOR"], "multi": False, "required": False, "blocksCard": False},
     ]
     out["interfaces"] = interfaces
 
@@ -383,7 +613,6 @@ def auto_bind_instance_to_topology(
                     "role": role,
                 })
 
-    # Ensure any remaining scoped devices are also subscribed in realBindings
     for d in scoped_devices:
         if d["id"] not in bound_dev_set:
             bound_dev_set.add(d["id"])
@@ -400,7 +629,6 @@ def auto_bind_instance_to_topology(
     out["dataSources"]["roleBindings"] = role_bindings
     out["dataSources"]["realBindings"] = real_bindings
 
-    # Build dynamic 3D scene list from catalog + scoped spatial proxies & overlays (zero cross-customer leakage!)
     catalog = get_scene_catalog()
     default_scene = (
         active_scene_id
@@ -412,7 +640,6 @@ def auto_bind_instance_to_topology(
     if default_scene not in scene_ids_in_cat:
         default_scene = catalog[0]["id"]
 
-    # Auto-arrange spatial proxies for scoped devices & sub-assets
     proxies: List[Dict[str, Any]] = []
     total_d = max(1, len(scoped_devices))
     for idx, d in enumerate(scoped_devices):
@@ -442,7 +669,7 @@ def auto_bind_instance_to_topology(
             "entityId": mid,
             "role": "inlet_meter",
             "telemetryKey": "active_power_kw",
-            "label": "总进线有功",
+            "label": "冷热站进线功率",
             "unit": "kW",
             "anchor": [-4.0, 3.5, 0.0],
         })
@@ -494,13 +721,12 @@ def auto_bind_instance_to_topology(
 
 def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dict[str, Any]:
     """
-    Assemble complete zero-hardcoding runtime metadata for a dashboard:
+    Assemble complete zero-hardcoding runtime metadata aligned with ThingsBoard (`guard-energy`):
     - `scope`: resolved site & region
-    - `siteAttrs`: tariff, rated capacities, carbon factor, PQ thresholds from `attribute_kv`
-    - `roles`: semantic role -> device descriptor list (with capabilities & clean displayName)
-    - `devices`: all scoped/bound devices keyed by entityId
-    - `telemetryDict`: Chinese telemetry key labels & units
-    - `bindingGaps`: unfulfilled template role interfaces
+    - `siteAttrs`: tariff, rated capacities, Heat Pump manual operating envelope from `SERVER_SCOPE` `attribute_kv`
+    - `roles` & `devices`: semantic role -> device descriptor list (with TB `rpcMethods`, `measurePoints`, `modelId`)
+    - `standardKeys`: ThingsBoard `core-dictionaries` standard keys with mode-aware `diagnosis`
+    - `faultCodes` / `alarmCatalog`: ThingsBoard model-level `faultCodes` (`ASSET(type='device_model')`)
     """
     with get_conn() as conn:
         row = conn.execute(
@@ -514,6 +740,9 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
 
         cfg = json.loads(row["configuration"])
         attrs = _load_entity_attrs(conn)
+        core_dict = load_tb_core_dictionaries(conn, auth.tenant_id)
+        fault_res = query_tb_fault_codes(conn, auth.tenant_id)
+        fault_catalog_map = _build_fault_catalog_map(fault_res["items"])
 
         customer_id = row["customer_id"]
         if customer_id:
@@ -532,7 +761,7 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
         site_id = scope.get("siteId")
         root_asset_id = scope.get("rootAssetId") or site_id
 
-        # Merge default site business attributes + DB `SERVER_SCOPE` attributes
+        # Air-Cooled Heat Pump Manual Operating Envelope + Site Tariff (`SERVER_SCOPE`)
         site_attrs: Dict[str, Any] = {
             "tariff": {
                 "peak": 1.15,
@@ -544,15 +773,23 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
             },
             "carbonFactorKgPerKwh": 0.5703,
             "voltageUnbalanceLimitPct": 2.0,
-            "thduLimitPct": 5.0,
+            "currentUnbalanceLimitPct": 10.0,
             "baselineCop": 2.85,
+            "waterDeltaTMinC": 2.8,
+            "waterDeltaTRangeC": [3.0, 7.0],
+            "waterDeltaTMaxC": 8.0,
+            "platePressureDropRangeKpa": [40.0, 85.0],
+            "platePressureDropMaxKpa": 100.0,
+            "highPressureSwitchKpa": 4200.0,
+            "ipmTempLimitC": 98.0,
+            "dischargeTempLimitC": 96.0,
+            "antifreezeMarginMinK": 5.0,
         }
         if site_id and ("ASSET", site_id) in attrs:
             site_attrs.update(attrs[("ASSET", site_id)])
         if root_asset_id and root_asset_id != site_id and ("ASSET", root_asset_id) in attrs:
             site_attrs.update(attrs[("ASSET", root_asset_id)])
 
-        # Resolve roleBindings (fallback dynamically by deviceType if legacy dashboard lacks roleBindings)
         role_bindings: Dict[str, List[str]] = dict(cfg.get("dataSources", {}).get("roleBindings") or {})
         bound_ids = [b["entityId"] for b in cfg.get("dataSources", {}).get("realBindings") or [] if b.get("entityId")]
 
@@ -601,6 +838,9 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
                 "capabilities": cap_spec["capabilities"],
                 "setpointConfig": cap_spec.get("setpoint"),
                 "primaryKeys": cap_spec["primaryKeys"],
+                "rpcMethods": d_attrs.get("rpcMethods", []),
+                "measurePoints": d_attrs.get("measurePoints", []),
+                "modelId": d_attrs.get("modelId"),
                 "attributes": d_attrs,
             }
 
@@ -632,6 +872,9 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
             "roles": roles_out,
             "devices": devices_out,
             "telemetryDict": TELEMETRY_DICTIONARY,
+            "standardKeys": core_dict["standardKeys"],
+            "faultCodes": fault_res["items"],
+            "alarmCatalog": fault_catalog_map,
             "bindingGaps": gaps,
         }
 
@@ -645,8 +888,7 @@ def promote_instance_to_template(
 ) -> Dict[str, Any]:
     """
     Reverse Flywheel: Strip all customer/site/device IDs from a customized instance
-    (preserving its layout, declarative widgets, and L2 sandbox widgets) and save it
-    as a reusable readonly Baseline Template in the Tenant Template Library.
+    and save as a reusable readonly Baseline Template.
     """
     ts = now_ms()
     with get_conn() as conn:
@@ -670,19 +912,16 @@ def promote_instance_to_template(
             "description": (description or "").strip() or f"由实例「{row['title']}」脱敏沉淀的可复用基线模板",
             "tags": ["promoted-template"],
         }
-        # Strip customer-specific scope & concrete device IDs
         cfg["scope"] = {"siteId": None, "siteName": None, "rootAssetId": None, "regionLabel": "全区总览"}
         cfg.setdefault("dataSources", {})
         cfg["dataSources"]["realBindings"] = []
         cfg["dataSources"]["roleBindings"] = {}
 
-        # Strip any residual entityId in widget props while keeping roleBindings & thresholds intact
         for w in cfg.get("widgets") or []:
             w["dataSourceIds"] = []
             if isinstance(w.get("props"), dict):
                 w["props"].pop("entityId", None)
 
-        # Strip concrete entity IDs in 3D scenes (re-populated by L1 Auto-Bind on instantiation)
         for s in cfg.get("scene3d", {}).get("scenes") or []:
             s["assetId"] = "template-asset-root"
             s["spatialProxies"] = []
@@ -698,7 +937,6 @@ def promote_instance_to_template(
             (tpl_id, tenant_id, title.strip(), dashboard_id, json.dumps(validated, ensure_ascii=False), ts),
         )
 
-        # Copy any L2 sandbox overrides attached to this instance onto the template so derived instances inherit them!
         overrides = conn.execute(
             "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
             (dashboard_id, tenant_id),
@@ -707,8 +945,8 @@ def promote_instance_to_template(
             conn.execute(
                 """
                 INSERT OR REPLACE INTO dashboard_code_override
-                (id, dashboard_id, tenant_id, slot, file_path, title, source_code, revision, actor, updated_time)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """,
                 (
                     f"ov-{uuid.uuid4().hex[:10]}",
@@ -717,6 +955,7 @@ def promote_instance_to_template(
                     ov["slot"],
                     ov["file_path"],
                     ov["title"],
+                    ov["manifest_json"] if "manifest_json" in ov.keys() else "{}",
                     ov["source_code"],
                     actor,
                     ts,

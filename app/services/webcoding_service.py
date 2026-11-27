@@ -28,8 +28,8 @@ FORBIDDEN_CODE_PATTERNS: List[Tuple[str, str]] = [
     (r"\bglobalThis\b|\bself\b|\bprocess\b|\brequire\s*\(", "禁止访问全局宿主对象"),
 ]
 
-WEBCODING_SYSTEM_PROMPT = """你是一个专注于「数字孪生大屏无硬编码微件（L2 Sandboxed Micro-Widget）」的专家智能体。
-你的任务是根据租户的自然语言需求，输出一个基于「语义角色槽位（Semantic Roles）+ 场站属性（siteAttrs）」、跨客户 100% 可复用的 ESM 微件模块，严禁硬编码任何具体设备 ID 或电价常数。
+WEBCODING_SYSTEM_PROMPT = """你是一个专注于「ThingsBoard 风冷热泵冷热站无硬编码沙箱微件（L2 Micro-Widget）」的专家智能体。
+你的任务是根据租户的自然语言需求，输出一个基于「语义角色槽位（Semantic Roles）+ ThingsBoard 标准点位诊断字典（standardKeys.diagnosis）+ 型号故障库（faultCodes）」、跨客户 100% 可复用的 ESM 微件模块，严禁硬编码任何具体设备 ID、厂商型号或阈值常数。
 
 ### 1. 必须遵守的输出契约（只返回纯 JSON，不要额外解释）
 ```json
@@ -37,37 +37,31 @@ WEBCODING_SYSTEM_PROMPT = """你是一个专注于「数字孪生大屏无硬编
   "file_path": "overrides/PascalCaseCard.js",
   "slot": "left | right",
   "title": "简短中文卡片标题（4~12字）",
-  "summary": "一句话中文说明该微件实现的业务逻辑与所绑定的语义角色",
+  "summary": "一句话中文说明该微件实现的风冷热泵诊断或能效逻辑及绑定角色",
   "manifest": {
-    "requiredRoles": ["inlet_meter", "heat_pump_units"],
+    "bundleAlias": "heat_pump_diagnostics",
+    "requiredRoles": ["heat_pump_units"],
     "usesSiteAttrs": ["tariff", "baselineCop", "ratedCoolingKw"]
   },
   "source_code": "export function render(ctx) { ... }"
 }
 ```
 
-### 2. 零硬编码语义角色 SDK（`ctx`）
-严禁使用具体设备 ID！一律通过语义角色 API 取数（自动适配 1~N 台设备及不同客户场站）：
-- `ctx.roleFirst("inlet_meter")`：返回总进线电能质量仪对象（含 `active_power_kw`, `reactive_power_kvar`, `power_factor`, `frequency_hz`, `voltage_unbalance_pct`, `voltage_thd_pct`, `realtime_demand_kw`, `active_energy_kwh`, `displayName`）。
-- `ctx.roleList("heat_pump_units")`：返回当前分区所有冷热源主机数组（自动适配 2 台、3 台或 9 台，每台含 `running`, `system_mode`, `cooling_load_kw`, `heating_load_kw`, `system_power_kw`, `cop`, `inlet_water_temp_c`, `outlet_water_temp_c`, `cool_setpoint_c`, `discharge_temp_c`, `displayName`）。
-- `ctx.roleList("circulation_pumps")` / `ctx.roleList("terminal_fans")`：循环水泵组 / 末端风机组数组。
-- 聚合辅助函数：
-  - `ctx.roleSum(role, key)`：对该角色下所有设备指定测点求和（如 `ctx.roleSum("heat_pump_units", "system_power_kw")`）。
-  - `ctx.roleAvg(role, key, onlyRunning=true)`：对该角色设备指定测点求均值（如 `ctx.roleAvg("heat_pump_units", "cop")`）。
-  - `ctx.formatNum(value, digits=1)`：安全数值格式化。
-- 场站动态业务参数（来自后端 `SERVER_SCOPE attribute_kv`）：
-  - `ctx.siteAttrs.tariff`：`{ peak, flat, valley, currency }`
-  - `ctx.siteAttrs.baselineCop`：场站基准 COP
-  - `ctx.siteAttrs.ratedCoolingKw`：场站核定装机总冷量
+### 2. 对齐 ThingsBoard 的零硬编码语义 SDK（`ctx`）
+严禁使用具体设备 ID！一律通过语义角色与平台字典 API 取数：
+- `ctx.roleList("heat_pump_units")`：返回当前分区所有风冷热泵主机数组（含 `sys_run_state`, `sys_mode`, `power_total`, `system_power_kw`, `cooling_load_kw`, `heating_load_kw`, `cop`, `water_in_temp`, `water_out_temp`, `water_delta_t_c`, `water_pressure_drop_kpa`, `discharge_temp_c`, `discharge_pressure_kpa`, `suction_pressure_kpa`, `ipm_temp_c`, `dc_bus_voltage_v`, `glycol_pct`, `antifreeze_margin_c`, `alarm_code`, `displayName`）。
+- `ctx.roleList("circulation_pumps")` / `ctx.roleList("terminal_fans")` / `ctx.roleFirst("inlet_meter")` / `ctx.roleFirst("env_sensor")`。
+- `ctx.diagnose(key, value, sysMode)`：调用 ThingsBoard `/api/energy/core-dictionaries` 的工况判据返回 `{ verdict: "ok"|"low"|"high"|"unknown", reason }`。
+- `ctx.lookupFault(code)`：调用 ThingsBoard `/api/energy/fault-codes` 型号字典返回 `{ desc, analysis, solution, docRef, modbusResetReg }`。
+- `ctx.roleSum(role, key)` / `ctx.roleAvg(role, key, onlyRunning=true)` / `ctx.formatNum(value, digits=1)`。
+- `ctx.siteAttrs`：来自 ThingsBoard `SERVER_SCOPE attribute_kv`（`tariff`, `baselineCop`, `ratedCoolingKw`, `dischargeTempLimitC`, `ipmTempLimitC`, `highPressureSwitchKpa`）。
 
 ### 3. 沙箱隔离交互白名单与视觉规范
 - 微件运行在无 `allow-same-origin` 的 `<iframe sandbox="allow-scripts">` 隔离沙箱内。
-- 若需点击打开某语义角色设备的底部控台，使用结构化白名单属性：`data-action="open_drawer" data-role="heat_pump_units" data-index="0"`（严禁写死具体设备 ID）。
-- 宽度适配紧凑玻璃侧栏，背景 `rgba(15,23,42,0.55)`，主文字 `#f8fafc`，次标签 `#94a3b8`，数值 `font-variant-numeric:tabular-nums`，强调色 `#38bdf8` / `#4ade80` / `#fbbf24` / `#f87171`。"""
+- 打开设备底部控台请使用：`data-action="open_drawer" data-role="heat_pump_units" data-index="0"`。"""
 
 
 def validate_override_code(source_code: str) -> Tuple[bool, List[str]]:
-    """Static security & contract verification for L2 sandboxed micro-widgets."""
     errors: List[str] = []
     if not source_code or not source_code.strip():
         return False, ["代码内容不能为空"]
@@ -106,9 +100,8 @@ def _infer_slot(txt: str, default_slot: str) -> str:
 
 def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") -> Tuple[str, str, str, str, str, Dict[str, Any]]:
     """
-    Zero-hardcoding L2 Micro-Widget Synthesizer:
-    Uses ONLY `ctx.roleFirst(...)`, `ctx.roleList(...)`, `ctx.roleSum(...)`, `ctx.roleAvg(...)`, and `ctx.siteAttrs`!
-    Works identically across Customer 1 (2 heat pumps, 1.15 tariff) and Customer 2 (3 heat pumps, 1.24 tariff)!
+    Zero-hardcoding Air-Cooled Heat Pump Micro-Widget Synthesizer:
+    100% focused on Heat Pump hydronic, antifreeze, refrigerant/VFD, fault codes, efficiency, and plant tariff!
     """
     text = prompt.strip()
     lower = text.lower()
@@ -117,12 +110,12 @@ def _offline_synthesize_code(prompt: str, slot: str, existing_code: str = "") ->
         file_path = "overrides/PeakValleyCostCard.js"
         title = "峰谷电价与实时电费折算"
         chosen_slot = _infer_slot(text, "left")
-        manifest = {"requiredRoles": ["inlet_meter", "heat_pump_units"], "usesSiteAttrs": ["tariff", "carbonFactorKgPerKwh"]}
-        code = """// L2 沙箱微件：读取场站动态电价属性 (siteAttrs.tariff) 与语义角色功率，跨客户零改码复用
+        manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["inlet_meter", "heat_pump_units"], "usesSiteAttrs": ["tariff"]}
+        code = """// L2 沙箱微件：读取 ThingsBoard SERVER_SCOPE 电价属性 (siteAttrs.tariff) 与热泵群控功率，跨客户零改码复用
 export function render(ctx) {
   const m = ctx.roleFirst("inlet_meter");
-  const totalKw = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
   const hvacKw = ctx.roleSum("heat_pump_units", "system_power_kw");
+  const totalKw = Number(m.active_power_kw ?? m.load_power_kw ?? hvacKw);
   const unitCount = ctx.roleList("heat_pump_units").length;
   const t = (ctx.siteAttrs && ctx.siteAttrs.tariff) || {};
   const peak = Number(t.peak ?? 1.15);
@@ -158,15 +151,150 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成 L2 沙箱微件「峰谷电价与实时电费折算」，绑定语义角色 inlet_meter + heat_pump_units 与场站动态电价 siteAttrs.tariff"
+        summary = "生成 L2 沙箱微件「峰谷电价与实时电费折算」，绑定语义角色 inlet_meter + heat_pump_units 与场站电价属性"
         return file_path, title, code, summary, chosen_slot, manifest
 
-    if any(k in lower for k in ("节能", "能效", "诊断", "群控", "efficiency", "省电")):
-        file_path = "overrides/HvacEfficiencyCard.js"
-        title = "冷热源群控能效诊断"
+    if any(k in lower for k in ("防冻", "乙二醇", "冰点", "wt787", "glycol", "antifreeze")):
+        file_path = "overrides/AntifreezeGlycolGuardWidget.js"
+        title = "板换冬季防冻裕度核查"
+        chosen_slot = _infer_slot(text, "left")
+        manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units", "env_sensor"], "usesStandardKeys": ["antifreeze_margin_c", "glycol_pct"]}
+        code = """// 风冷热泵手册 §7.7 & §8.6：板换防冻裕度与乙二醇浓度校核微件
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  const env = ctx.roleFirst("env_sensor");
+  if (!units.length) return `<div style="font-size:11px;color:#94a3b8;">当前分区未挂载风冷热泵主机</div>`;
+  const minMargin = Math.min(...units.map((u) => Number(u.antifreeze_margin_c ?? 12.0)));
+  const glycol = Number(units[0].glycol_pct ?? 0);
+  const amb = Number(env.ambient_temp_c ?? units[0].ambient_temp ?? 22.0);
+  const freezePt = glycol >= 40 ? -23 : glycol >= 30 ? -15 : glycol >= 20 ? -9 : glycol >= 10 ? -4 : 0;
+  const col = minMargin < 5.0 ? "#f87171" : "#4ade80";
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;font-size:11px;">
+        <span style="color:#94a3b8;">环温 ${ctx.formatNum(amb, 1)}°C · 乙二醇 ${ctx.formatNum(glycol, 0)}% (${freezePt}°C)</span>
+        <span style="font-weight:700;color:${col};">裕度 ${ctx.formatNum(minMargin, 1)}K</span>
+      </div>
+      <div style="font-size:10.5px;color:#cbd5e1;background:rgba(15,23,42,0.58);padding:6px 8px;border-radius:6px;">
+        ${minMargin < 5.0 ? "⚠ 逼近 WT787 防冻红线：严禁拉闸断电，立即核查水泵循环与防冻液浓度" : "✓ 板换防冻裕度充足（手册要求冬季保持主电源常通）"}
+      </div>
+    </div>
+  `;
+}
+"""
+        summary = "生成 L2 沙箱微件「板换冬季防冻裕度核查」，依据手册 §8.6 冰点曲线与防冻联锁校验"
+        return file_path, title, code, summary, chosen_slot, manifest
+
+    if any(k in lower for k in ("温差", "压降", "滤网", "水力", "wt781", "wt785", "wp804", "delta")):
+        file_path = "overrides/HydronicDeltaTEnvelopeWidget.js"
+        title = "进出水温差 ΔT 与压降诊断"
+        chosen_slot = _infer_slot(text, "left")
+        manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"], "usesStandardKeys": ["water_delta_t_c", "water_pressure_drop_kpa"]}
+        code = """// 风冷热泵手册 §6.3 & §9：进出水温差 ΔT 与板换水侧压降包络诊断微件
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  if (!units.length) return `<div style="font-size:11px;color:#94a3b8;">当前分区未挂载风冷热泵主机</div>`;
+  const avgDt = ctx.roleAvg("heat_pump_units", "water_delta_t_c");
+  const avgDp = ctx.roleAvg("heat_pump_units", "water_pressure_drop_kpa");
+  const modeVal = units[0].sys_mode ?? units[0].system_mode ?? 0;
+  const dtJudge = ctx.diagnose ? ctx.diagnose("water_delta_t_c", avgDt, modeVal) : { verdict: avgDt >= 2.8 && avgDt <= 8.0 ? "ok" : "high" };
+  const dpJudge = ctx.diagnose ? ctx.diagnose("water_pressure_drop_kpa", avgDp, modeVal) : { verdict: avgDp >= 40 && avgDp <= 85 ? "ok" : "high" };
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:6px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">换热温差 ΔT</div>
+          <div style="font-size:16px;font-weight:700;color:${dtJudge.verdict === "ok" ? "#4ade80" : "#f87171"};">${ctx.formatNum(avgDt, 2)} °C</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:6px 8px;">
+          <div style="font-size:10px;color:#94a3b8;">板换水压降</div>
+          <div style="font-size:16px;font-weight:700;color:${dpJudge.verdict === "ok" ? "#38bdf8" : "#fbbf24"};">${ctx.formatNum(avgDp, 1)} kPa</div>
+        </div>
+      </div>
+      <div style="font-size:10px;color:#94a3b8;">标准包络：ΔT 2.8~8.0°C (稳态3~7°C) · 板换压降 40~85kPa (滤网预警 WP804)</div>
+    </div>
+  `;
+}
+"""
+        summary = "生成 L2 沙箱微件「进出水温差 ΔT 与压降诊断」，直接调用 ThingsBoard 标准点位工况判据"
+        return file_path, title, code, summary, chosen_slot, manifest
+
+    if any(k in lower for k in ("故障码", "告警码", "排障", "复位指引", "fault", "sw754", "rt823", "vf115")):
+        file_path = "overrides/HeatPumpFaultCodeAdvisorWidget.js"
+        title = "风冷热泵手册故障码指引"
         chosen_slot = _infer_slot(text, "right")
-        manifest = {"requiredRoles": ["heat_pump_units"], "usesSiteAttrs": ["baselineCop"]}
-        code = """// L2 沙箱微件：动态聚合任意台数冷热源主机 COP 与节电率，支持白名单角色控台联动
+        manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"], "usesFaultCodes": True}
+        code = """// 对齐 ThingsBoard `/api/energy/fault-codes` 型号字典：实时解析报警码根因与 Modbus 复位指引
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  const faultIdx = units.findIndex((u) => u.alarm_code && u.alarm_code !== "NONE");
+  const activeUnit = faultIdx >= 0 ? units[faultIdx] : null;
+  const code = activeUnit ? String(activeUnit.alarm_code) : "SW754";
+  const entry = (ctx.lookupFault && ctx.lookupFault(code)) || {};
+  const isLive = Boolean(activeUnit);
+
+  return `
+    <div style="display:flex;flex-direction:column;gap:5px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11px;font-weight:700;color:${isLive ? "#f87171" : "#38bdf8"};">
+          ${isLive ? `⚠ 实时故障 [${code}] · ${activeUnit.displayName}` : `📖 手册预案 [${code}]（当前无故障）`}
+        </span>
+        <span style="font-size:10px;color:#94a3b8;">寄存器:${entry.modbusResetReg || "40057"}</span>
+      </div>
+      <div style="background:rgba(15,23,42,0.62);border-radius:6px;padding:6px 8px;font-size:10.5px;line-height:1.4;">
+        <div style="color:#f8fafc;font-weight:600;">${entry.desc || "高压保护开关动作"}</div>
+        <div style="color:#7dd3fc;margin-top:2px;">处置：${entry.solution || "低压逆气流冲洗翅片，60s后下发40057复位"}</div>
+      </div>
+    </div>
+  `;
+}
+"""
+        summary = "生成 L2 沙箱微件「风冷热泵手册故障码指引」，对接 ThingsBoard 型号级 faultCodes 字典"
+        return file_path, title, code, summary, chosen_slot, manifest
+
+    if any(k in lower for k in ("ipm", "变频", "冷媒", "高压", "压缩机")):
+        file_path = "overrides/CompressorDriveThermalWidget.js"
+        title = "压缩机排气与变频驱动诊断"
+        chosen_slot = _infer_slot(text, "right")
+        manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"], "usesSiteAttrs": ["dischargeTempLimitC", "ipmTempLimitC", "highPressureSwitchKpa"]}
+        code = """// 风冷热泵手册 §11 & §18：压缩机排气温度、高压开关裕度与变频 IPM 温升诊断
+export function render(ctx) {
+  const units = ctx.roleList("heat_pump_units");
+  if (!units.length) return `<div style="font-size:11px;color:#94a3b8;">当前分区未挂载风冷热泵主机</div>`;
+  const maxDis = Math.max(...units.map((u) => Number(u.discharge_temp_c ?? 0)));
+  const maxP = Math.max(...units.map((u) => Number(u.discharge_pressure_kpa ?? 0)));
+  const maxIpm = Math.max(...units.map((u) => Number(u.ipm_temp_c ?? 0)));
+  const hpMargin = Math.max(0, 4200 - maxP);
+
+  return `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;">
+      <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+        <div style="font-size:10px;color:#94a3b8;">最高排气</div>
+        <div style="font-size:14px;font-weight:700;color:${maxDis > 96 ? "#f87171" : "#fb923c"};">${ctx.formatNum(maxDis, 1)}°C</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+        <div style="font-size:10px;color:#94a3b8;">驱动 IPM</div>
+        <div style="font-size:14px;font-weight:700;color:${maxIpm > 98 ? "#f87171" : "#4ade80"};">${ctx.formatNum(maxIpm, 1)}°C</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.58);border-radius:6px;padding:5px 6px;">
+        <div style="font-size:10px;color:#94a3b8;">高压裕度</div>
+        <div style="font-size:14px;font-weight:700;color:${hpMargin < 250 ? "#f87171" : "#38bdf8"};">${ctx.formatNum(hpMargin, 0)}kPa</div>
+      </div>
+    </div>
+  `;
+}
+"""
+        summary = "生成 L2 沙箱微件「压缩机排气与变频驱动诊断」，监控 RT823/VF115/SW754 保护边界"
+        return file_path, title, code, summary, chosen_slot, manifest
+
+    # Default Heat Pump Cluster Efficiency Widget
+    file_path = "overrides/HvacEfficiencyCard.js"
+    title = "冷热源群控能效诊断"
+    chosen_slot = _infer_slot(text, "right")
+    manifest = {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"], "usesSiteAttrs": ["baselineCop"]}
+    code = """// L2 沙箱微件：动态聚合任意台数冷热源主机 COP 与节电功率，支持白名单角色控台联动
 export function render(ctx) {
   const units = ctx.roleList("heat_pump_units");
   const avgCop = ctx.roleAvg("heat_pump_units", "cop");
@@ -194,42 +322,7 @@ export function render(ctx) {
   `;
 }
 """
-        summary = "生成 L2 沙箱微件「冷热源群控能效诊断」，自动聚合区域全部主机并对接 siteAttrs.baselineCop"
-        return file_path, title, code, summary, chosen_slot, manifest
-
-    file_path = "overrides/PowerQualityScoreCard.js"
-    title = "电能质量健康综合评分"
-    chosen_slot = _infer_slot(text, "left")
-    manifest = {"requiredRoles": ["inlet_meter"], "usesSiteAttrs": ["voltageUnbalanceLimitPct", "thduLimitPct"]}
-    code = """// L2 沙箱微件：基于语义角色 inlet_meter 与场站国标限值实时评估电能健康度 (0-100)
-export function render(ctx) {
-  const m = ctx.roleFirst("inlet_meter");
-  const vUnbal = Number(m.voltage_unbalance_pct ?? 0.8);
-  const thdu = Number(m.voltage_thd_pct ?? 2.2);
-  const pf = Number(m.power_factor ?? 0.96);
-  const unbalLim = Number((ctx.siteAttrs && ctx.siteAttrs.voltageUnbalanceLimitPct) ?? 2.0);
-  const thduLim = Number((ctx.siteAttrs && ctx.siteAttrs.thduLimitPct) ?? 5.0);
-  let score = 100;
-  if (vUnbal > unbalLim) score -= 28;
-  else if (vUnbal > unbalLim * 0.6) score -= 8;
-  if (thdu > thduLim) score -= 25;
-  else if (thdu > thduLim * 0.7) score -= 7;
-  if (pf < 0.92) score -= 12;
-  score = Math.max(0, Math.min(100, Math.round(score)));
-  const col = score >= 85 ? "#4ade80" : score >= 65 ? "#fbbf24" : "#f87171";
-
-  return `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div style="display:flex;flex-direction:column;gap:3px;">
-        <span style="font-size:11px;color:#94a3b8;">不平衡 ${ctx.formatNum(vUnbal, 2)}% · THDu ${ctx.formatNum(thdu, 2)}%</span>
-        <span style="font-size:11px;color:#cbd5e1;">功率因数 <strong>${ctx.formatNum(pf, 3)}</strong></span>
-      </div>
-      <div style="font-size:22px;font-weight:800;color:${col};font-variant-numeric:tabular-nums;">${score}<span style="font-size:11px;font-weight:500;color:#94a3b8;">分</span></div>
-    </div>
-  `;
-}
-"""
-    summary = "生成 L2 沙箱微件「电能质量健康综合评分」，绑定语义角色 inlet_meter 与场站限值属性"
+    summary = "生成 L2 沙箱微件「冷热源群控能效诊断」，自动聚合区域全部热泵主机并对接 siteAttrs.baselineCop"
     return file_path, title, code, summary, chosen_slot, manifest
 
 
@@ -263,12 +356,12 @@ async def _call_openai_compatible_llm(
         m = re.search(r"\{[\s\S]*\}", raw)
         parsed = json.loads(m.group(0) if m else raw)
         return (
-            str(parsed.get("file_path") or "overrides/CustomSemanticWidget.js"),
-            str(parsed.get("title") or "AI 定制微件"),
+            str(parsed.get("file_path") or "overrides/CustomHeatPumpWidget.js"),
+            str(parsed.get("title") or "热泵定制微件"),
             str(parsed.get("source_code") or ""),
-            str(parsed.get("summary") or "由外部大模型生成的语义角色微件"),
+            str(parsed.get("summary") or "由外部大模型生成的热泵语义角色微件"),
             str(parsed.get("slot") or "left"),
-            dict(parsed.get("manifest") or {"requiredRoles": ["inlet_meter"]}),
+            dict(parsed.get("manifest") or {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"]}),
         )
 
 
@@ -341,7 +434,7 @@ async def propose_code_override(
             )
             engine = f"llm:{resolved_model}"
         except Exception as exc:
-            llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置无硬编码微件引擎"
+            llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置热泵微件引擎"
             gen_path, title, source_code, summary, chosen_slot, manifest = _offline_synthesize_code(prompt, slot, existing_code)
     else:
         gen_path, title, source_code, summary, chosen_slot, manifest = _offline_synthesize_code(prompt, slot, existing_code)
@@ -492,23 +585,14 @@ def delete_code_override(dashboard_id: str, file_path: str) -> Dict[str, Any]:
     return {"deleted": cur.rowcount > 0, "dashboard_id": dashboard_id, "file_path": file_path}
 
 
-# =============================================================================
-# Dual-Track AI Router (L1 JSON Patch vs L2 Sandboxed Micro-Widget) + Library
-# =============================================================================
-
-
 def classify_ai_track(prompt: str, explicit_track: str = "auto") -> str:
-    """
-    Route user natural-language request:
-    - L1 (`l1_patch`): layout/structural orchestration (remove/hide/move cards, switch 3D scene,
-      rename screen, switch demo/real mode, add standard telemetry/alarm/three-phase cards).
-    - L2 (`l2_widget`): bespoke domain calculation, cost/tariff accounting, multi-factor health score,
-      energy-saving diagnosis, or custom interactive widget.
-    """
     if explicit_track in ("l1_patch", "l2_widget"):
         return explicit_track
     txt = prompt.strip().lower()
-    l2_keywords = ("峰谷", "电价", "电费", "折算", "成本", "评分", "打分", "健康分", "节能率", "基准cop", "诊断卡", "写一个", "定制算法", "自定义组件", "微件")
+    l2_keywords = (
+        "峰谷", "电价", "电费", "折算", "成本", "防冻裕度", "乙二醇", "故障码指引", "排障指引",
+        "节能率", "基准cop", "诊断微件", "写一个", "定制算法", "自定义组件", "微件",
+    )
     l1_keywords = ("删除", "移除", "去掉", "隐藏", "移到左", "移到右", "放到左", "放到右", "切换", "场景", "改名为", "重命名", "演示模式", "实时模式", "新增", "加一个", "添加")
     if any(k in txt for k in l2_keywords) and not any(k in txt for k in ("删除", "移除", "去掉", "移到")):
         return "l2_widget"
@@ -537,8 +621,7 @@ async def dual_track_ai_build(
             "diff": prop.diff,
             "preview_config": prop.preview_config,
         }
-    l2 = await propose_code_override(dashboard_id=dashboard_id, prompt=prompt, slot=slot)
-    return l2
+    return await propose_code_override(dashboard_id=dashboard_id, prompt=prompt, slot=slot)
 
 
 def list_widget_library(tenant_id: str) -> List[Dict[str, Any]]:
@@ -554,6 +637,7 @@ def list_widget_library(tenant_id: str) -> List[Dict[str, Any]]:
             d["manifest"] = json.loads(d.get("manifest_json") or "{}")
         except Exception:
             d["manifest"] = {}
+        d["fqn"] = f"{d['manifest'].get('bundleAlias', 'heat_pump_diagnostics')}.{_to_snake_alias(d['plugin_id'])}"
         out.append(d)
     return out
 
@@ -565,6 +649,10 @@ def publish_override_to_library(
     actor: str,
     description: str = "",
 ) -> Dict[str, Any]:
+    """
+    Publishes a custom L2 widget to the Tenant Library AND registers it as a native
+    ThingsBoard `widget_type` inside `bundle_alias='heat_pump_diagnostics'`.
+    """
     ts = now_ms()
     with get_conn() as conn:
         ov = conn.execute(
@@ -574,22 +662,54 @@ def publish_override_to_library(
         if not ov:
             raise HTTPException(status_code=404, detail=f"Override '{file_path}' not found on dashboard '{dashboard_id}'")
         plugin_id = PathLikeStem(file_path)
+        tb_alias = _to_snake_alias(plugin_id)
         existing = conn.execute(
             "SELECT id FROM tenant_widget_library WHERE tenant_id = ? AND plugin_id = ?",
             (tenant_id, plugin_id),
         ).fetchone()
         lid = existing["id"] if existing else f"wlib-{uuid.uuid4().hex[:8]}"
         manifest_str = ov["manifest_json"] if "manifest_json" in ov.keys() else "{}"
-        desc = description.strip() or f"从实例沉淀的无硬编码语义角色微件（{ov['title']}）"
+        try:
+            manifest_obj = json.loads(manifest_str)
+        except Exception:
+            manifest_obj = {}
+        manifest_obj.setdefault("bundleAlias", "heat_pump_diagnostics")
+        desc = description.strip() or f"从实例沉淀的无硬编码风冷热泵微件（{ov['title']}）"
+
         conn.execute(
             """
             INSERT OR REPLACE INTO tenant_widget_library
             (id, tenant_id, plugin_id, title, slot, description, manifest_json, source_code, actor, updated_time)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (lid, tenant_id, plugin_id, ov["title"], ov["slot"], desc, manifest_str, ov["source_code"], actor, ts),
+            (lid, tenant_id, plugin_id, ov["title"], ov["slot"], desc, json.dumps(manifest_obj, ensure_ascii=False), ov["source_code"], actor, ts),
         )
-    return {"id": lid, "plugin_id": plugin_id, "title": ov["title"], "slot": ov["slot"]}
+
+        # Mirror 1:1 into ThingsBoard `widget_type`
+        descriptor = {
+            "type": "latest",
+            "sizeX": 6,
+            "sizeY": 4,
+            "resources": [],
+            "templateHtml": "<div class='ngx-tb-sandbox-widget'></div>",
+            "templateCss": "",
+            "controllerScript": ov["source_code"],
+            "settingsSchema": "{}",
+            "dataKeySettingsSchema": "{}",
+            "defaultConfig": json.dumps(
+                {"title": ov["title"], "slot": ov["slot"], "pluginId": plugin_id, "manifest": manifest_obj},
+                ensure_ascii=False,
+            ),
+        }
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO widget_type (id, tenant_id, bundle_alias, alias, name, descriptor, created_time)
+            VALUES (?, ?, 'heat_pump_diagnostics', ?, ?, ?, ?)
+            """,
+            (f"wt-{tb_alias}", tenant_id, tb_alias, ov["title"], json.dumps(descriptor, ensure_ascii=False), ts),
+        )
+
+    return {"id": lid, "plugin_id": plugin_id, "fqn": f"heat_pump_diagnostics.{tb_alias}", "title": ov["title"], "slot": ov["slot"]}
 
 
 def install_library_widget_to_dashboard(
@@ -614,7 +734,7 @@ def install_library_widget_to_dashboard(
         file_path=f"overrides/{plugin_id}.js",
         title=lib["title"],
         source_code=lib["source_code"],
-        summary=f"从租户组件库安装微件「{lib['title']}」",
+        summary=f"从 ThingsBoard 微件包安装「{lib['title']}」",
         actor=actor,
         manifest=manifest,
     )
@@ -623,3 +743,8 @@ def install_library_widget_to_dashboard(
 def PathLikeStem(file_path: str) -> str:
     name = file_path.split("/")[-1]
     return name[:-3] if name.endswith(".js") else name
+
+
+def _to_snake_alias(name: str) -> str:
+    s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -18,15 +19,17 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield c
 
 
-def test_zero_hardcoding_static_audit():
+def test_zero_hardcoding_and_zero_vendor_or_pq_leakage_audit():
     """
-    Verify that UI renderers, AI prompts, and React widgets contain ZERO hardcoded concrete device IDs
-    and ZERO hardcoded region option strings.
+    Verify that UI renderers, dictionaries, AI prompts, and React widgets contain:
+    1. ZERO hardcoded concrete device IDs (`dev-*`)
+    2. ZERO vendor or concrete model identifiers (`PRODUCT-CHARTER.md` §2.2)
+    3. ZERO Power Quality harmonic/flicker bloat in UI or widget synthesis
     """
     api_root = Path(__file__).resolve().parent.parent
     ngx_src = Path("/Volumes/Data/workspace/3d-ngx/apps/web/src")
 
-    targets = [
+    ui_and_ai_targets = [
         api_root / "app" / "static" / "index.html",
         api_root / "app" / "services" / "webcoding_service.py",
         api_root / "app" / "services" / "ai_service.py",
@@ -39,38 +42,63 @@ def test_zero_hardcoding_static_audit():
     forbidden_device_ids = [
         "dev-chiller-001",
         "dev-chiller-002",
+        "dev-chiller-201",
         "dev-meter-001",
+        "dev-meter-002",
         "dev-inv-001",
         "dev-bms-001",
     ]
-
-    for fpath in targets:
+    for fpath in ui_and_ai_targets:
         assert fpath.exists(), f"Missing expected architecture file: {fpath}"
         content = fpath.read_text(encoding="utf-8")
         for did in forbidden_device_ids:
             assert did not in content, f"Hardcoded device ID '{did}' found in {fpath}"
 
+    # Charter §2.2: Zero vendor or concrete model names across dictionaries, seed DB, services & UI
+    vendor_audit_targets = ui_and_ai_targets + [
+        api_root / "app" / "services" / "heat_pump_dictionary.py",
+        api_root / "app" / "services" / "topology_service.py",
+        api_root / "app" / "services" / "simulator_service.py",
+        api_root / "app" / "db.py",
+    ]
+    forbidden_vendor_terms = [
+        "开利",
+        "Carrier",
+        "雅达",
+        "Yada",
+        "30RB",
+        "30RQ",
+        "750VHS",
+        "YDPQ200",
+        "DTSD3366D",
+    ]
+    for fpath in vendor_audit_targets:
+        content = fpath.read_text(encoding="utf-8")
+        for term in forbidden_vendor_terms:
+            assert term not in content, f"Forbidden vendor/model string '{term}' leaked in {fpath}"
+
     index_html = (api_root / "app" / "static" / "index.html").read_text(encoding="utf-8")
     assert "门诊与办公区" not in index_html
+    assert "THDu" not in index_html
     assert 'sandbox="allow-scripts"' in index_html
     assert "allow-same-origin" not in index_html
 
 
 def test_dynamic_topology_auto_bind_and_multi_customer_adaptation(client: TestClient):
-    # 1. Dynamic scene catalog & dynamic customer site/region tree
+    # 1. Dynamic scene catalog & dynamic customer site/region tree (internal dict/model assets excluded)
     scenes = client.get("/api/tenant/scene-catalog").json()
     assert len(scenes) >= 4
     assert any(s["modelType"] == "glb" for s in scenes)
 
     custs = client.get("/api/tenant/customers").json()
     c2 = next(c for c in custs if c["id"] == "customer-002")
-    assert len(c2["sites"]) >= 1
+    assert len(c2["sites"]) == 1
     site2 = c2["sites"][0]
     assert site2["deviceCount"] == 6
     region_labels = {r["regionLabel"] for r in site2["regions"]}
     assert {"全区总览", "科技园集中冷热源机房", "科技园中心高压变电所", "研发A座水泵与风柜区"}.issubset(region_labels)
 
-    # 2. Instantiate baseline HVAC+PQ template for customer-002 full site (3 chillers = 700kW, tariff peak=1.24)
+    # 2. Instantiate baseline HVAC template for customer-002 full site (3 chillers = 700kW, tariff peak=1.24)
     created = client.post(
         "/api/tenant/dashboards/create",
         json={
@@ -90,14 +118,17 @@ def test_dynamic_topology_auto_bind_and_multi_customer_adaptation(client: TestCl
     assert len(ctx2["roles"]["heat_pump_units"]) == 3
     assert ctx2["siteAttrs"]["ratedCoolingKw"] == 700.0
     assert ctx2["siteAttrs"]["tariff"]["peak"] == 1.24
-    # Ensure ZERO customer-001 devices leaked into customer-002's dashboard
     assert all(not did.endswith("-001") for did in ctx2["devices"].keys())
 
-    # Check capability-driven metadata
+    # Check capability-driven metadata + TB standardKeys & faultCodes injection
     assert "mode_switch" in ctx2["devices"]["dev-chiller-201"]["capabilities"]
     assert "mode_switch" not in ctx2["devices"]["dev-meter-002"]["capabilities"]
+    assert len(ctx2["standardKeys"]) >= 25
+    assert any(f["code"] == "SW754" for f in ctx2["faultCodes"])
+    assert "SW754" in ctx2["alarmCatalog"]
+    assert "VF115" in ctx2["alarmCatalog"]
 
-    # 3. Instantiate pure Substation template scoped ONLY to `asset-sub-002` (1 meter, 0 chillers)
+    # 3. Instantiate Substation template scoped ONLY to `asset-sub-002` (1 meter, 0 chillers)
     sub_created = client.post(
         "/api/tenant/dashboards/create",
         json={
@@ -116,8 +147,272 @@ def test_dynamic_topology_auto_bind_and_multi_customer_adaptation(client: TestCl
     assert sub_created["auto_bind_report"]["boundDeviceCount"] == 1
 
 
+def test_heat_pump_templates_and_micro_widgets_across_customers(client: TestClient):
+    # Verify seeded templates include the two new Air-Cooled Heat Pump templates and NO PQ harmonic templates
+    dashboards = client.get("/api/dashboards").json()
+    tpl_ids = {d["id"] for d in dashboards if d["kind"] == "template"}
+    assert {
+        "dash-tpl-energy-001",
+        "dash-tpl-hydronic-001",
+        "dash-tpl-compressor-diag-001",
+        "dash-tpl-substation-001",
+    }.issubset(tpl_ids)
+    for d in dashboards:
+        assert "谐波" not in d["title"]
+        assert "闪变" not in d["title"]
+
+    # Instantiate Hydronic ΔT & Antifreeze template on customer-001 (2 chillers)
+    hyd_c1 = client.post(
+        "/api/tenant/dashboards/create",
+        json={
+            "customer_id": "customer-001",
+            "template_id": "dash-tpl-hydronic-001",
+            "title": "院区冷热源水力温差与防冻专屏",
+            "site_id": "asset-park-001",
+            "root_asset_id": "asset-hvac-001",
+            "region": "冷热源机房区",
+        },
+    ).json()
+    hyd_cfg = client.get(f"/api/dashboard/{hyd_c1['id']}").json()["configuration"]
+    hyd_wtypes = {w["type"] for w in hyd_cfg["widgets"]}
+    assert "hvac-hydronic-envelope-card" in hyd_wtypes
+    assert "hvac-antifreeze-guard-card" in hyd_wtypes
+
+    # Instantiate Scroll Compressor & Inverter Drive template on customer-002 (3 chillers)
+    comp_c2 = client.post(
+        "/api/tenant/dashboards/create",
+        json={
+            "customer_id": "customer-002",
+            "template_id": "dash-tpl-compressor-diag-001",
+            "title": "科技园压缩机冷媒与驱动诊断屏",
+            "site_id": "asset-park-002",
+            "root_asset_id": "asset-hvac-002",
+            "region": "科技园集中冷热源机房",
+        },
+    ).json()
+    comp_cfg = client.get(f"/api/dashboard/{comp_c2['id']}").json()["configuration"]
+    comp_wtypes = {w["type"] for w in comp_cfg["widgets"]}
+    assert "compressor-refrigerant-card" in comp_wtypes
+    assert "manual-fault-diagnostic-card" in comp_wtypes
+    assert comp_c2["auto_bind_report"]["roleSummary"]["heat_pump_units"] == 3
+
+    # Verify Tenant Reusable Widget Library contains the 5 Heat Pump & Tariff micro-widgets (zero PQ widgets)
+    wlib = client.get("/api/ai-studio/widget-library").json()
+    plugin_ids = {w["plugin_id"] for w in wlib}
+    expected_plugins = {
+        "HydronicDeltaTEnvelopeWidget",
+        "AntifreezeGlycolGuardWidget",
+        "CompressorDriveThermalWidget",
+        "HeatPumpFaultCodeAdvisorWidget",
+        "PeakValleyTariffPlugin",
+    }
+    assert expected_plugins.issubset(plugin_ids)
+    for w in wlib:
+        assert "谐波" not in w["title"]
+        assert "dev-chiller" not in w["source_code"]
+        inst = client.post(
+            f"/api/ai-studio/dashboards/{comp_c2['id']}/widget-library/install",
+            json={"plugin_id": w["plugin_id"]},
+        )
+        assert inst.status_code == 200
+
+
+def test_thingsboard_native_api_and_ws_alignment(client: TestClient):
+    """
+    Validate 100% contract alignment with ThingsBoard (`guard-server` + `guard-energy`)
+    and `3d-ngx/packages/data-adapter`.
+    """
+    # 1. Native JWT Auth (`/api/auth/login`, `/api/auth/user`, `/api/auth/token`)
+    login_res = client.post("/api/auth/login", json={"username": "zh", "password": "123456"})
+    assert login_res.status_code == 200
+    tokens = login_res.json()
+    assert tokens["token"] and tokens["refreshToken"]
+    jwt_headers = {"X-Authorization": f"Bearer {tokens['token']}"}
+
+    me = client.get("/api/auth/user", headers=jwt_headers).json()
+    assert me["id"]["entityType"] == "USER"
+    assert me["authority"] == "TENANT_ADMIN"
+    assert me["tenantId"]["entityType"] == "TENANT"
+
+    refreshed = client.post("/api/auth/token", json={"refreshToken": tokens["refreshToken"]}).json()
+    assert refreshed["token"]
+
+    # Customer JWT isolation check via Bearer token alone (without X-TB-* headers!)
+    kh_login = client.post("/api/auth/login", json={"username": "kh2", "password": "123456"}).json()
+    kh2_headers = {"X-Authorization": f"Bearer {kh_login['token']}"}
+    kh2_me = client.get("/api/auth/user", headers=kh2_headers).json()
+    assert kh2_me["authority"] == "CUSTOMER_USER"
+    assert kh2_me["customerId"]["id"] == "customer-002"
+    # Customer-002 cannot read customer-001 devices via Bearer JWT
+    denied = client.get("/api/customer/customer-001/devices?pageSize=10&page=0", headers=kh2_headers)
+    assert denied.status_code == 403
+
+    # 2. TB Entity PageData (`/api/tenant/devices`, `/api/customer/{id}/devices`, `/api/tenant/assets`)
+    t_devs = client.get("/api/tenant/devices?pageSize=50&page=0", headers=jwt_headers).json()
+    assert "data" in t_devs and "totalElements" in t_devs and "hasNext" in t_devs
+    assert t_devs["totalElements"] >= 11
+    assert t_devs["data"][0]["id"]["entityType"] == "DEVICE"
+    assert t_devs["data"][0]["label"]  # Chinese displayName
+
+    c2_devs = client.get("/api/customer/customer-002/devices?pageSize=20&page=0", headers=kh2_headers).json()
+    assert c2_devs["totalElements"] == 6
+
+    t_assets = client.get("/api/tenant/assets?pageSize=20&page=0&type=device_model", headers=jwt_headers).json()
+    assert any(a["id"]["id"] == "asset-model-vhs-hp" for a in t_assets["data"])
+
+    # 3. TB Telemetry/Attribute Key Discovery & Unified `/values/timeseries`
+    ts_keys = client.get("/api/plugins/telemetry/DEVICE/dev-chiller-001/keys/timeseries", headers=jwt_headers).json()
+    for required_key in [
+        "sys_run_state",
+        "sys_switch",
+        "sys_mode",
+        "power_total",
+        "water_in_temp",
+        "water_out_temp",
+        "water_delta_t_c",
+        "antifreeze_margin_c",
+        "discharge_temp_c",
+        "ipm_temp_c",
+    ]:
+        assert required_key in ts_keys
+    assert "voltage_thd_pct" not in ts_keys
+
+    attr_keys = client.get(
+        "/api/plugins/telemetry/ASSET/asset-park-001/keys/attributes/SERVER_SCOPE",
+        headers=jwt_headers,
+    ).json()
+    assert "ratedCoolingKw" in attr_keys
+    assert "glycolConcentrationPct" in attr_keys
+
+    latest_ts = client.get(
+        "/api/plugins/telemetry/DEVICE/dev-chiller-001/values/timeseries?keys=water_in_temp,water_out_temp,power_total",
+        headers=jwt_headers,
+    ).json()
+    assert "water_out_temp" in latest_ts and isinstance(latest_ts["water_out_temp"][0]["ts"], int)
+
+    now_ms = int(time.time() * 1000)
+    hist_ts = client.get(
+        f"/api/plugins/telemetry/DEVICE/dev-chiller-001/values/timeseries"
+        f"?keys=water_out_temp,power_total&startTs={now_ms - 3600_000}&endTs={now_ms}&interval=300000&agg=AVG",
+        headers=jwt_headers,
+    ).json()
+    assert len(hist_ts["water_out_temp"]) >= 5
+
+    # 4. TB Native RPC (`/api/rpc/oneway|twoway/{deviceId}`) + Manual §17 Interlock & Range Validation
+    # Strict interlock: cannot switch cooling/heating mode while unit is actively running (`30001 == 2`)
+    interlock_409 = client.post(
+        "/api/rpc/twoway/dev-chiller-001",
+        headers=jwt_headers,
+        json={"method": "setMode", "params": {"mode": 1, "strictInterlock": True}},
+    )
+    assert interlock_409.status_code == 409
+
+    # Out-of-bounds cooling setpoint (`40062` allows 5.0~25.0°C) -> HTTP 400
+    bad_sp = client.post(
+        "/api/rpc/twoway/dev-chiller-001",
+        headers=jwt_headers,
+        json={"method": "setCoolingSetpoint", "params": {"setpoint_c": 32.0}},
+    )
+    assert bad_sp.status_code == 400
+
+    # Stop unit -> switch to heating (`40052=1`) -> set heating setpoint `45.0°C` (`40063`) -> start
+    assert client.post("/api/rpc/oneway/dev-chiller-001", headers=jwt_headers, json={"method": "stop", "params": {}}).status_code == 200
+    assert (
+        client.post(
+            "/api/rpc/twoway/dev-chiller-001",
+            headers=jwt_headers,
+            json={"method": "setMode", "params": {"mode": 1, "strictInterlock": True}},
+        ).status_code
+        == 200
+    )
+    sp_ok = client.post(
+        "/api/rpc/twoway/dev-chiller-001",
+        headers=jwt_headers,
+        json={"method": "setHeatingSetpoint", "params": {"setpoint_c": 45.0}},
+    )
+    assert sp_ok.status_code == 200
+    assert sp_ok.json()["latest"]["sys_setpoint"] == 45.0
+    assert client.post("/api/rpc/oneway/dev-chiller-001", headers=jwt_headers, json={"method": "start", "params": {}}).status_code == 200
+
+    # 5. `guard-energy` Core Dictionaries, Model Fault Codes & Scene Storage Endpoints
+    dicts = client.get("/api/energy/core-dictionaries", headers=jwt_headers).json()
+    w_out_entry = next(k for k in dicts["standardKeys"] if k["code"] == "water_out_temp")
+    ranges = w_out_entry["diagnosis"]["normalRange"]
+    assert isinstance(ranges, list) and len(ranges) == 2
+    assert {r["when"] for r in ranges} == {"制冷工况运行中", "制热工况运行中"}
+
+    fc = client.get("/api/energy/fault-codes?code=SW754&deviceId=dev-chiller-001", headers=jwt_headers).json()
+    assert fc["total"] >= 1
+    assert fc["items"][0]["code"] == "SW754"
+    assert "4200" in (fc["items"][0].get("analysis", "") + fc["items"][0].get("desc", ""))
+
+    def_scene = client.get("/api/energy/customers/customer-001/default-scene", headers=jwt_headers).json()
+    assert def_scene["topologyId"] == "dash-inst-001"
+
+    sw_put = client.put(
+        "/api/energy/topologies/asset-park-001/scene-widgets",
+        headers=jwt_headers,
+        json={"version": 1, "widgets": [{"id": "w1", "type": "kpi"}]},
+    )
+    assert sw_put.status_code == 200
+    sw_get = client.get("/api/energy/topologies/asset-park-001/scene-widgets", headers=jwt_headers).json()
+    assert sw_get["widgets"][0]["id"] == "w1"
+
+    # 6. TB Alarms PageData, Assignment & Manual Fault Simulation
+    sim_alarm = client.post("/api/alarm/simulate?code=VF115&device_id=dev-chiller-001", headers=jwt_headers).json()
+    assert sim_alarm["code"] == "VF115"
+    paged_alarms = client.get("/api/alarms?pageSize=10&page=0", headers=jwt_headers).json()
+    assert paged_alarms["totalElements"] >= 1
+    aid = paged_alarms["data"][0]["id"]["id"]
+    assign_res = client.post(f"/api/alarm/{aid}/assign/user-001", headers=jwt_headers)
+    assert assign_res.status_code == 200
+    assert assign_res.json()["assigneeId"]["id"] == "user-001"
+
+    # 7. TB Reusable Widget Bundles (`/api/widgetsBundles`, `/api/widgetTypes`)
+    bundles = client.get("/api/widgetsBundles", headers=jwt_headers).json()
+    assert any(b["alias"] == "heat_pump_diagnostics" for b in bundles)
+    wtypes = client.get("/api/widgetTypes?bundleAlias=heat_pump_diagnostics", headers=jwt_headers).json()
+    assert len(wtypes) >= 5
+    fqns = {w["fqn"] for w in wtypes}
+    assert any("hydronic_delta_t" in f.lower() for f in fqns)
+
+    # 8. TB Native WebSocket `/api/ws` v2 `ENTITY_DATA` protocol
+    with client.websocket_connect(f"/api/ws?token={tokens['token']}") as ws:
+        ws.send_json(
+            {
+                "cmds": [
+                    {
+                        "type": "ENTITY_DATA",
+                        "cmdId": 7,
+                        "query": {
+                            "entityFilter": {
+                                "type": "singleEntity",
+                                "singleEntity": {"entityType": "DEVICE", "id": "dev-chiller-001"},
+                            },
+                            "pageLink": {"pageSize": 1, "page": 0},
+                            "latestValues": [
+                                {"type": "TIME_SERIES", "key": "water_out_temp"},
+                                {"type": "TIME_SERIES", "key": "power_total"},
+                            ],
+                        },
+                        "latestCmd": {
+                            "keys": [
+                                {"type": "TIME_SERIES", "key": "water_out_temp"},
+                                {"type": "TIME_SERIES", "key": "power_total"},
+                            ]
+                        },
+                    }
+                ]
+            }
+        )
+        frame = ws.receive_json()
+        assert frame["cmdId"] == 7
+        ts_series = frame["data"]["data"][0]["latest"]["TIME_SERIES"]
+        assert "water_out_temp" in ts_series
+        assert "power_total" in ts_series
+
+
 def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClient):
-    # Create an instance for customer-002
     created = client.post(
         "/api/tenant/dashboards/create",
         json={
@@ -131,16 +426,16 @@ def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClien
     ).json()
     dash_id = created["id"]
 
-    # Track 1 (L1 Declarative Patch): delete base breakdown bar card & add three-phase card
+    # Track 1 (L1 Declarative Patch): add Heat Pump hydronic & antifreeze cards
     l1_res = client.post(
         f"/api/ai-studio/dashboards/{dash_id}/build",
-        json={"prompt": "删除分项用电动态分布卡片，并在左侧新增一个三相电压与电流对称监测卡片", "track": "auto"},
+        json={"prompt": "新增风冷热泵水力温差 ΔT 与防冻保护卡片", "track": "auto"},
     ).json()
     assert l1_res["track"] == "l1_patch"
     assert l1_res["valid"] is True
     preview_types = [w["type"] for w in l1_res["preview_config"]["widgets"]]
-    assert "energy-breakdown-bars" not in preview_types
-    assert "three-phase-balance-card" in preview_types
+    assert "hvac-hydronic-envelope-card" in preview_types
+    assert "hvac-antifreeze-guard-card" in preview_types
 
     applied_l1 = client.post(
         f"/api/ai-studio/dashboards/{dash_id}/patch/apply",
@@ -148,14 +443,14 @@ def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClien
     )
     assert applied_l1.status_code == 200
 
-    # Track 2 (L2 Sandboxed Semantic Micro-Widget): generate efficiency widget -> zero hardcoded device IDs!
+    # Track 2 (L2 Sandboxed Semantic Micro-Widget): generate compressor & inverter drive widget -> zero hardcoded device IDs!
     l2_res = client.post(
         f"/api/ai-studio/dashboards/{dash_id}/build",
-        json={"prompt": "写一个冷热源群控能效诊断微件，对比场站基准 COP 算节电功率", "track": "auto"},
+        json={"prompt": "写一个风冷热泵压缩机排气过热度与变频驱动 IPM 母线健康微件", "track": "auto"},
     ).json()
     assert l2_res["track"] == "l2_widget"
     assert l2_res["valid"] is True
-    assert 'ctx.roleAvg("heat_pump_units"' in l2_res["source_code"]
+    assert "heat_pump_units" in l2_res["source_code"]
     assert "dev-chiller" not in l2_res["source_code"]
 
     applied_l2 = client.post(
@@ -171,23 +466,23 @@ def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClien
     )
     assert applied_l2.status_code == 200
 
-    # Publish L2 widget to Tenant Reusable Widget Library & install onto dash-inst-001
+    # Publish L2 widget to Tenant Library (also syncs into TB `widget_type`!)
     pub_lib = client.post(
         "/api/ai-studio/widget-library/publish",
         json={"dashboard_id": dash_id, "file_path": l2_res["file_path"]},
     ).json()
-    assert pub_lib["plugin_id"] == "HvacEfficiencyCard"
+    assert pub_lib["plugin_id"] == "CompressorDriveThermalWidget"
 
     inst_lib = client.post(
         "/api/ai-studio/dashboards/dash-inst-001/widget-library/install",
-        json={"plugin_id": "HvacEfficiencyCard"},
+        json={"plugin_id": "CompressorDriveThermalWidget"},
     )
     assert inst_lib.status_code == 200
 
     # Promote customized customer-002 instance into a brand-new Readonly Baseline Template!
     promoted = client.post(
         f"/api/ai-studio/dashboards/{dash_id}/promote-template",
-        json={"title": "多主机冷热站精选标准模板 v2", "description": "含三相监测与群控节能沙箱微件"},
+        json={"title": "多主机冷热站水力与驱动精选模板 v2", "description": "含水力防冻卡片与压缩机驱动诊断沙箱微件"},
     ).json()
     new_tpl_id = promoted["template_id"]
     assert promoted["readonly"] is True
@@ -196,12 +491,11 @@ def test_dual_track_ai_and_reverse_template_promotion_flywheel(client: TestClien
     tpl_detail = client.get(f"/api/dashboard/{new_tpl_id}").json()
     assert tpl_detail["kind"] == "template"
     assert tpl_detail["readonly"] is True
-    # Verify all concrete customer/device bindings were stripped cleanly!
     assert tpl_detail["configuration"]["dataSources"]["realBindings"] == []
     assert tpl_detail["configuration"]["dataSources"]["roleBindings"] == {}
     assert "dev-chiller-201" not in str(tpl_detail["configuration"])
 
-    # Derive a brand-new instance for customer-001 from the promoted template -> auto-binds to customer-001's 2 chillers AND inherits the L2 widget!
+    # Derive a brand-new instance for customer-001 from the promoted template
     reused = client.post(
         "/api/tenant/dashboards/create",
         json={

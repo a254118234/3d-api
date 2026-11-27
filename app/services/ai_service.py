@@ -27,11 +27,8 @@ def _synthesize_patch_from_prompt(
     vfs_focus_path: Optional[str] = None,
 ) -> Tuple[List[JsonPatchOp], str, str]:
     """
-    L1 Declarative Orchestration Planner (Zero Hardcoded Device IDs!):
-    Generates RFC 6902 JSON Patch operations over `DashboardConfig`:
-    - Add / Remove / Move / Reorder any base or custom widget in `widgets[]`
-    - Bind via semantic `roleBindings` (`inlet_meter`, `heat_pump_units`, `circulation_pumps`, etc.)
-    - Switch 3D scene, switch demo/real mode, rename dashboard, adjust thresholds.
+    L1 Declarative Orchestration Planner (Zero Hardcoded Device IDs, Pure Heat Pump & Plant Focus):
+    Generates RFC 6902 JSON Patch operations over `DashboardConfig`.
     """
     text = prompt.strip()
     lower = text.lower()
@@ -59,7 +56,7 @@ def _synthesize_patch_from_prompt(
         if target:
             ops.append(JsonPatchOp(op="replace", path="/runtime/activeSceneId", value=target))
             ops.append(JsonPatchOp(op="replace", path="/scene3d/activeSceneId", value=target))
-            reasons.append(f"切换当前 3D 场景为 {target}（高压配电室）")
+            reasons.append(f"切换当前 3D 场景为 {target}（冷热站配电间）")
     elif any(k in lower for k in ("glb", "三维模型", "冷热站模型")):
         target = next((s["id"] for s in scenes if "glb" in s["id"]), None)
         if target:
@@ -91,7 +88,7 @@ def _synthesize_patch_from_prompt(
             if (
                 ("告警" in text and ("告警" in w_title or "alarm" in w_type))
                 or ("趋势" in text and ("趋势" in w_title or "trend" in w_type))
-                or ("分项" in text or "柱" in text) and ("分项" in w_title or "bars" in w_type)
+                or (("分项" in text or "柱" in text) and ("分项" in w_title or "bars" in w_type))
                 or ("负载" in text and ("负载" in w_title or "gauge" in w_type))
                 or ("群控" in text and "群控" in w_title)
                 or ("受控" in text and "受控" in w_title)
@@ -102,7 +99,7 @@ def _synthesize_patch_from_prompt(
             ops.append(JsonPatchOp(op="replace", path=f"/widgets/{matched_idx}/slot", value=dest_slot))
             reasons.append(f"将卡片「{widgets[matched_idx].get('title')}」移动至{'左' if dest_slot == 'left' else '右'}侧栏")
 
-    # 5. Remove any base or custom widget (proving base template cards are 100% declarative & removable!)
+    # 5. Remove any base or custom widget
     if any(k in lower for k in ("删除", "移除", "去掉", "隐藏", "remove widget")):
         rem_idx = None
         for i in range(len(widgets) - 1, -1, -1):
@@ -118,7 +115,7 @@ def _synthesize_patch_from_prompt(
             if "告警" in text and ("告警" in wt or "alarm" in wtype):
                 rem_idx = i
                 break
-            if ("热泵" in text or "空调" in text or "群控" in text) and ("冷热源" in wt or "hvac" in wtype):
+            if ("热泵" in text or "空调" in text or "群控" in text) and ("冷热源" in wt or "热泵" in wt or "hvac" in wtype):
                 rem_idx = i
                 break
             if "负载" in text and ("负载" in wt or "gauge" in wtype):
@@ -133,127 +130,185 @@ def _synthesize_patch_from_prompt(
             ops.append(JsonPatchOp(op="remove", path=f"/widgets/{rem_idx}"))
             reasons.append(f"从声明式布局中移除卡片「{title}」")
 
-    # 6. Add declarative semantic-role bound widgets (zero hardcoded entityId!)
-    if any(k in lower for k in ("新增", "添加", "增加", "加一个", "恢复", "add widget", "add kpi", "告警卡片", "谐波", "不平衡", "需量", "三相", "排气", "cop", "水温", "水泵")):
-        wid = f"w-ai-{uuid.uuid4().hex[:6]}"
-        if any(k in lower for k in ("三相", "相电压", "对称")):
+    # 6. Add declarative semantic-role bound widgets (Heat Pump Hydronic / Antifreeze / Refrigerant / Faults + Plant)
+    if any(
+        k in lower
+        for k in (
+            "新增", "添加", "增加", "加一个", "恢复", "add widget", "add kpi", "告警卡片",
+            "水力", "温差", "压降", "防冻", "乙二醇", "冷媒", "ipm", "故障码", "三相", "不平衡", "需量", "排气", "cop", "水温", "水泵",
+        )
+    ):
+        added_widgets: List[Dict[str, Any]] = []
+        if any(k in lower for k in ("温差", "压降", "水力")):
             slot = _infer_target_slot(text, "left")
-            widget = {
-                "id": wid,
-                "type": "three-phase-balance-card",
-                "title": "三相电压与电流对称监测",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 6, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["inlet_meter"],
-                "props": {"slot": slot, "role": "inlet_meter"},
-            }
-            reasons.append(f"在{'左' if slot == 'left' else '右'}侧新增声明式「三相电压与电流对称监测」卡片（绑定角色 inlet_meter）")
-        elif any(k in lower for k in ("谐波", "thd", "thdu")):
+            added_widgets.append(
+                {
+                    "id": f"w-ai-{uuid.uuid4().hex[:6]}",
+                    "type": "hvac-hydronic-envelope-card",
+                    "title": "水侧换热温差 ΔT 与板换压降包络",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 7, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "deltaTMin": 2.8, "deltaTMax": 8.0, "dpRange": [40.0, 85.0]},
+                }
+            )
+            reasons.append("新增声明式「水侧换热温差 ΔT 与板换压降包络」卡片（绑定角色 heat_pump_units）")
+        if any(k in lower for k in ("防冻", "乙二醇")):
             slot = _infer_target_slot(text, "left")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "电网电压谐波畸变率 THDu",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["inlet_meter"],
-                "props": {"slot": slot, "role": "inlet_meter", "metricKey": "voltage_thd_pct", "secondaryKey": "current_thd_pct", "unit": "%", "precision": 2, "accentColor": "#f59e0b"},
-            }
-            reasons.append(f"新增声明式「电网电压谐波畸变率 THDu」卡片（绑定角色 inlet_meter）")
-        elif any(k in lower for k in ("不平衡", "unbalance")):
-            slot = _infer_target_slot(text, "left")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "三相电压不平衡度",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["inlet_meter"],
-                "props": {"slot": slot, "role": "inlet_meter", "metricKey": "voltage_unbalance_pct", "unit": "%", "precision": 2, "accentColor": "#ef4444"},
-            }
-            reasons.append("新增声明式「三相电压不平衡度」监测卡片（绑定角色 inlet_meter）")
-        elif any(k in lower for k in ("需量", "demand")):
-            slot = _infer_target_slot(text, "left")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "场站实时用电需量",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["inlet_meter"],
-                "props": {"slot": slot, "role": "inlet_meter", "metricKey": "realtime_demand_kw", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
-            }
-            reasons.append("新增声明式「场站实时用电需量」卡片（绑定角色 inlet_meter）")
-        elif any(k in lower for k in ("水泵", "循环泵", "pump")):
+            added_widgets.append(
+                {
+                    "id": f"w-ai-{uuid.uuid4().hex[:6]}",
+                    "type": "hvac-antifreeze-guard-card",
+                    "title": "板换冬季防冻裕度与乙二醇校核",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 6, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units", "env_sensor"],
+                    "props": {"slot": slot, "minMarginK": 5.0},
+                }
+            )
+            reasons.append("新增声明式「板换冬季防冻裕度与乙二醇校核」卡片")
+        if any(k in lower for k in ("冷媒", "吸排气", "ipm", "驱动")):
             slot = _infer_target_slot(text, "right")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "循环水泵群总功率",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["circulation_pumps"],
-                "props": {"slot": slot, "role": "circulation_pumps", "metricKey": "pv_power_kw", "aggregation": "sum", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
-            }
-            reasons.append("新增声明式「循环水泵群总功率」聚合卡片（绑定角色 circulation_pumps）")
-        elif any(k in lower for k in ("排气", "discharge")):
+            added_widgets.append(
+                {
+                    "id": f"w-ai-{uuid.uuid4().hex[:6]}",
+                    "type": "compressor-refrigerant-card",
+                    "title": "冷媒吸排气压力与变频 IPM 诊断",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 7, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "hpLimitKpa": 4200.0, "ipmLimitC": 98.0},
+                }
+            )
+            reasons.append("新增声明式「冷媒吸排气压力与变频 IPM 诊断」卡片")
+        if any(k in lower for k in ("故障码", "手册诊断", "手册故障")):
             slot = _infer_target_slot(text, "right")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "主机群最高排气温度",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["heat_pump_units"],
-                "props": {"slot": slot, "role": "heat_pump_units", "metricKey": "discharge_temp_c", "aggregation": "max", "unit": "°C", "precision": 1, "accentColor": "#fb923c"},
-            }
-            reasons.append("新增声明式「主机群最高排气温度」卡片（绑定角色 heat_pump_units）")
-        elif any(k in lower for k in ("cop", "水温", "出水")):
-            slot = _infer_target_slot(text, "right")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "冷热源平均 COP",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["heat_pump_units"],
-                "props": {"slot": slot, "role": "heat_pump_units", "metricKey": "cop", "aggregation": "avg", "unit": "", "precision": 2, "accentColor": "#4ade80"},
-            }
-            reasons.append("新增声明式「冷热源平均 COP」卡片（绑定角色 heat_pump_units）")
-        elif any(k in lower for k in ("告警", "alarm")):
-            slot = _infer_target_slot(text, "right")
-            widget = {
-                "id": wid,
-                "type": "alarm-ticker-card",
-                "title": "关键设备故障联动监控",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 6, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["heat_pump_units", "inlet_meter"],
-                "props": {"slot": slot, "maxItems": 6},
-            }
-            reasons.append("新增声明式「关键设备故障联动监控」卡片")
+            added_widgets.append(
+                {
+                    "id": f"w-ai-{uuid.uuid4().hex[:6]}",
+                    "type": "manual-fault-diagnostic-card",
+                    "title": "风冷热泵手册故障码诊断指引",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 7, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "defaultPreviewCode": "SW754"},
+                }
+            )
+            reasons.append("新增声明式「风冷热泵手册故障码诊断指引」卡片")
+        if added_widgets:
+            for w_item in added_widgets:
+                ops.append(JsonPatchOp(op="add", path="/widgets/-", value=w_item))
         else:
-            slot = _infer_target_slot(text, "left")
-            widget = {
-                "id": wid,
-                "type": "kpi-card",
-                "title": "系统进线无功功率",
-                "slot": slot,
-                "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
-                "dataSourceIds": [],
-                "roleBindings": ["inlet_meter"],
-                "props": {"slot": slot, "role": "inlet_meter", "metricKey": "reactive_power_kvar", "unit": "kvar", "precision": 1, "accentColor": "#a855f7"},
-            }
-            reasons.append("新增声明式「系统进线无功功率」卡片（绑定角色 inlet_meter）")
-        ops.append(JsonPatchOp(op="add", path="/widgets/-", value=widget))
+            wid = f"w-ai-{uuid.uuid4().hex[:6]}"
+            if any(k in lower for k in ("三相", "相电压", "对称")):
+                slot = _infer_target_slot(text, "left")
+                widget = {
+                    "id": wid,
+                    "type": "three-phase-balance-card",
+                    "title": "三相电压与电流对称监测",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 6, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["inlet_meter"],
+                    "props": {"slot": slot, "role": "inlet_meter"},
+                }
+                reasons.append(f"在{'左' if slot == 'left' else '右'}侧新增声明式「三相电压与电流对称监测」卡片（绑定角色 inlet_meter）")
+            elif any(k in lower for k in ("不平衡", "unbalance")):
+                slot = _infer_target_slot(text, "left")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "供电三相电压不平衡度",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["inlet_meter"],
+                    "props": {"slot": slot, "role": "inlet_meter", "metricKey": "voltage_unbalance_pct", "unit": "%", "precision": 2, "accentColor": "#ef4444"},
+                }
+                reasons.append("新增声明式「供电三相电压不平衡度」监测卡片（手册限值 < 2.0%）")
+            elif any(k in lower for k in ("需量", "demand")):
+                slot = _infer_target_slot(text, "left")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "冷热站实时用电需量",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["inlet_meter"],
+                    "props": {"slot": slot, "role": "inlet_meter", "metricKey": "realtime_demand_kw", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
+                }
+                reasons.append("新增声明式「冷热站实时用电需量」卡片")
+            elif any(k in lower for k in ("水泵", "循环泵", "pump")):
+                slot = _infer_target_slot(text, "right")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "循环水泵群总功率",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["circulation_pumps"],
+                    "props": {"slot": slot, "role": "circulation_pumps", "metricKey": "pv_power_kw", "aggregation": "sum", "unit": "kW", "precision": 1, "accentColor": "#38bdf8"},
+                }
+                reasons.append("新增声明式「循环水泵群总功率」聚合卡片（绑定角色 circulation_pumps）")
+            elif any(k in lower for k in ("排气", "discharge")):
+                slot = _infer_target_slot(text, "right")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "主机群最高排气温度",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "role": "heat_pump_units", "metricKey": "discharge_temp_c", "aggregation": "max", "unit": "°C", "precision": 1, "accentColor": "#fb923c"},
+                }
+                reasons.append("新增声明式「主机群最高排气温度」卡片（绑定角色 heat_pump_units）")
+            elif any(k in lower for k in ("cop", "水温", "出水")):
+                slot = _infer_target_slot(text, "right")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "冷热源平均 COP",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "role": "heat_pump_units", "metricKey": "cop", "aggregation": "avg", "unit": "", "precision": 2, "accentColor": "#4ade80"},
+                }
+                reasons.append("新增声明式「冷热源平均 COP」卡片（绑定角色 heat_pump_units）")
+            elif any(k in lower for k in ("告警", "alarm")):
+                slot = _infer_target_slot(text, "right")
+                widget = {
+                    "id": wid,
+                    "type": "alarm-ticker-card",
+                    "title": "关键设备故障联动监控",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 6, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units", "inlet_meter"],
+                    "props": {"slot": slot, "maxItems": 6},
+                }
+                reasons.append("新增声明式「关键设备故障联动监控」卡片")
+            else:
+                slot = _infer_target_slot(text, "right")
+                widget = {
+                    "id": wid,
+                    "type": "kpi-card",
+                    "title": "主机群平均换热温差 ΔT",
+                    "slot": slot,
+                    "layout": {"x": 0 if slot == "left" else 18, "y": 22, "w": 6, "h": 5, "zIndex": 3},
+                    "dataSourceIds": [],
+                    "roleBindings": ["heat_pump_units"],
+                    "props": {"slot": slot, "role": "heat_pump_units", "metricKey": "water_delta_t_c", "aggregation": "avg", "unit": "°C", "precision": 2, "accentColor": "#38bdf8"},
+                }
+                reasons.append("新增声明式「主机群平均换热温差 ΔT」卡片（绑定角色 heat_pump_units）")
+            ops.append(JsonPatchOp(op="add", path="/widgets/-", value=widget))
 
     # 7. Update LRU cache size
     lru_match = re.search(r"lru[^\d]*(\d+)", lower)
@@ -262,7 +317,6 @@ def _synthesize_patch_from_prompt(
         ops.append(JsonPatchOp(op="replace", path="/scene3d/lruMaxScenes", value=lru_val))
         reasons.append(f"调整 3D 显存 LRU 最大缓存场景数为 {lru_val}")
 
-    # 8. Fallback declarative refinement
     if not ops:
         if widgets:
             ops.append(JsonPatchOp(op="replace", path="/widgets/0/props/accentColor", value="#06b6d4"))
@@ -310,7 +364,6 @@ async def stream_ai_proposal(
     prompt: str,
     vfs_focus_path: Optional[str] = None,
 ) -> AsyncIterator[str]:
-    """SSE stream yielding thinking -> patch -> preview_diff -> done events."""
     yield f"event: status\ndata: {json.dumps({'stage': 'analyzing', 'message': '正在解析模板槽位契约与自然语言指令...'}, ensure_ascii=False)}\n\n"
     await asyncio.sleep(0.05)
 

@@ -20,10 +20,15 @@ class Subscription:
     entity_id: str
     keys: Optional[Set[str]]
     scope: str = "LATEST_TELEMETRY"
+    protocol: str = "v1"  # "v1" (tsSubCmds) or "v2" (ThingsBoard ENTITY_DATA)
 
 
 class TelemetryBroker:
-    """In-memory WebSocket pub/sub broker aligned with IoT WS telemetry protocol."""
+    """
+    In-memory WebSocket pub/sub broker aligned with BOTH:
+    1. ThingsBoard v2 `/api/ws` `ENTITY_DATA` (`{cmdId, update: [{entityId, latest, timeseries}]}`)
+    2. ThingsBoard v1 `/api/ws/plugins/telemetry` `tsSubCmds` (`{subscriptionId, data, latestValues}`)
+    """
 
     def __init__(self) -> None:
         self._connections: Dict[WebSocket, Dict[int, Subscription]] = {}
@@ -47,7 +52,7 @@ class TelemetryBroker:
             else:
                 subs[sub.cmd_id] = sub
 
-    async def publish_telemetry(self, entity_id: str, ts: int, values: Dict[str, Any]) -> None:
+    async def publish_telemetry(self, entity_id: str, ts: int, values: Dict[str, Any], entity_type: str = "DEVICE") -> None:
         async with self._lock:
             snapshot = [(ws, list(subs.values())) for ws, subs in self._connections.items()]
 
@@ -56,19 +61,43 @@ class TelemetryBroker:
             for sub in subs:
                 if sub.scope != "LATEST_TELEMETRY" or sub.entity_id != entity_id:
                     continue
-                matched_data: Dict[str, List[List[Any]]] = {}
+                matched_keys_vals: Dict[str, Any] = {}
                 for k, v in values.items():
                     if sub.keys is None or k in sub.keys:
-                        matched_data[k] = [[ts, v]]
-                if not matched_data:
+                        matched_keys_vals[k] = v
+                if not matched_keys_vals:
                     continue
-                frame = {
-                    "subscriptionId": sub.cmd_id,
-                    "errorCode": 0,
-                    "errorMsg": None,
-                    "data": matched_data,
-                    "latestValues": {k: ts for k in matched_data},
-                }
+
+                if sub.protocol == "v2":
+                    # ThingsBoard v2 ENTITY_DATA incremental update frame
+                    frame = {
+                        "cmdId": sub.cmd_id,
+                        "data": None,
+                        "update": [
+                            {
+                                "entityId": {"entityType": entity_type, "id": entity_id},
+                                "latest": {
+                                    "TIME_SERIES": {
+                                        k: {"ts": ts, "value": str(v) if not isinstance(v, (int, float, bool)) else v}
+                                        for k, v in matched_keys_vals.items()
+                                    }
+                                },
+                                "timeseries": {
+                                    k: [{"ts": ts, "value": v}] for k, v in matched_keys_vals.items()
+                                },
+                            }
+                        ],
+                        "errorCode": 0,
+                        "errorMsg": None,
+                    }
+                else:
+                    frame = {
+                        "subscriptionId": sub.cmd_id,
+                        "errorCode": 0,
+                        "errorMsg": None,
+                        "data": {k: [[ts, v]] for k, v in matched_keys_vals.items()},
+                        "latestValues": {k: ts for k in matched_keys_vals},
+                    }
                 try:
                     await ws.send_json(frame)
                 except Exception:
@@ -79,11 +108,24 @@ class TelemetryBroker:
             await self.unregister(ws)
 
 
+def _glycol_freezing_point_c(glycol_pct: float) -> float:
+    """Manual §8.6 Glycol Freezing Curve: 0%->0°C, 10%->-4°C, 20%->-9°C, 30%->-15°C, 40%->-23°C."""
+    if glycol_pct >= 40:
+        return -23.0
+    if glycol_pct >= 30:
+        return -15.0
+    if glycol_pct >= 20:
+        return -9.0
+    if glycol_pct >= 10:
+        return -4.0
+    return 0.0
+
+
 class EnergySimulator:
     """
-    Topology-driven Multi-Customer HVAC & Power Quality Simulator:
-    Dynamically reads all registered devices from `device` + `attribute_kv` across all customers
-    instead of hardcoding only customer-001's device IDs.
+    Topology-driven Multi-Customer Air-Cooled Heat Pump & Hydronic Plant Simulator:
+    Synthesizes physically coherent heat pump telemetry aligned with ThingsBoard (`guard-energy`)
+    `standardKeys` (Modbus 30001~30011 + module refrigerant/hydronic/VFD registers) and basic plant energy.
     """
 
     def __init__(self, broker: TelemetryBroker, interval_sec: float = 2.0) -> None:
@@ -95,27 +137,40 @@ class EnergySimulator:
             "dev-meter-001": 184230.5,
             "dev-meter-002": 268400.0,
         }
-        self._voltage_sag_count: Dict[str, int] = {
-            "dev-meter-001": 2,
-            "dev-meter-002": 1,
-        }
         self._forced_alarms: Dict[str, Optional[bool]] = {}
+        self._forced_alarm_codes: Dict[str, str] = {}
         self._device_running: Dict[str, bool] = {}
         self._chiller_mode: Dict[str, int] = {}
         self._chiller_setpoint: Dict[str, float] = {}
         self._running: bool = False
 
-    def set_forced_alarm(self, entity_id: str, active: Optional[bool]) -> None:
+    def set_forced_alarm(self, entity_id: str, active: Optional[bool], code: Optional[str] = None) -> None:
         if active is None:
             self._forced_alarms.pop(entity_id, None)
+            self._forced_alarm_codes.pop(entity_id, None)
         else:
             self._forced_alarms[entity_id] = active
+            if not active:
+                self._forced_alarm_codes.pop(entity_id, None)
+            elif code:
+                self._forced_alarm_codes[entity_id] = code
 
     def is_device_running(self, entity_id: str) -> bool:
         return self._device_running.get(entity_id, True)
 
+    def get_unit_run_state(self, entity_id: str) -> int:
+        """Modbus 30001: 1=停机, 5=运行, 7=防冻, 8=故障."""
+        forced_alarm = self._forced_alarms.get(entity_id, False)
+        forced_code = self._forced_alarm_codes.get(entity_id, "")
+        if forced_alarm:
+            return 7 if forced_code == "WT787" else 8
+        return 5 if self.is_device_running(entity_id) else 1
+
     def set_device_running(self, entity_id: str, running: bool) -> None:
         self._device_running[entity_id] = bool(running)
+
+    def get_chiller_mode(self, entity_id: str) -> int:
+        return self._chiller_mode.get(entity_id, 0)
 
     def set_chiller_mode(self, entity_id: str, mode: int) -> None:
         self._chiller_mode[entity_id] = 1 if int(mode) == 1 else 0
@@ -124,8 +179,10 @@ class EnergySimulator:
     def set_chiller_setpoint(self, entity_id: str, setpoint_c: float) -> None:
         mode = self._chiller_mode.get(entity_id, 0)
         if mode == 0:
+            # Manual §17 40062: 50~250 -> 5.0~25.0°C
             self._chiller_setpoint[entity_id] = max(5.0, min(25.0, float(setpoint_c)))
         else:
+            # Manual §17 40063: 150~550 -> 15.0~55.0°C
             self._chiller_setpoint[entity_id] = max(15.0, min(55.0, float(setpoint_c)))
 
     def create_tb_alarm(
@@ -152,7 +209,10 @@ class EnergySimulator:
                 (originator_id, alarm_type),
             ).fetchone()
             if existing:
-                conn.execute("UPDATE alarm SET end_ts = ?, details = ? WHERE id = ?", (ts, json.dumps(details, ensure_ascii=False), existing["id"]))
+                conn.execute(
+                    "UPDATE alarm SET end_ts = ?, details = ? WHERE id = ?",
+                    (ts, json.dumps(details, ensure_ascii=False), existing["id"]),
+                )
                 return existing["id"]
             conn.execute(
                 """
@@ -182,74 +242,167 @@ class EnergySimulator:
         entity_id: str,
         rated_cool_kw: float,
         load_factor: float,
+        ambient_c: float = 25.0,
+        glycol_pct: float = 0.0,
     ) -> Dict[str, Any]:
         running = self.is_device_running(entity_id)
         mode = self._chiller_mode.get(entity_id, 0)
         sp = self._chiller_setpoint.get(entity_id, 7.0 if mode == 0 else 45.0)
         forced_alarm = self._forced_alarms.get(entity_id, False)
+        forced_code = self._forced_alarm_codes.get(entity_id, "SW754" if forced_alarm else "NONE")
+        freeze_pt = _glycol_freezing_point_c(glycol_pct)
         rated_cool_power = rated_cool_kw / 3.25
         rated_heat_kw = rated_cool_kw * 1.03
         rated_heat_power = rated_heat_kw / 3.45
 
         if not running:
+            idle_out = 16.0 if mode == 0 else 28.0
+            idle_in = 16.2 if mode == 0 else 28.3
+            run_state = 8 if forced_alarm else 1
+            fault_lvl = 2 if forced_alarm else 0
             return {
+                # ThingsBoard standardKeys (Modbus 30001~30011)
+                "sys_run_state": run_state,
+                "sys_switch": 0,
+                "sys_mode": mode,
+                "sys_fault_level": fault_lvl,
+                "power_total": 0.0,
+                "sys_setpoint": sp,
+                "water_in_temp": idle_in,
+                "water_out_temp": idle_out,
+                "ambient_temp": ambient_c,
+                "load_rate": 0.0,
+                "pump_freq": 0.0,
+                "compressor_state": 2 if forced_alarm else 0,
+                # Extended hydronic / refrigerant / VFD & backward-compatible aliases
                 "running": False,
-                "unit_status": 0,
+                "unit_status": run_state,
                 "system_mode": mode,
-                "system_fault": 2 if forced_alarm else 0,
+                "system_fault": fault_lvl,
                 "cooling_load_kw": 0.0,
                 "heating_load_kw": 0.0,
+                "load_capacity_pct": 0.0,
                 "system_power_kw": 0.0,
                 "power_kw": 0.0,
                 "cop": 0.0,
-                "inlet_water_temp_c": 16.2 if mode == 0 else 28.5,
-                "outlet_water_temp_c": 16.0 if mode == 0 else 28.0,
+                "inlet_water_temp_c": idle_in,
+                "outlet_water_temp_c": idle_out,
+                "water_delta_t_c": round(abs(idle_in - idle_out), 2),
+                "water_pressure_drop_kpa": 0.0,
                 "chilled_supply_temp_c": 16.0,
                 "chilled_return_temp_c": 16.2,
                 "hot_supply_temp_c": 28.0,
                 "cool_setpoint_c": sp,
                 "discharge_temp_c": 32.0,
+                "suction_pressure_kpa": 1450.0,
+                "discharge_pressure_kpa": 1480.0,
+                "ipm_temp_c": 31.5,
+                "dc_bus_voltage_v": 538.0,
+                "glycol_pct": glycol_pct,
+                "antifreeze_margin_c": round(idle_out - freeze_pt, 1),
                 "alarm_active": bool(forced_alarm),
-                "alarm_code": "SW754" if forced_alarm else "NONE",
+                "alarm_code": forced_code if forced_alarm else "NONE",
             }
 
         lf = max(0.35, min(0.98, load_factor + random.uniform(-0.04, 0.04)))
+        low_flow_fault = forced_alarm and forced_code in ("SW753", "WT781", "WT785", "WT787", "RT831")
+        strainer_fault = forced_alarm and forced_code == "WP804"
+        hp_fault = forced_alarm and forced_code in ("SW754", "RP856")
+        ipm_fault = forced_alarm and forced_code == "VF115"
+        bus_under_fault = forced_alarm and forced_code == "VF101"
+        bus_over_fault = forced_alarm and forced_code == "VF102"
+
         if mode == 0:
             cool_kw = round(rated_cool_kw * lf, 1)
             heat_kw = 0.0
             pwr_kw = round(rated_cool_power * (0.18 + 0.82 * lf) + random.uniform(-0.8, 0.8), 2)
             cop = round(cool_kw / max(1.0, pwr_kw), 2)
-            out_t = round(sp + random.uniform(-0.25, 0.30), 2)
-            in_t = round(out_t + 3.2 + 2.1 * lf, 2)
-            dis_t = round(68.0 + 18.0 * lf + (26.0 if forced_alarm else 0.0), 1)
+            out_t = round((3.8 if forced_code in ("WT781", "WT787", "RT831") else sp) + random.uniform(-0.20, 0.25), 2)
+            delta_t = (8.6 + random.uniform(0.1, 0.5)) if low_flow_fault else (3.6 + 1.8 * lf + random.uniform(-0.15, 0.15))
+            in_t = round(out_t + delta_t, 2)
+            suction_kpa = round((610.0 if low_flow_fault else 910.0) + random.uniform(-18.0, 18.0), 0)
+            discharge_kpa = round((4245.0 if hp_fault else 2850.0 + 420.0 * lf) + random.uniform(-25.0, 25.0), 0)
+            dis_t = round(68.0 + 18.0 * lf + (29.0 if (forced_alarm and forced_code == "RT823") else 0.0), 1)
         else:
             cool_kw = 0.0
             heat_kw = round(rated_heat_kw * lf, 1)
             pwr_kw = round(rated_heat_power * (0.20 + 0.80 * lf) + random.uniform(-0.8, 0.8), 2)
             cop = round(heat_kw / max(1.0, pwr_kw), 2)
-            out_t = round(sp + random.uniform(-0.4, 0.4), 2)
-            in_t = round(out_t - 3.5 - 1.8 * lf, 2)
-            dis_t = round(72.0 + 18.0 * lf + (24.0 if forced_alarm else 0.0), 1)
+            out_t = round(sp + random.uniform(-0.35, 0.35), 2)
+            delta_t = (8.4 + random.uniform(0.1, 0.4)) if low_flow_fault else (3.8 + 1.6 * lf + random.uniform(-0.15, 0.15))
+            in_t = round(out_t - delta_t, 2)
+            suction_kpa = round(660.0 + random.uniform(-20.0, 20.0), 0)
+            discharge_kpa = round((4230.0 if hp_fault else 3020.0 + 380.0 * lf) + random.uniform(-25.0, 25.0), 0)
+            dis_t = round(72.0 + 18.0 * lf + (26.0 if (forced_alarm and forced_code == "RT823") else 0.0), 1)
 
-        alarm_active = bool(forced_alarm) or dis_t > 96.0
-        alarm_code = "RT823" if dis_t > 96.0 else ("SW754" if forced_alarm else "NONE")
+        water_dp_kpa = round(
+            (94.5 if strainer_fault else (24.0 if low_flow_fault else 46.0 + 26.0 * lf)) + random.uniform(-1.8, 1.8),
+            1,
+        )
+        ipm_temp = round((101.4 if ipm_fault else 54.0 + 22.0 * lf) + random.uniform(-0.8, 0.8), 1)
+        dc_bus_v = round(
+            (354.0 if bus_under_fault else (812.0 if bus_over_fault else 538.0 + random.uniform(-4.0, 4.0))),
+            0,
+        )
+        pump_hz = round(34.0 + 15.0 * lf + random.uniform(-0.4, 0.4), 1)
+        load_pct = round(lf * 100.0, 1)
+        antifreeze_margin = round(min(in_t, out_t) - freeze_pt, 1)
+
+        alarm_active = bool(forced_alarm) or dis_t > 96.0 or ipm_temp > 98.0 or discharge_kpa >= 4200.0
+        if forced_alarm:
+            alarm_code = forced_code
+        elif dis_t > 96.0:
+            alarm_code = "RT823"
+        elif ipm_temp > 98.0:
+            alarm_code = "VF115"
+        elif discharge_kpa >= 4200.0:
+            alarm_code = "SW754"
+        else:
+            alarm_code = "NONE"
+
+        run_state = 7 if alarm_code == "WT787" else (8 if alarm_active else 5)
+        fault_lvl = 1 if alarm_code == "WP804" else (2 if alarm_active else 0)
+
         return {
+            # ThingsBoard standardKeys (Modbus 30001~30011)
+            "sys_run_state": run_state,
+            "sys_switch": 1,
+            "sys_mode": mode,
+            "sys_fault_level": fault_lvl,
+            "power_total": pwr_kw,
+            "sys_setpoint": sp,
+            "water_in_temp": in_t,
+            "water_out_temp": out_t,
+            "ambient_temp": ambient_c,
+            "load_rate": load_pct,
+            "pump_freq": pump_hz,
+            "compressor_state": 2 if alarm_active else 1,
+            # Extended hydronic / refrigerant / VFD & backward-compatible aliases
             "running": True,
-            "unit_status": 8 if alarm_active else 1,
+            "unit_status": run_state,
             "system_mode": mode,
-            "system_fault": 2 if alarm_active else 0,
+            "system_fault": fault_lvl,
             "cooling_load_kw": cool_kw,
             "heating_load_kw": heat_kw,
+            "load_capacity_pct": load_pct,
             "system_power_kw": pwr_kw,
             "power_kw": pwr_kw,
             "cop": cop,
             "inlet_water_temp_c": in_t,
             "outlet_water_temp_c": out_t,
+            "water_delta_t_c": round(abs(in_t - out_t), 2),
+            "water_pressure_drop_kpa": water_dp_kpa,
             "chilled_supply_temp_c": out_t if mode == 0 else 15.5,
             "chilled_return_temp_c": in_t if mode == 0 else 15.8,
             "hot_supply_temp_c": out_t if mode == 1 else 28.0,
             "cool_setpoint_c": sp,
             "discharge_temp_c": dis_t,
+            "suction_pressure_kpa": suction_kpa,
+            "discharge_pressure_kpa": discharge_kpa,
+            "ipm_temp_c": ipm_temp,
+            "dc_bus_voltage_v": dc_bus_v,
+            "glycol_pct": glycol_pct,
+            "antifreeze_margin_c": antifreeze_margin,
             "alarm_active": alarm_active,
             "alarm_code": alarm_code,
         }
@@ -258,6 +411,7 @@ class EnergySimulator:
         self._tick_count += 1
         ts = now_ms()
         wave = 0.72 + 0.14 * math.sin(self._tick_count * 0.12)
+        ambient_now = round(25.2 + 1.4 * math.sin(self._tick_count * 0.05), 1)
 
         with get_conn() as conn:
             dev_rows = conn.execute("SELECT id, customer_id, name, type FROM device ORDER BY id ASC").fetchall()
@@ -272,20 +426,28 @@ class EnergySimulator:
         batch: Dict[str, Dict[str, Any]] = {}
         customer_hvac_aux_power: Dict[str, float] = {}
 
-        # Pass 1: Simulate all non-meter devices per customer dynamically
+        # Pass 1: Simulate all Heat Pumps, Circulation Pumps, Terminal Fans & Weather Stations
         for idx, d in enumerate(dev_rows):
             did = d["id"]
             cid = d["customer_id"] or "default"
             dtype = d["type"]
             if dtype == "HVAC_HEAT_PUMP":
                 rated_kw = float(dev_attrs.get(did, {}).get("rated_cooling_kw") or (300.0 if idx % 2 == 0 else 150.0))
-                ch_data = self._sim_chiller(did, rated_kw, wave * (0.94 - (idx % 3) * 0.05))
+                glycol_pct = float(dev_attrs.get(did, {}).get("glycol_pct") or (20.0 if cid == "customer-002" else 10.0))
+                ch_data = self._sim_chiller(did, rated_kw, wave * (0.94 - (idx % 3) * 0.05), ambient_c=ambient_now, glycol_pct=glycol_pct)
                 batch[did] = ch_data
                 customer_hvac_aux_power[cid] = customer_hvac_aux_power.get(cid, 0.0) + ch_data["system_power_kw"]
-                if ch_data["alarm_active"]:
+                if ch_data["alarm_active"] and not self._forced_alarms.get(did):
                     self.create_tb_alarm(
-                        did, "DEVICE", ch_data["alarm_code"], "CRITICAL",
-                        {"message": f"{d['name']} 触发 {ch_data['alarm_code']} 故障（排气温度 {ch_data['discharge_temp_c']}℃）", "code": ch_data["alarm_code"]},
+                        did,
+                        "DEVICE",
+                        ch_data["alarm_code"],
+                        "CRITICAL",
+                        {
+                            "message": f"{d['name']} 触发 {ch_data['alarm_code']} 保护（排气 {ch_data['discharge_temp_c']}°C / IPM {ch_data['ipm_temp_c']}°C）",
+                            "code": ch_data["alarm_code"],
+                            "modbusResetReg": "40057",
+                        },
                         customer_id=d["customer_id"],
                     )
             elif dtype == "HVAC_PUMP":
@@ -294,6 +456,7 @@ class EnergySimulator:
                 batch[did] = {
                     "running": run,
                     "pv_power_kw": pwr,
+                    "pump_freq": round(46.5 + random.uniform(-0.6, 0.6), 1) if run else 0.0,
                     "inverter_temp_c": round((40.5 if run else 27.0) + random.uniform(-0.5, 0.5), 1),
                     "alarm_active": bool(self._forced_alarms.get(did, False)),
                 }
@@ -311,10 +474,11 @@ class EnergySimulator:
             elif dtype == "ENV_SENSOR":
                 batch[did] = {
                     "irradiance_wm2": round(680.0 + 90.0 * math.sin(self._tick_count * 0.06), 1),
-                    "ambient_temp_c": round(25.2 + 1.4 * math.sin(self._tick_count * 0.05), 1),
+                    "ambient_temp_c": ambient_now,
+                    "ambient_temp": ambient_now,
                 }
 
-        # Pass 2: Simulate all main power quality meters dynamically summing each customer's real equipment load
+        # Pass 2: Simulate basic plant electricity meters (summing real HVAC load, zero PQ harmonic/flicker bloat)
         for idx, d in enumerate(dev_rows):
             if d["type"] not in ("POWER_QUALITY_ANALYZER", "SMART_METER"):
                 continue
@@ -324,38 +488,26 @@ class EnergySimulator:
             equip_kw = customer_hvac_aux_power.get(cid, 120.0)
             base_building_kw = (240.0 if cid == "customer-001" else 330.0) + 32.0 * math.sin(self._tick_count * 0.08 + idx) + random.uniform(-5.0, 5.0)
             total_active_kw = round((base_building_kw + equip_kw) if meter_running else 0.0, 2)
-            pf = round(max(0.92, min(0.99, 0.964 + random.uniform(-0.01, 0.01))), 3) if meter_running else 0.0
+            pf = round(max(0.93, min(0.99, 0.965 + random.uniform(-0.008, 0.008))), 3) if meter_running else 0.0
             apparent_kva = round(total_active_kw / max(0.1, pf), 2) if meter_running else 0.0
             reactive_kvar = round(math.sqrt(max(0.0, apparent_kva * apparent_kva - total_active_kw * total_active_kw)), 2)
 
             freq = round(50.00 + random.uniform(-0.02, 0.02), 2)
-            ua = round(220.4 + random.uniform(-1.3, 1.3), 1)
-            ub = round(219.8 + random.uniform(-1.3, 1.3), 1)
-            uc = round(221.0 + random.uniform(-1.3, 1.3), 1)
-
-            forced_pq = self._forced_alarms.get(did, False)
-            v_unbal = round(2.45 + random.uniform(0.0, 0.25) if forced_pq else 0.78 + random.uniform(-0.2, 0.28), 2)
-            i_unbal = round(3.2 + random.uniform(-0.5, 0.6), 2)
-            thdu = round(2.2 + random.uniform(-0.25, 0.35) + (3.2 if forced_pq else 0.0), 2)
-            thdi = round(6.5 + random.uniform(-0.7, 0.8), 2)
+            ua = round(220.4 + random.uniform(-1.2, 1.2), 1)
+            ub = round(219.8 + random.uniform(-1.2, 1.2), 1)
+            uc = round(221.0 + random.uniform(-1.2, 1.2), 1)
+            forced_meter = self._forced_alarms.get(did, False)
+            v_unbal = round(2.36 + random.uniform(0.02, 0.2) if forced_meter else 0.76 + random.uniform(-0.15, 0.2), 2)
             avg_curr = round((total_active_kw * 1000.0) / (3.0 * 220.0 * max(0.8, pf)), 1) if meter_running else 0.0
-
             prev_kwh = self._energy_accum_kwh.get(did, 150000.0)
             next_kwh = round(prev_kwh + (total_active_kw * self.interval_sec / 3600.0), 2)
             self._energy_accum_kwh[did] = next_kwh
-            pq_alarm = bool(forced_pq) or v_unbal > 2.0 or thdu > 5.0
-
-            if v_unbal > 2.0:
-                self.create_tb_alarm(
-                    did, "DEVICE", "PQ_UNBALANCE_HIGH", "MAJOR",
-                    {"message": f"{d['name']} 监测到三相电压不平衡度 {v_unbal}% 超过 2.0% 保护限值", "value": v_unbal, "limit": 2.0},
-                    customer_id=d["customer_id"],
-                )
 
             batch[did] = {
                 "running": meter_running,
                 "active_power_kw": total_active_kw,
                 "load_power_kw": total_active_kw,
+                "power_total": total_active_kw,
                 "reactive_power_kvar": reactive_kvar,
                 "apparent_power_kva": apparent_kva,
                 "power_factor": pf,
@@ -367,14 +519,10 @@ class EnergySimulator:
                 "ib_a": round(avg_curr * 0.99, 1),
                 "ic_a": round(avg_curr * 1.00, 1),
                 "voltage_unbalance_pct": v_unbal,
-                "current_unbalance_pct": i_unbal,
-                "voltage_thd_pct": thdu,
-                "current_thd_pct": thdi,
                 "realtime_demand_kw": round(total_active_kw * 0.98, 1),
                 "active_energy_kwh": next_kwh,
                 "total_energy_kwh": next_kwh,
-                "voltage_sag_count": self._voltage_sag_count.get(did, 0),
-                "alarm_active": pq_alarm,
+                "alarm_active": bool(forced_meter) or v_unbal > 2.0,
             }
 
         write_history = (self._tick_count % 5 == 0)
