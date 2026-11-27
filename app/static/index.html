@@ -511,10 +511,10 @@
       </div>
     </div>
 
-    <!-- Left Floating Translucent Statistics Column: Yada YDPQ200 Power Quality & Electricity -->
+    <!-- Left Floating Translucent Statistics Column: YDPQ200 Power Quality & Electricity -->
     <div class="glass-col glass-left" id="leftGlassCol">
       <div class="card">
-        <div class="card-title"><span>雅达 YDPQ200 电能质量总览</span><span id="modePill" class="badge">Class A</span></div>
+        <div class="card-title"><span>YDPQ200 电能质量总览</span><span id="modePill" class="badge">Class A</span></div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label">总有功功率</div>
@@ -554,10 +554,10 @@
       </div>
     </div>
 
-    <!-- Right Floating Translucent Statistics Column: Carrier 30RQ + ThingsBoard Alarms -->
+    <!-- Right Floating Translucent Statistics Column: 30RQ + IoT Alarms -->
     <div class="glass-col glass-right" id="rightGlassCol">
       <div class="card">
-        <div class="card-title"><span>开利 30RQ300/130VHS 指标</span><span class="badge">AC890</span></div>
+        <div class="card-title"><span>30RQ300/130VHS 指标</span><span class="badge">AC890</span></div>
         <div class="kpi-grid">
           <div class="kpi-box">
             <div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div>
@@ -592,10 +592,10 @@
 
       <div class="card" style="flex:1;min-height:130px;">
         <div class="card-title">
-          <span>ThingsBoard 实时告警</span>
+          <span>IoT 实时告警</span>
           <span style="display:flex;gap:4px;">
-            <button class="tenant-only" id="btnSimSw754" style="padding:2px 6px;font-size:10px;background:#b91c1c;" title="模拟开利 SW754 高压开关故障">+SW754</button>
-            <button class="tenant-only" id="btnSimPqUnbal" style="padding:2px 6px;font-size:10px;background:#b45309;" title="模拟雅达电压不平衡超2%">+不平衡</button>
+            <button class="tenant-only" id="btnSimSw754" style="padding:2px 6px;font-size:10px;background:#b91c1c;" title="模拟风冷热泵 SW754 高压开关故障">+SW754</button>
+            <button class="tenant-only" id="btnSimPqUnbal" style="padding:2px 6px;font-size:10px;background:#b45309;" title="模拟三相电压不平衡超2%">+不平衡</button>
           </span>
         </div>
         <div class="scroll-box" id="tbAlarmList" style="gap:6px;"></div>
@@ -658,7 +658,7 @@
 
         <!-- Tab 1: AI Chat & RFC 6902 Gate -->
         <div id="panel-ai" class="scroll-box" style="display:none;">
-          <textarea id="aiPrompt" rows="3" placeholder="输入改屏指令，例如：切换到开利热泵机房场景，并新增一个谐波监控卡片">切换到开利热泵机房场景，并新增一个谐波监控卡片</textarea>
+          <textarea id="aiPrompt" rows="3" placeholder="输入改屏指令，例如：切换到风冷热泵机房场景，并新增一个谐波监控卡片">切换到风冷热泵机房场景，并新增一个谐波监控卡片</textarea>
           <div style="display:flex;gap:6px;">
             <button class="btn-primary" style="flex:1;" id="btnPropose">生成 RFC 6902 Patch 提案</button>
             <button id="btnQuickDemo" title="示例指令">切换演示态</button>
@@ -1822,9 +1822,9 @@
     }
 
     const CONTROLLED_DEVICES = [
-      { id: "dev-chiller-001", name: "1# 开利 30RQ300VHS", type: "开利风冷热泵" },
-      { id: "dev-chiller-002", name: "2# 开利 30RQ130VHS", type: "开利风冷热泵" },
-      { id: "dev-meter-001", name: "总进线 雅达 YDPQ200", type: "Class A 电能分析仪" },
+      { id: "dev-chiller-001", name: "1# 30RQ300VHS", type: "风冷热泵" },
+      { id: "dev-chiller-002", name: "2# 30RQ130VHS", type: "风冷热泵" },
+      { id: "dev-meter-001", name: "总进线 YDPQ200", type: "Class A 电能分析仪" },
       { id: "dev-inv-001", name: "冷冻水循环泵 #1", type: "空调水泵" },
       { id: "dev-bms-001", name: "末端新风/排风机 #1", type: "空调末端" },
     ];
@@ -1937,7 +1937,7 @@
       try {
         const alarms = await api("/api/alarms?limit=10");
         if (!alarms.length) {
-          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃 ThingsBoard 告警</div>`;
+          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃 IoT 告警</div>`;
           return;
         }
         const sevColor = { CRITICAL: "#ef4444", MAJOR: "#f97316", WARNING: "#eab308", MINOR: "#38bdf8" };

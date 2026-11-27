@@ -30,7 +30,7 @@ from app.models.tb_models import (
 from app.services.patch_service import apply_patch
 from app.services.simulator_service import energy_simulator
 
-router = APIRouter(prefix="/api", tags=["ThingsBoard Core"])
+router = APIRouter(prefix="/api", tags=["IoT Core"])
 
 
 def get_auth_context(
@@ -437,7 +437,7 @@ def get_asset_tree(
     rootAssetId: Optional[str] = Query(default=None),
     auth: AuthContext = Depends(get_auth_context),
 ) -> List[AssetTreeNode]:
-    """Recursively assemble the ThingsBoard asset & device hierarchy with 3DGS attributes."""
+    """Recursively assemble the IoT asset & device hierarchy with 3DGS attributes."""
     with get_conn() as conn:
         if auth.role == UserRole.CUSTOMER_USER:
             assets = conn.execute(
@@ -514,7 +514,7 @@ def get_asset_tree(
     return [build_node("ASSET", aid, set()) for aid in roots]
 
 
-# --- Attributes & Telemetry (ThingsBoard Native REST Style) ---
+# --- Attributes & Telemetry (IoT Native REST Style) ---
 
 
 @router.get(
@@ -867,7 +867,7 @@ async def send_device_rpc(
     payload: Dict[str, Any] = Body(...),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """ThingsBoard-isomorphic two-way RPC endpoint for Carrier 30RQ & YDPQ200 control."""
+    """IoT-Platform two-way RPC endpoint for 30RQ & YDPQ200 control."""
     with get_conn() as conn:
         dev = conn.execute(
             "SELECT * FROM device WHERE id = ? AND tenant_id = ?",
@@ -884,13 +884,13 @@ async def send_device_rpc(
     elif method == "stop":
         energy_simulator.set_device_running(device_id, False)
     elif method == "setMode":
-        # Carrier 30RQ Modbus 40052: 0=制冷, 1=制热
+        # 30RQ Modbus 40052: 0=制冷, 1=制热
         energy_simulator.set_chiller_mode(device_id, int(params.get("mode", 0)))
     elif method == "setSetpoint":
-        # Carrier 30RQ Modbus 40062/40063: 出水设定温度
+        # 30RQ Modbus 40062/40063: 出水设定温度
         energy_simulator.set_chiller_setpoint(device_id, float(params.get("setpoint_c", 7.0)))
     elif method == "resetAlarm":
-        # Carrier 30RQ Modbus 40057: 外机报警复位
+        # 30RQ Modbus 40057: 外机报警复位
         energy_simulator.set_forced_alarm(device_id, False)
         ts = now_ms()
         with get_conn() as conn:
@@ -921,7 +921,7 @@ def list_alarms(
     limit: int = Query(default=30, ge=1, le=200),
     auth: AuthContext = Depends(get_auth_context),
 ) -> List[Dict[str, Any]]:
-    """ThingsBoard-isomorphic alarm listing scoped by tenant / customer."""
+    """IoT-Platform alarm listing scoped by tenant / customer."""
     sql = "SELECT * FROM alarm WHERE tenant_id = ?"
     params: List[Any] = [auth.tenant_id]
     if auth.role == "CUSTOMER_USER" and auth.customer_id:
@@ -968,7 +968,7 @@ def ack_alarm(
     alarm_id: str,
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """ThingsBoard-isomorphic alarm acknowledgment."""
+    """IoT-Platform alarm acknowledgment."""
     ts = now_ms()
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM alarm WHERE id = ? AND tenant_id = ?", (alarm_id, auth.tenant_id)).fetchone()
@@ -984,7 +984,7 @@ async def clear_alarm(
     alarm_id: str,
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """ThingsBoard-isomorphic alarm clear + Modbus 40057 fault reset on originator."""
+    """IoT-Platform alarm clear + Modbus 40057 fault reset on originator."""
     ts = now_ms()
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM alarm WHERE id = ? AND tenant_id = ?", (alarm_id, auth.tenant_id)).fetchone()
@@ -1005,13 +1005,13 @@ async def simulate_real_alarm(
     code: str = Query(default="SW754", description="SW754 | RT823 | VF115 | PQ_UNBALANCE_HIGH | PQ_THDU_HIGH"),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
-    """Trigger a real Carrier 30RQ or Yada YDPQ200 fault alarm in ThingsBoard alarm table."""
+    """Trigger a real 30RQ or YDPQ200 fault alarm in IoT alarm table."""
     catalog = {
-        "SW754": ("dev-chiller-001", "CRITICAL", "1# 开利 30RQ300VHS：SW754 A回路高压开关故障（检查翅片冷凝器散热与风机）"),
-        "RT823": ("dev-chiller-001", "CRITICAL", "1# 开利 30RQ300VHS：RT823 A1压缩机排气温度过高（>96℃，请检查冷媒与膨胀阀）"),
-        "VF115": ("dev-chiller-002", "CRITICAL", "2# 开利 30RQ130VHS：VF115 变频器IPM模块温度过高（>98℃停机保护）"),
-        "PQ_UNBALANCE_HIGH": ("dev-meter-001", "MAJOR", "总进线 雅达 YDPQ200：三相电压不平衡度超限（>2.0%，将联动触发开利机组报警）"),
-        "PQ_THDU_HIGH": ("dev-meter-001", "WARNING", "总进线 雅达 YDPQ200：电压总谐波畸变率 THDu 越限（>5.0%，Class A 监测）"),
+        "SW754": ("dev-chiller-001", "CRITICAL", "1# 30RQ300VHS：SW754 A回路高压开关故障（检查翅片冷凝器散热与风机）"),
+        "RT823": ("dev-chiller-001", "CRITICAL", "1# 30RQ300VHS：RT823 A1压缩机排气温度过高（>96℃，请检查冷媒与膨胀阀）"),
+        "VF115": ("dev-chiller-002", "CRITICAL", "2# 30RQ130VHS：VF115 变频器IPM模块温度过高（>98℃停机保护）"),
+        "PQ_UNBALANCE_HIGH": ("dev-meter-001", "MAJOR", "总进线 YDPQ200：三相电压不平衡度超限（>2.0%，将联动触发风冷热泵机组报警）"),
+        "PQ_THDU_HIGH": ("dev-meter-001", "WARNING", "总进线 YDPQ200：电压总谐波畸变率 THDu 越限（>5.0%，Class A 监测）"),
     }
     dev_id, severity, msg = catalog.get(code, catalog["SW754"])
     energy_simulator.set_forced_alarm(dev_id, True)

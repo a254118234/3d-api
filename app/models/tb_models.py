@@ -32,7 +32,7 @@ class UserRole(str, Enum):
 
 
 class AuthContext(BaseModel):
-    """Simulated ThingsBoard multi-tenant / customer auth context."""
+    """Simulated IoT multi-tenant / customer auth context."""
 
     role: UserRole = UserRole.TENANT_ADMIN
     tenant_id: str = "tenant-001"

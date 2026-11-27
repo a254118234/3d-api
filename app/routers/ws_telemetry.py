@@ -53,7 +53,7 @@ def _fetch_initial_attributes(entity_type: str, entity_id: str, scope: str, keys
 @router.websocket("/api/ws/plugins/telemetry")
 async def ws_telemetry_endpoint(websocket: WebSocket) -> None:
     """
-    ThingsBoard-native WebSocket Telemetry endpoint (/api/ws/plugins/telemetry).
+    IoT-native WebSocket Telemetry endpoint (/api/ws/plugins/telemetry).
     Supports tsSubCmds and attrSubCmds subscriptions with initial snapshot push + live updates.
     """
     await websocket.accept()

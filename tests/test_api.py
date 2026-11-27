@@ -263,14 +263,14 @@ def test_websocket_telemetry_protocol(client: TestClient):
         assert "pv_power_kw" in live["data"]
 
 
-def test_carrier_ydpq_alarms_and_modbus_rpc(client: TestClient):
+def test_hvac_pq_alarms_and_modbus_rpc(client: TestClient):
     # 1. Seeded TB alarms should be returned
     alarms = client.get("/api/alarms").json()
     assert len(alarms) >= 2
     types = {a["type"] for a in alarms}
     assert "PQ_UNBALANCE_HIGH" in types
 
-    # 2. Simulate real Carrier 30RQ SW754 alarm, ACK, then CLEAR
+    # 2. Simulate real 30RQ SW754 alarm, ACK, then CLEAR
     sim = client.post("/api/alarm/simulate?code=SW754").json()
     assert sim["code"] == "SW754"
     assert sim["originatorId"] == "dev-chiller-001"
@@ -281,7 +281,7 @@ def test_carrier_ydpq_alarms_and_modbus_rpc(client: TestClient):
     clr = client.post(f"/api/alarm/{sim['alarmId']}/clear").json()
     assert clr["status"] == "CLEARED_ACK"
 
-    # 3. Carrier 30RQ Modbus RPC: switch to heating (40052=1) & update setpoint (40063)
+    # 3. 30RQ Modbus RPC: switch to heating (40052=1) & update setpoint (40063)
     mode_res = client.post(
         "/api/plugins/rpc/twoway/dev-chiller-001",
         json={"method": "setMode", "params": {"mode": 1}},

@@ -34,9 +34,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="3d-api (ThingsBoard-Isomorphic Local Simulation Backend)",
+    title="3d-api (IoT-Platform Local Simulation Backend)",
     version="1.0.0",
-    description="Local FastAPI + SQLite backend for 3d-ngx with ThingsBoard-aligned REST/WS, VFS projection, RFC 6902 AI Patch gate, and desensitized mirror release pipeline.",
+    description="Local FastAPI + SQLite backend for 3d-ngx with IoT-aligned REST/WS, VFS projection, RFC 6902 AI Patch gate, and desensitized mirror release pipeline.",
     lifespan=lifespan,
 )
 

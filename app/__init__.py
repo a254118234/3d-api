@@ -1,1 +1,1 @@
-"""3d-api: ThingsBoard-isomorphic local simulation backend for 3d-ngx."""
+"""3d-api: IoT-Platform local simulation backend for 3d-ngx."""
