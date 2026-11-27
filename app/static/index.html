@@ -1,0 +1,2654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3d-ngx 全栈闭环工坊 (3DGS Live Studio)</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0f172a;
+      --card: #111c33;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 700; color: var(--accent); font-size: 15px; margin-right: 4px; }
+    select, button, textarea, input {
+      font-family: inherit;
+      font-size: 12px;
+      border-radius: 6px;
+      outline: none;
+    }
+    select, input {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      padding: 5px 8px;
+    }
+    button {
+      padding: 5px 10px;
+      border: 1px solid transparent;
+      background: #1e293b;
+      color: var(--text);
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0284c7; }
+    .btn-green { background: #16a34a; }
+    .btn-purple { background: #7c3aed; }
+    .btn-red { background: #dc2626; }
+    .btn-amber { background: #d97706; }
+    .status-bar {
+      background: rgba(14, 165, 233, 0.14);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      color: #7dd3fc;
+      padding: 6px 16px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .workspace {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background: #020617;
+    }
+    .glass-col {
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      width: 282px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .glass-left { left: 12px; }
+    .glass-right { right: 12px; }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .card {
+      background: rgba(7, 15, 30, 0.44);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 12px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      pointer-events: auto;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .card-title::before {
+      content: "";
+      display: inline-block;
+      width: 3px;
+      height: 12px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #38bdf8, #22c55e);
+      margin-right: 6px;
+    }
+    .card-title > span:first-child { margin-right: auto; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kpi-box {
+      background: linear-gradient(145deg, rgba(15, 30, 56, 0.50), rgba(6, 14, 28, 0.28));
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 10px;
+      padding: 9px 10px;
+    }
+    .kpi-label { font-size: 11px; color: #94a3b8; }
+    .kpi-val {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .viewport-wrap {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, #0f1d36 0%, #040812 100%);
+      overflow: hidden;
+      user-select: none;
+    }
+    #glCanvas, #hudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hudCanvas { cursor: grab; }
+    #hudCanvas:active { cursor: grabbing; }
+    .vp-top {
+      position: absolute;
+      top: 12px;
+      left: 308px;
+      right: 308px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      pointer-events: auto;
+      z-index: 10;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: rgba(10, 20, 38, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: var(--muted);
+    }
+    .vp-bottom {
+      position: absolute;
+      bottom: 12px;
+      left: 308px;
+      right: 308px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .overlay-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .overlay-chip {
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      font-size: 12px;
+    }
+    .overlay-chip.alarm {
+      background: rgba(220, 38, 38, 0.9);
+      border-color: #fca5a5;
+    }
+    .bottom-widgets {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 10px;
+      height: 180px;
+    }
+    .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+    .tabs button { flex: 1; padding: 6px 4px; font-size: 11px; }
+    .tabs button.active { background: #0284c7; }
+    textarea {
+      width: 100%;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid #334155;
+      padding: 8px;
+      resize: vertical;
+    }
+    pre {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .scroll-box { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    .rev-item, .form-group {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .form-row label { font-size: 11px; color: var(--muted); }
+    .soc-bar { width: 100%; height: 10px; background: #1e293b; border-radius: 5px; overflow: hidden; margin: 6px 0; }
+    .soc-fill { height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.3s; }
+    .diff-box { border: 1px solid #334155; border-radius: 6px; padding: 8px; background: #020617; font-size: 12px; }
+    .vfs-link { background: none; border: none; color: #7dd3fc; padding: 2px 4px; text-align: left; }
+    .kv-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #1e293b; font-size: 12px; }
+    .loading-pill {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #38bdf8;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #7dd3fc;
+      z-index: 10;
+      display: none;
+    }
+    /* Full-screen Login Page */
+    #loginScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: radial-gradient(circle at 30% 20%, #0f2547 0%, #020617 70%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 440px;
+      max-width: 100%;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .login-title { font-size: 20px; font-weight: 700; color: #f8fafc; }
+    .login-sub { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .login-input {
+      width: 100%;
+      padding: 10px 12px;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    .login-btn {
+      width: 100%;
+      padding: 10px;
+      background: linear-gradient(90deg, #0284c7, #2563eb);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .login-err { color: #f87171; font-size: 12px; min-height: 16px; }
+    .quick-accounts { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+    .quick-acct {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid #334155;
+      cursor: pointer;
+      text-align: left;
+    }
+    .quick-acct:hover { border-color: #38bdf8; background: rgba(14, 165, 233, 0.14); }
+
+    /* Bottom Slide-Up Device Control Drawer */
+    #deviceDrawer {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      z-index: 20;
+      background: rgba(11, 18, 34, 0.95);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 12px;
+      padding: 14px 18px;
+      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.65);
+      transform: translateY(125%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #deviceDrawer.open {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 10px;
+    }
+    .drawer-metrics {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .drawer-chip {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 6px 10px;
+      min-width: 110px;
+    }
+    .drawer-chip .lbl { font-size: 11px; color: #94a3b8; }
+    .drawer-chip .val { font-size: 15px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+    .drawer-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    /* Tenant Slide-Over Design Studio Drawer */
+    #studioRightCol {
+      position: fixed;
+      top: 52px;
+      right: 10px;
+      bottom: 10px;
+      width: 375px;
+      z-index: 40;
+      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.6);
+      display: none;
+    }
+    #studioRightCol.open { display: flex !important; }
+    .dev-quick-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #111c33;
+      border: 1px solid #1e293b;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .dev-quick-row:hover { border-color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <!-- Login Screen -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <div>
+        <div class="login-title">3d-ngx 数字孪生大屏平台</div>
+        <div class="login-sub">租户管理员登录后进入大屏设计台；客户登录后直接进入租户为其设定的默认展示大屏（只读观看，可操作设备启停）。</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <input id="loginUser" class="login-input" placeholder="用户名（zh / kh）" value="zh" />
+        <input id="loginPass" class="login-input" type="password" placeholder="密码（123456）" value="123456" />
+        <button id="btnDoLogin" class="login-btn">登录系统</button>
+        <div id="loginErr" class="login-err"></div>
+      </div>
+      <div style="border-top:1px solid #1e293b;padding-top:12px;">
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">快捷登录账号（密码均为 123456）：</div>
+        <div class="quick-accounts">
+          <button class="quick-acct" data-u="zh" data-p="123456">
+            <div>
+              <div style="font-weight:600;color:#4ade80;">租户管理员（设计大屏）</div>
+              <div style="font-size:11px;color:#94a3b8;">完整设计台：派生实例、3D跳转配置、AI改屏、设定客户默认大屏</div>
+            </div>
+            <span class="badge">zh / 123456</span>
+          </button>
+          <button class="quick-acct" data-u="kh" data-p="123456">
+            <div>
+              <div style="font-weight:600;color:#38bdf8;">客户账号（仅看大屏 + 设备启停）</div>
+              <div style="font-size:11px;color:#94a3b8;">直接进入租户为其设定的默认大屏，点击 3D 设备弹出启停抽屉</div>
+            </div>
+            <span class="badge">kh / 123456</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <span class="brand" id="brandTitle">3d-ngx 租户设计台</span>
+    <span class="badge" id="roleModeBadge" style="color:#4ade80;border-color:#16a34a;">租户 · 设计态</span>
+    <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回一级资产大屏</button>
+    <select id="dashboardSelect" title="当前可视化大屏"></select>
+    <button class="btn-primary tenant-only" id="btnToggleStudio">⚙ 设计工具箱</button>
+    <button class="btn-primary tenant-only" id="btnClone">派生客户实例</button>
+    <button class="btn-amber tenant-only" id="btnSetDefaultDash" title="将当前客户大屏设为该客户登录后的默认首页">设为该客户默认大屏</button>
+    <button id="btnInteractionMode" class="btn-green tenant-only" title="切换点击 3D 建筑时的行为">点击3D：运行跳转态</button>
+    <button id="btnModeReal" class="tenant-only">Real 实时</button>
+    <button id="btnModeDemo" class="tenant-only">Demo 快照</button>
+    <button id="btnAlarm" class="tenant-only">触发告警</button>
+    <button class="btn-purple tenant-only" id="btnMirror">脱敏发布</button>
+    <span class="badge" id="userDisplayBadge" style="margin-left:auto;color:#e2e8f0;">未登录</span>
+    <a href="/docs" target="_blank" class="tenant-only" style="color:#7dd3fc;font-size:12px;text-decoration:none;">Swagger ↗</a>
+    <button id="btnLogout" style="background:#334155;">退出登录</button>
+  </header>
+
+  <div class="status-bar">
+    <span id="statusText">正在连接 3d-api (127.0.0.1:8080)...</span>
+    <span id="selectionBadge">左键拖拽 360° 旋转 · 滚轮缩放 · 点击 🏢 楼宇下钻子资产 · 点击 ⚡ 设备弹出底部启停抽屉</span>
+  </div>
+
+  <!-- Full-Bleed 3D Viewport with Floating Translucent Glass Side Panels -->
+  <div class="workspace" id="mainWorkspace">
+    <!-- Full-Screen 3D Canvas Layer -->
+    <div class="viewport-wrap" id="viewportFull">
+      <canvas id="glCanvas"></canvas>
+      <canvas id="hudCanvas"></canvas>
+      <div id="loadingPill" class="loading-pill">正在加载 3D 模型...</div>
+      <div class="vp-top" id="sceneSwitcher"></div>
+      <div class="vp-bottom">
+        <div class="overlay-group" id="overlayBar"></div>
+        <span class="badge" id="splatInfoBadge">3D: --</span>
+      </div>
+
+      <!-- Bottom Slide-Up Device Start/Stop & Modbus Control Drawer -->
+      <div id="deviceDrawer" style="left:308px;right:308px;">
+        <div class="drawer-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <strong id="drawerDevName" style="font-size:15px;color:#38bdf8;">⚡ 设备控制抽屉</strong>
+            <span id="drawerDevId" class="badge">--</span>
+            <span id="drawerStatusPill" class="badge" style="color:#4ade80;border-color:#16a34a;">● 运行中</span>
+          </div>
+          <button id="btnCloseDrawer" style="background:rgba(30,41,59,0.85);padding:4px 10px;">✕ 关闭</button>
+        </div>
+        <div class="drawer-metrics" id="drawerMetrics"></div>
+        <div class="drawer-actions" style="flex-wrap:wrap;">
+          <button id="btnDevStart" class="btn-green" style="padding:6px 16px;font-weight:600;">▶ 启动</button>
+          <button id="btnDevStop" class="btn-red" style="padding:6px 16px;font-weight:600;">■ 停止</button>
+          <span id="chillerExtraControls" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button id="btnModeCool" class="btn-primary" style="padding:6px 10px;">❄ 制冷 (40052)</button>
+            <button id="btnModeHeat" class="btn-amber" style="padding:6px 10px;">☀ 制热 (40052)</button>
+            <button id="btnSpDown" style="padding:6px 9px;">设定 -0.5°C</button>
+            <button id="btnSpUp" style="padding:6px 9px;">设定 +0.5°C</button>
+            <button id="btnResetFault" style="padding:6px 10px;background:#7c3aed;">↺ 报警复位 (40057)</button>
+          </span>
+          <span id="drawerRpcFeedback" style="font-size:12px;color:#94a3b8;margin-left:6px;"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Left Floating Translucent Statistics Column: Yada YDPQ200 Power Quality & Electricity -->
+    <div class="glass-col glass-left" id="leftGlassCol">
+      <div class="card">
+        <div class="card-title"><span>雅达 YDPQ200 电能质量总览</span><span id="modePill" class="badge">Class A</span></div>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">总有功功率</div>
+            <div class="kpi-val" style="color:#38bdf8" id="kpiLoad">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">空调总耗电</div>
+            <div class="kpi-val" style="color:#4ade80" id="kpiHvacPower">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">频率 / 功率因数</div>
+            <div class="kpi-val" style="color:#c084fc;font-size:14px;" id="kpiPf">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">累计有功电能</div>
+            <div class="kpi-val" style="color:#fbbf24;font-size:15px;" id="kpiTotalKwh">--</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11px;">
+          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">电压不平衡(&lt;2%)</span><div style="font-weight:700;margin-top:2px;" id="kpiVUnbal">-- %</div></div>
+          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">谐波 THDu(&lt;5%)</span><div style="font-weight:700;margin-top:2px;" id="kpiThdu">-- %</div></div>
+          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">实时需量</span><div style="font-weight:700;margin-top:2px;color:#38bdf8;" id="kpiDemand">-- kW</div></div>
+          <div class="kpi-box" style="padding:6px 8px;"><span style="color:#94a3b8;">暂降事件</span><div style="font-weight:700;margin-top:2px;color:#fbbf24;" id="kpiSag">-- 次</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>总有功 vs 空调耗电曲线</span><span id="wsBadge" class="badge">WS 连接中</span></div>
+        <svg id="trendSvg" width="100%" height="110" viewBox="0 0 260 110" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="card" style="flex:1;">
+        <div class="card-title"><span>分项用电功率分布</span><span id="widgetCountBadge" class="badge">实时 kW</span></div>
+        <svg id="barChartSvg" width="100%" height="114" viewBox="0 0 260 114"></svg>
+        <div class="scroll-box" id="selectedDetailBox" style="margin-top:4px;"></div>
+      </div>
+    </div>
+
+    <!-- Right Floating Translucent Statistics Column: Carrier 30RQ + ThingsBoard Alarms -->
+    <div class="glass-col glass-right" id="rightGlassCol">
+      <div class="card">
+        <div class="card-title"><span>开利 30RQ300/130VHS 指标</span><span class="badge">AC890</span></div>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label" id="kpiLoadTypeLabel">机组总冷量</div>
+            <div class="kpi-val" style="color:#38bdf8" id="kpiCoolLoad">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">机组综合 COP</div>
+            <div class="kpi-val" style="color:#4ade80" id="kpiCop">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">系统出水温度</div>
+            <div class="kpi-val" style="color:#60a5fa" id="kpiChilledTemp">--</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">系统进水温度</div>
+            <div class="kpi-val" style="color:#fb923c" id="kpiHotTemp">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>机组负载率与排气温度</span><span class="badge" id="chillerModeBadge">制冷 · 7.0°C</span></div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg id="socGaugeSvg" width="82" height="82" viewBox="0 0 100 100" style="flex-shrink:0;"></svg>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+            <div style="font-size:11px;color:#94a3b8;">1# 压缩机排气温度</div>
+            <div style="font-size:15px;font-weight:700;color:#f8fafc;" id="invTempVal">-- °C</div>
+            <div style="font-size:11px;font-weight:600;" id="alarmStatusVal">● 机组运行正常</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;min-height:130px;">
+        <div class="card-title">
+          <span>ThingsBoard 实时告警</span>
+          <span style="display:flex;gap:4px;">
+            <button class="tenant-only" id="btnSimSw754" style="padding:2px 6px;font-size:10px;background:#b91c1c;" title="模拟开利 SW754 高压开关故障">+SW754</button>
+            <button class="tenant-only" id="btnSimPqUnbal" style="padding:2px 6px;font-size:10px;background:#b45309;" title="模拟雅达电压不平衡超2%">+不平衡</button>
+          </span>
+        </div>
+        <div class="scroll-box" id="tbAlarmList" style="gap:6px;"></div>
+      </div>
+
+      <div class="card" style="max-height:152px;">
+        <div class="card-title"><span>受控设备（点击启停/设温）</span><span class="badge">Modbus</span></div>
+        <div class="scroll-box" id="deviceQuickList" style="gap:5px;"></div>
+      </div>
+    </div>
+
+    <!-- Tenant-Only Slide-Over Design Studio Drawer (Toggled via 「⚙ 设计工具箱」) -->
+    <div class="col tenant-only" id="studioRightCol">
+      <div class="card" style="flex:1;background:rgba(10,18,34,0.92);border-color:#0284c7;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:13px;color:#38bdf8;">⚙ 租户大屏设计工具箱</strong>
+          <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">收起 ✕</button>
+        </div>
+        <div class="tabs">
+          <button class="active" data-tab="jump">3D 跳转配置</button>
+          <button data-tab="ai">AI 改屏</button>
+          <button data-tab="vfs">VFS</button>
+          <button data-tab="revisions" id="tabRevBtn">回滚栈(0)</button>
+        </div>
+
+        <!-- Tab 0: Configurable 3D Proxy Jump Targets -->
+        <div id="panel-jump" class="scroll-box">
+          <div class="form-group">
+            <div class="form-row">
+              <label>选择当前 3D 场景中的楼宇 / 房间 / 设备（Spatial Proxy）</label>
+              <select id="jumpProxySelect"></select>
+            </div>
+            <div class="form-row">
+              <label>点击后触发动作（纯声明式 onClickAction）</label>
+              <select id="jumpActionType">
+                <option value="navigate_dashboard">跳转到指定二级子资产大屏 (navigate_dashboard)</option>
+                <option value="switch_scene">仅切换 3D 子场景 (switch_scene)</option>
+                <option value="focus_only">仅镜头聚焦并展示详情 (focus_only)</option>
+                <option value="none">无交互动作 (none)</option>
+              </select>
+            </div>
+            <div class="form-row" id="rowTargetDash">
+              <label>目标二级资产大屏 (targetDashboardId)</label>
+              <select id="jumpTargetDash"></select>
+            </div>
+            <div class="form-row" id="rowTargetScene">
+              <label>目标 3DGS 场景（可选，targetSceneId）</label>
+              <select id="jumpTargetScene"></select>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button class="btn-primary" style="flex:1;" id="btnSaveJumpConfig">保存跳转配置（RFC 6902 入栈）</button>
+              <button class="btn-green" id="btnTestJump">立即测试跳转</button>
+            </div>
+          </div>
+          <div style="font-size:11px;color:#94a3b8;line-height:1.5;">
+            所有楼宇/场站下钻目标均声明式保存在 <code style="color:#7dd3fc">scene3d.json → spatialProxies[].onClickAction</code>，修改后走 RFC 6902 Patch 校验并入版本回滚栈。
+          </div>
+        </div>
+
+        <!-- Tab 1: AI Chat & RFC 6902 Gate -->
+        <div id="panel-ai" class="scroll-box" style="display:none;">
+          <textarea id="aiPrompt" rows="3" placeholder="输入改屏指令，例如：切换到配电室场景，并新增一个告警卡片">切换到配电室场景，并新增一个告警卡片</textarea>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-primary" style="flex:1;" id="btnPropose">生成 RFC 6902 Patch 提案</button>
+            <button id="btnQuickDemo" title="示例指令">切换演示态</button>
+          </div>
+          <div id="proposalContainer"></div>
+        </div>
+
+        <!-- Tab 2: VFS Explorer -->
+        <div id="panel-vfs" class="scroll-box" style="display:none;">
+          <div id="vfsTreeContainer" style="font-size:12px;"></div>
+          <pre id="vfsFilePreview" style="flex:1;">点击上方 VFS 文件查看声明式 JSON 分片</pre>
+        </div>
+
+        <!-- Tab 3: Revision Rollback Stack -->
+        <div id="panel-revisions" class="scroll-box" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Minimal Matrix Math + Real WebGL2 3DGS (.splat) Renderer with LRU Cache
+    // =========================================================================
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0,
+      ]);
+    }
+
+    function mat4LookAt(eye, target, up) {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+      let xx = up[1] * zz - up[2] * zy;
+      let xy = up[2] * zx - up[0] * zz;
+      let xz = up[0] * zy - up[1] * zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+        -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+        -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+        1,
+      ]);
+    }
+
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 4; j++) {
+          out[j * 4 + i] =
+            a[0 * 4 + i] * b[j * 4 + 0] +
+            a[1 * 4 + i] * b[j * 4 + 1] +
+            a[2 * 4 + i] * b[j * 4 + 2] +
+            a[3 * 4 + i] * b[j * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    function projectPoint(mvp, x, y, z, w, h) {
+      const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
+      const cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+      const cz = mvp[2] * x + mvp[6] * y + mvp[10] * z + mvp[14];
+      const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+      if (cw <= 0.1) return null;
+      return {
+        sx: (cx / cw * 0.5 + 0.5) * w,
+        sy: (1.0 - (cy / cw * 0.5 + 0.5)) * h,
+        depth: cz / cw,
+        w: cw,
+      };
+    }
+
+    const _f32View = new Float32Array(1);
+    const _u32View = new Uint32Array(_f32View.buffer);
+    function floatToHalf(val) {
+      _f32View[0] = val;
+      const x = _u32View[0];
+      const sign = (x >> 16) & 0x8000;
+      let exp = ((x >> 23) & 0xff) - 112;
+      let mant = x & 0x7fffff;
+      if (exp <= 0) {
+        if (exp < -10) return sign;
+        mant = (mant | 0x800000) >> (1 - exp);
+        return sign | ((mant + 0x1000) >> 13);
+      }
+      if (exp >= 31) return sign | 0x7bff;
+      return sign | (exp << 10) | ((mant + 0x1000) >> 13);
+    }
+    function packHalf2x16(a, b) {
+      return (floatToHalf(a) & 0xffff) | ((floatToHalf(b) & 0xffff) << 16);
+    }
+
+    /**
+     * Full-resolution WebGL2 3D Gaussian Splatting Renderer:
+     * - Exact 3D rotation + scale -> 3D covariance matrix (stored in RGBA32UI texture)
+     * - EWA Splatting 2D screen-space ellipse Jacobian projection on instanced quads
+     * - Real-time 16-bit counting sort (back-to-front) for crisp alpha blending
+     * - True LRU GPU resource cache
+     */
+    class WebGLSplatRenderer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.gl = canvas.getContext("webgl2", { antialias: false, alpha: true });
+        this.lruCache = new Map();
+        this.activeKey = null;
+        this.maxLru = 3;
+        this.lastSortDir = null;
+        this.countsBuf = new Uint32Array(65536);
+        this._initShaders();
+      }
+
+      _initShaders() {
+        const gl = this.gl;
+        if (!gl) return;
+        const vs = `#version 300 es
+          precision highp float;
+          precision highp int;
+
+          uniform highp usampler2D uTexture;
+          uniform mat4 uProj;
+          uniform mat4 uView;
+          uniform vec2 uViewport;
+
+          in vec2 aQuad;
+          in int aIndex;
+
+          out vec4 vColor;
+          out vec2 vPos;
+
+          void main() {
+            uvec4 cen = texelFetch(uTexture, ivec2((uint(aIndex) & 0x3ffu) << 1, uint(aIndex) >> 10), 0);
+            vec4 cam = uView * vec4(uintBitsToFloat(cen.xyz), 1.0);
+            vec4 pos2d = uProj * cam;
+
+            float clip = 1.2 * pos2d.w;
+            if (cam.z > -0.15 || pos2d.z < -clip || pos2d.x < -clip || pos2d.x > clip || pos2d.y < -clip || pos2d.y > clip) {
+              gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+              return;
+            }
+
+            uvec4 cov = texelFetch(uTexture, ivec2(((uint(aIndex) & 0x3ffu) << 1) | 1u, uint(aIndex) >> 10), 0);
+            vec2 u1 = unpackHalf2x16(cov.x);
+            vec2 u2 = unpackHalf2x16(cov.y);
+            vec2 u3 = unpackHalf2x16(cov.z);
+            mat3 Vrk = mat3(
+              u1.x, u1.y, u2.x,
+              u1.y, u2.y, u3.x,
+              u2.x, u3.x, u3.y
+            );
+
+            vec2 focal = vec2(uProj[0][0] * uViewport.x * 0.5, uProj[1][1] * uViewport.y * 0.5);
+            mat3 J = mat3(
+              focal.x / cam.z, 0.0, 0.0,
+              0.0, focal.y / cam.z, 0.0,
+              -(focal.x * cam.x) / (cam.z * cam.z), -(focal.y * cam.y) / (cam.z * cam.z), 0.0
+            );
+            mat3 T = J * mat3(uView);
+            mat3 cov2d = T * Vrk * transpose(T);
+
+            float mid = (cov2d[0][0] + cov2d[1][1]) * 0.5 + 0.3;
+            float radius = length(vec2((cov2d[0][0] - cov2d[1][1]) * 0.5, cov2d[0][1]));
+            float lambda1 = mid + radius;
+            float lambda2 = max(mid - radius, 0.1);
+
+            if (lambda2 <= 0.0) {
+              gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+              return;
+            }
+
+            vec2 diagonalVector = normalize(vec2(cov2d[0][1], lambda1 - cov2d[0][0] - 0.3));
+            if (any(isnan(diagonalVector))) diagonalVector = vec2(1.0, 0.0);
+            vec2 majorAxis = min(sqrt(2.0 * lambda1), 1024.0) * diagonalVector;
+            vec2 minorAxis = min(sqrt(2.0 * lambda2), 1024.0) * vec2(diagonalVector.y, -diagonalVector.x);
+
+            vColor = vec4(
+              float(cov.w & 0xffu) / 255.0,
+              float((cov.w >> 8u) & 0xffu) / 255.0,
+              float((cov.w >> 16u) & 0xffu) / 255.0,
+              float((cov.w >> 24u) & 0xffu) / 255.0
+            );
+            vPos = aQuad;
+
+            vec2 vCenter = vec2(pos2d) / pos2d.w;
+            gl_Position = vec4(
+              vCenter + aQuad.x * majorAxis / uViewport + aQuad.y * minorAxis / uViewport,
+              0.0,
+              1.0
+            );
+          }
+        `;
+        const fs = `#version 300 es
+          precision highp float;
+          in vec4 vColor;
+          in vec2 vPos;
+          out vec4 outColor;
+          void main() {
+            float A = -dot(vPos, vPos);
+            if (A < -4.0) discard;
+            float B = exp(A) * vColor.a;
+            if (B < 0.004) discard;
+            outColor = vec4(vColor.rgb * B, B);
+          }
+        `;
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            console.error("3DGS Shader error:", gl.getShaderInfoLog(sh));
+          }
+          return sh;
+        };
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+        gl.linkProgram(prog);
+        this.prog = prog;
+        this.uTexture = gl.getUniformLocation(prog, "uTexture");
+        this.uProj = gl.getUniformLocation(prog, "uProj");
+        this.uView = gl.getUniformLocation(prog, "uView");
+        this.uViewport = gl.getUniformLocation(prog, "uViewport");
+        this.aQuad = gl.getAttribLocation(prog, "aQuad");
+        this.aIndex = gl.getAttribLocation(prog, "aIndex");
+
+        this.quadBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, 2, 2, -2, 2]), gl.STATIC_DRAW);
+      }
+
+      setMaxLru(n) {
+        this.maxLru = Math.max(1, n || 3);
+      }
+
+      async loadSplat(url) {
+        if (!this.gl || !url) return null;
+        if (this.lruCache.has(url)) {
+          const entry = this.lruCache.get(url);
+          this.lruCache.delete(url);
+          this.lruCache.set(url, entry);
+          this.activeKey = url;
+          this.lastSortDir = null;
+          return entry;
+        }
+
+        const pill = document.getElementById("loadingPill");
+        pill.style.display = "block";
+        pill.textContent = `正在加载全分辨率 3DGS 高斯泼溅模型 (${url.split("/").pop()})...`;
+        try {
+          const resp = await fetch(url, { cache: "no-store" });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const buf = await resp.arrayBuffer();
+          const entry = this._uploadSplatBuffer(buf, url);
+
+          while (this.lruCache.size >= this.maxLru) {
+            const oldestKey = this.lruCache.keys().next().value;
+            const old = this.lruCache.get(oldestKey);
+            if (old) {
+              this.gl.deleteTexture(old.tex);
+              this.gl.deleteBuffer(old.indexBuf);
+              this.gl.deleteVertexArray(old.vao);
+            }
+            this.lruCache.delete(oldestKey);
+          }
+          this.lruCache.set(url, entry);
+          this.activeKey = url;
+          this.lastSortDir = null;
+          return entry;
+        } finally {
+          pill.style.display = "none";
+        }
+      }
+
+      _uploadSplatBuffer(arrayBuffer, url) {
+        const gl = this.gl;
+        const count = Math.floor(arrayBuffer.byteLength / 32);
+        const f32 = new Float32Array(arrayBuffer);
+        const u8 = new Uint8Array(arrayBuffer);
+
+        const sampleStep = Math.max(1, Math.floor(count / 4000));
+        const xs = [], ys = [], zs = [];
+        for (let i = 0; i < count; i += sampleStep) {
+          const fi = i * 8;
+          const x = f32[fi], y = f32[fi + 1], z = f32[fi + 2];
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            xs.push(x); ys.push(y); zs.push(z);
+          }
+        }
+        xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
+        const q = (arr, p) => arr[Math.floor(arr.length * p)] || 0;
+        const cx = q(xs, 0.5), cy = q(ys, 0.5), cz = q(zs, 0.5);
+        const span = Math.max(
+          q(xs, 0.92) - q(xs, 0.08),
+          q(ys, 0.92) - q(ys, 0.08),
+          q(zs, 0.92) - q(zs, 0.08),
+          0.001,
+        );
+        const normScale = 5.6 / span;
+        const flipY = (url.includes("park_overview") || url.includes("hospital_campus")) ? -1.0 : 1.0;
+
+        const texW = 2048;
+        const texH = Math.ceil((2 * count) / texW);
+        const texData = new Uint32Array(texW * texH * 4);
+        const texF32 = new Float32Array(texData.buffer);
+        const posArr = new Float32Array(count * 3);
+
+        for (let i = 0; i < count; i++) {
+          const fi = i * 8;
+          const bi = i * 32;
+          const px = (f32[fi + 0] - cx) * normScale;
+          const py = (f32[fi + 1] - cy) * normScale * flipY;
+          const pz = (f32[fi + 2] - cz) * normScale;
+          posArr[i * 3 + 0] = px;
+          posArr[i * 3 + 1] = py;
+          posArr[i * 3 + 2] = pz;
+
+          texF32[8 * i + 0] = px;
+          texF32[8 * i + 1] = py;
+          texF32[8 * i + 2] = pz;
+
+          const sx = f32[fi + 3] * normScale;
+          const sy = f32[fi + 4] * normScale;
+          const sz = f32[fi + 5] * normScale;
+          let r0 = (u8[bi + 28] - 128) / 128;
+          let r1 = (u8[bi + 29] - 128) / 128;
+          let r2 = (u8[bi + 30] - 128) / 128;
+          let r3 = (u8[bi + 31] - 128) / 128;
+          const qLen = Math.hypot(r0, r1, r2, r3) || 1;
+          r0 /= qLen; r1 /= qLen; r2 /= qLen; r3 /= qLen;
+
+          const m00 = (1 - 2 * (r2 * r2 + r3 * r3)) * sx;
+          const m01 = (2 * (r1 * r2 - r0 * r3)) * sy;
+          const m02 = (2 * (r1 * r3 + r0 * r2)) * sz;
+
+          const m10 = (2 * (r1 * r2 + r0 * r3)) * sx * flipY;
+          const m11 = (1 - 2 * (r1 * r1 + r3 * r3)) * sy * flipY;
+          const m12 = (2 * (r2 * r3 - r0 * r1)) * sz * flipY;
+
+          const m20 = (2 * (r1 * r3 - r0 * r2)) * sx;
+          const m21 = (2 * (r2 * r3 + r0 * r1)) * sy;
+          const m22 = (1 - 2 * (r1 * r1 + r2 * r2)) * sz;
+
+          const s00 = (m00 * m00 + m01 * m01 + m02 * m02) * 4.0;
+          const s01 = (m00 * m10 + m01 * m11 + m02 * m12) * 4.0;
+          const s02 = (m00 * m20 + m01 * m21 + m02 * m22) * 4.0;
+          const s11 = (m10 * m10 + m11 * m11 + m12 * m12) * 4.0;
+          const s12 = (m10 * m20 + m11 * m21 + m12 * m22) * 4.0;
+          const s22 = (m20 * m20 + m21 * m21 + m22 * m22) * 4.0;
+
+          texData[8 * i + 4] = packHalf2x16(s00, s01);
+          texData[8 * i + 5] = packHalf2x16(s02, s11);
+          texData[8 * i + 6] = packHalf2x16(s12, s22);
+          texData[8 * i + 7] =
+            u8[bi + 24] | (u8[bi + 25] << 8) | (u8[bi + 26] << 16) | (u8[bi + 27] << 24);
+        }
+
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, texW, texH, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texData);
+
+        const sortedIndices = new Int32Array(count);
+        for (let i = 0; i < count; i++) sortedIndices[i] = i;
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+        gl.enableVertexAttribArray(this.aQuad);
+        gl.vertexAttribPointer(this.aQuad, 2, gl.FLOAT, false, 0, 0);
+
+        const indexBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, indexBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, sortedIndices, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(this.aIndex);
+        gl.vertexAttribIPointer(this.aIndex, 1, gl.INT, 0, 0);
+        gl.vertexAttribDivisor(this.aIndex, 1);
+
+        gl.bindVertexArray(null);
+        return {
+          vao,
+          tex,
+          indexBuf,
+          posArr,
+          depths: new Int32Array(count),
+          sortedIndices,
+          count,
+          totalRaw: count,
+          url,
+        };
+      }
+
+      _sortBackToFront(entry, view) {
+        const vx = view[2], vy = view[6], vz = view[10];
+        if (this.lastSortDir) {
+          const dot = vx * this.lastSortDir[0] + vy * this.lastSortDir[1] + vz * this.lastSortDir[2];
+          if (dot > 0.9992) return;
+        }
+        this.lastSortDir = [vx, vy, vz];
+
+        const { posArr, depths, sortedIndices, count } = entry;
+        let minD = Infinity, maxD = -Infinity;
+        for (let i = 0; i < count; i++) {
+          const d = posArr[i * 3] * vx + posArr[i * 3 + 1] * vy + posArr[i * 3 + 2] * vz;
+          depths[i] = d * 4096;
+          if (depths[i] < minD) minD = depths[i];
+          if (depths[i] > maxD) maxD = depths[i];
+        }
+
+        const counts = this.countsBuf;
+        counts.fill(0);
+        const range = maxD - minD || 1;
+        const scale = 65535 / range;
+        for (let i = 0; i < count; i++) {
+          const bucket = Math.max(0, Math.min(65535, ((depths[i] - minD) * scale) | 0));
+          depths[i] = bucket;
+          counts[bucket]++;
+        }
+        let total = 0;
+        for (let b = 0; b < 65536; b++) {
+          const c = counts[b];
+          counts[b] = total;
+          total += c;
+        }
+        for (let i = 0; i < count; i++) {
+          sortedIndices[counts[depths[i]]++] = i;
+        }
+
+        const gl = this.gl;
+        gl.bindBuffer(gl.ARRAY_BUFFER, entry.indexBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, sortedIndices);
+      }
+
+      render(proj, view, w, h) {
+        const gl = this.gl;
+        if (!gl || !this.activeKey) return;
+        const entry = this.lruCache.get(this.activeKey);
+        if (!entry) return;
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+          this.canvas.width = w;
+          this.canvas.height = h;
+        }
+
+        this._sortBackToFront(entry, view);
+
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0.02, 0.04, 0.09, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+        gl.useProgram(this.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+        gl.uniform1i(this.uTexture, 0);
+        gl.uniformMatrix4fv(this.uProj, false, proj);
+        gl.uniformMatrix4fv(this.uView, false, view);
+        gl.uniform2f(this.uViewport, w, h);
+
+        gl.bindVertexArray(entry.vao);
+        gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, entry.count);
+        gl.bindVertexArray(null);
+      }
+    }
+
+    /**
+     * Self-contained WebGL2 Binary glTF 2.0 (.glb) Mesh Renderer:
+     * - Parses GLB header, JSON chunk & BIN chunk with zero external CDN dependencies
+     * - Traverses full node hierarchy (matrix & TRS transforms)
+     * - Renders all meshes with PBR baseColorFactor + emissiveFactor + directional/hemisphere lighting
+     * - Auto-centers and normalizes into the shared 3D viewport camera & LRU cache
+     */
+    class WebGLGlbRenderer {
+      constructor(gl, canvas) {
+        this.gl = gl;
+        this.canvas = canvas;
+        this.lruCache = new Map();
+        this.activeKey = null;
+        this.maxLru = 3;
+        this._initShaders();
+      }
+
+      _initShaders() {
+        const gl = this.gl;
+        if (!gl) return;
+        const vs = `#version 300 es
+          precision highp float;
+          in vec3 aPos;
+          in vec3 aNorm;
+          uniform mat4 uMvp;
+          uniform mat4 uModel;
+          out vec3 vNorm;
+          void main() {
+            vNorm = normalize(mat3(uModel) * aNorm);
+            gl_Position = uMvp * vec4(aPos, 1.0);
+          }
+        `;
+        const fs = `#version 300 es
+          precision highp float;
+          in vec3 vNorm;
+          uniform vec4 uBaseColor;
+          uniform vec3 uEmissive;
+          out vec4 outColor;
+          void main() {
+            vec3 n = normalize(vNorm);
+            vec3 l1 = normalize(vec3(0.55, 0.85, 0.45));
+            vec3 l2 = normalize(vec3(-0.6, 0.35, -0.5));
+            float diff1 = max(dot(n, l1), 0.0);
+            float diff2 = max(dot(n, l2), 0.0) * 0.35;
+            float hemi = n.y * 0.22 + 0.55;
+            vec3 col = uBaseColor.rgb * (0.32 * hemi + 0.68 * diff1 + diff2) + uEmissive;
+            outColor = vec4(col, uBaseColor.a);
+          }
+        `;
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          return sh;
+        };
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+        gl.linkProgram(prog);
+        this.prog = prog;
+        this.uMvp = gl.getUniformLocation(prog, "uMvp");
+        this.uModel = gl.getUniformLocation(prog, "uModel");
+        this.uBaseColor = gl.getUniformLocation(prog, "uBaseColor");
+        this.uEmissive = gl.getUniformLocation(prog, "uEmissive");
+        this.aPos = gl.getAttribLocation(prog, "aPos");
+        this.aNorm = gl.getAttribLocation(prog, "aNorm");
+      }
+
+      setMaxLru(n) {
+        this.maxLru = Math.max(1, n || 3);
+      }
+
+      _mat4Identity() {
+        return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+      }
+
+      _mat4FromTRS(t, r, s) {
+        const [x, y, z, w] = r || [0, 0, 0, 1];
+        const [sx, sy, sz] = s || [1, 1, 1];
+        const [tx, ty, tz] = t || [0, 0, 0];
+        const x2 = x + x, y2 = y + y, z2 = z + z;
+        const xx = x * x2, xy = x * y2, xz = x * z2;
+        const yy = y * y2, yz = y * z2, zz = z * z2;
+        const wx = w * x2, wy = w * y2, wz = w * z2;
+        return new Float32Array([
+          (1 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0,
+          (xy - wz) * sy, (1 - (xx + zz)) * sy, (yz + wx) * sy, 0,
+          (xz + wy) * sz, (yz - wx) * sz, (1 - (xx + yy)) * sz, 0,
+          tx, ty, tz, 1,
+        ]);
+      }
+
+      _readAccessor(gltf, binBuf, accIdx) {
+        const acc = gltf.accessors[accIdx];
+        const bv = gltf.bufferViews[acc.bufferView];
+        const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+        const typeSizes = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+        const numComp = typeSizes[acc.type] || 1;
+        const compType = acc.componentType;
+        const compBytes = compType === 5126 || compType === 5125 ? 4 : compType === 5123 || compType === 5122 ? 2 : 1;
+        const stride = bv.byteStride || (numComp * compBytes);
+        const count = acc.count;
+
+        const Ctor = compType === 5126 ? Float32Array
+          : compType === 5125 ? Uint32Array
+          : compType === 5123 ? Uint16Array
+          : compType === 5121 ? Uint8Array
+          : Int16Array;
+
+        if (stride === numComp * compBytes) {
+          return new Ctor(binBuf, byteOffset, count * numComp);
+        }
+        const out = new Ctor(count * numComp);
+        const dv = new DataView(binBuf);
+        for (let i = 0; i < count; i++) {
+          const base = byteOffset + i * stride;
+          for (let c = 0; c < numComp; c++) {
+            const off = base + c * compBytes;
+            if (compType === 5126) out[i * numComp + c] = dv.getFloat32(off, true);
+            else if (compType === 5125) out[i * numComp + c] = dv.getUint32(off, true);
+            else if (compType === 5123) out[i * numComp + c] = dv.getUint16(off, true);
+            else out[i * numComp + c] = dv.getUint8(off);
+          }
+        }
+        return out;
+      }
+
+      async loadGlb(url) {
+        if (!this.gl || !url) return null;
+        if (this.lruCache.has(url)) {
+          const entry = this.lruCache.get(url);
+          this.lruCache.delete(url);
+          this.lruCache.set(url, entry);
+          this.activeKey = url;
+          return entry;
+        }
+        const pill = document.getElementById("loadingPill");
+        pill.style.display = "block";
+        pill.textContent = `正在解析加载 GLB 三维模型 (${url.split("/").pop()})...`;
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const buf = await resp.arrayBuffer();
+          const entry = this._parseAndUpload(buf, url);
+          while (this.lruCache.size >= this.maxLru) {
+            const oldestKey = this.lruCache.keys().next().value;
+            const old = this.lruCache.get(oldestKey);
+            if (old) {
+              for (const d of old.draws) {
+                this.gl.deleteVertexArray(d.vao);
+                this.gl.deleteBuffer(d.posBuf);
+                this.gl.deleteBuffer(d.normBuf);
+                if (d.idxBuf) this.gl.deleteBuffer(d.idxBuf);
+              }
+            }
+            this.lruCache.delete(oldestKey);
+          }
+          this.lruCache.set(url, entry);
+          this.activeKey = url;
+          return entry;
+        } finally {
+          pill.style.display = "none";
+        }
+      }
+
+      _parseAndUpload(buf, url) {
+        const gl = this.gl;
+        const dv = new DataView(buf);
+        const jsonLen = dv.getUint32(12, true);
+        const jsonBytes = new Uint8Array(buf, 20, jsonLen);
+        const gltf = JSON.parse(new TextDecoder("utf-8").decode(jsonBytes));
+        const binChunkStart = 20 + jsonLen;
+        const binLen = dv.getUint32(binChunkStart, true);
+        const binBuf = buf.slice(binChunkStart + 8, binChunkStart + 8 + binLen);
+
+        const draws = [];
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        let totalTris = 0;
+
+        // Pre-upload mesh primitives once per mesh
+        const meshCache = new Map();
+        const getMeshPrims = (meshIdx) => {
+          if (meshCache.has(meshIdx)) return meshCache.get(meshIdx);
+          const mesh = gltf.meshes[meshIdx];
+          const prims = [];
+          for (const prim of mesh.primitives || []) {
+            if (prim.attributes?.POSITION === undefined) continue;
+            const pos = this._readAccessor(gltf, binBuf, prim.attributes.POSITION);
+            let norm;
+            if (prim.attributes.NORMAL !== undefined) {
+              norm = this._readAccessor(gltf, binBuf, prim.attributes.NORMAL);
+            } else {
+              norm = new Float32Array(pos.length);
+              for (let i = 1; i < norm.length; i += 3) norm[i] = 1.0;
+            }
+            const mat = prim.material !== undefined ? gltf.materials?.[prim.material] : null;
+            const baseColor = mat?.pbrMetallicRoughness?.baseColorFactor || [0.75, 0.80, 0.86, 1.0];
+            const emissive = mat?.emissiveFactor || [0, 0, 0];
+
+            const vao = gl.createVertexArray();
+            gl.bindVertexArray(vao);
+            const posBuf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(this.aPos);
+            gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 0, 0);
+
+            const normBuf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(this.aNorm);
+            gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+            let idxBuf = null, idxCount = pos.length / 3, idxType = 0;
+            if (prim.indices !== undefined) {
+              const idx = this._readAccessor(gltf, binBuf, prim.indices);
+              idxBuf = gl.createBuffer();
+              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+              gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+              idxCount = idx.length;
+              idxType = idx instanceof Uint32Array ? gl.UNSIGNED_INT : idx instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE;
+            }
+            gl.bindVertexArray(null);
+
+            const pAcc = gltf.accessors[prim.attributes.POSITION];
+            prims.push({
+              vao, posBuf, normBuf, idxBuf, idxCount, idxType,
+              baseColor, emissive,
+              min: pAcc.min || [0, 0, 0],
+              max: pAcc.max || [0, 0, 0],
+            });
+          }
+          meshCache.set(meshIdx, prims);
+          return prims;
+        };
+
+        const visit = (nodeIdx, parentMat) => {
+          const node = gltf.nodes[nodeIdx];
+          if (!node) return;
+          const local = node.matrix ? new Float32Array(node.matrix) : this._mat4FromTRS(node.translation, node.rotation, node.scale);
+          const world = mat4Mul(parentMat, local);
+          if (node.mesh !== undefined) {
+            const prims = getMeshPrims(node.mesh);
+            for (const pr of prims) {
+              draws.push({ ...pr, world });
+              totalTris += Math.floor(pr.idxCount / 3);
+              for (const corner of [pr.min, pr.max]) {
+                const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
+                const wy = world[1] * corner[0] + world[5] * corner[1] + world[9] * corner[2] + world[13];
+                const wz = world[2] * corner[0] + world[6] * corner[1] + world[10] * corner[2] + world[14];
+                if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+                if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+                if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+              }
+            }
+          }
+          for (const cIdx of node.children || []) visit(cIdx, world);
+        };
+
+        const sceneObj = gltf.scenes?.[gltf.scene ?? 0] || { nodes: [] };
+        const ident = this._mat4Identity();
+        for (const rootIdx of sceneObj.nodes || []) visit(rootIdx, ident);
+
+        const cx = (minX + maxX) * 0.5 || 0;
+        const cy = (minY + maxY) * 0.5 || 0;
+        const cz = (minZ + maxZ) * 0.5 || 0;
+        const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
+        const s = 6.2 / span;
+        const normMat = new Float32Array([
+          s, 0, 0, 0,
+          0, s, 0, 0,
+          0, 0, s, 0,
+          -cx * s, -cy * s, -cz * s, 1,
+        ]);
+
+        for (const d of draws) {
+          d.normWorld = mat4Mul(normMat, d.world);
+        }
+        return { draws, meshCount: draws.length, totalTris, url };
+      }
+
+      render(proj, view, w, h) {
+        const gl = this.gl;
+        if (!gl || !this.activeKey) return;
+        const entry = this.lruCache.get(this.activeKey);
+        if (!entry) return;
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+          this.canvas.width = w;
+          this.canvas.height = h;
+        }
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0.03, 0.06, 0.12, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+
+        const vp = mat4Mul(proj, view);
+        gl.useProgram(this.prog);
+        for (const d of entry.draws) {
+          const mvp = mat4Mul(vp, d.normWorld);
+          gl.uniformMatrix4fv(this.uMvp, false, mvp);
+          gl.uniformMatrix4fv(this.uModel, false, d.normWorld);
+          gl.uniform4fv(this.uBaseColor, d.baseColor);
+          gl.uniform3fv(this.uEmissive, d.emissive);
+          gl.bindVertexArray(d.vao);
+          if (d.idxBuf) {
+            gl.drawElements(gl.TRIANGLES, d.idxCount, d.idxType, 0);
+          } else {
+            gl.drawArrays(gl.TRIANGLES, 0, d.idxCount);
+          }
+        }
+        gl.bindVertexArray(null);
+      }
+    }
+
+    // =========================================================================
+    // 2. Studio Application State & API Wiring
+    // =========================================================================
+    const state = {
+      role: "TENANT_ADMIN",
+      customerId: null,
+      dashboardId: "dash-inst-hospital-001",
+      navStack: [],
+      interactionMode: "run",
+      dashboards: [],
+      config: null,
+      pendingProposal: null,
+      activeSceneId: "scene-hospital-001",
+      activeModelType: "splat",
+      selectedProxyId: null,
+      selectedEntityId: null,
+      dataMode: "real",
+      telemetry: {},
+      trendHistory: [],
+      ws: null,
+      cmdMap: {},
+      alarmForced: false,
+      cam: { yaw: 0.48, pitch: 0.42, dist: 6.9, targetYaw: 0.48, targetPitch: 0.42, targetDist: 6.9, tx: 0, ty: 0, tz: 0, ttx: 0, tty: 0, ttz: 0 },
+      dragging: false,
+      dragMoved: false,
+      lastMouse: { x: 0, y: 0 },
+      hitBoxes: [],
+    };
+
+    const glCanvasEl = document.getElementById("glCanvas");
+    const splatRenderer = new WebGLSplatRenderer(glCanvasEl);
+    const glbRenderer = new WebGLGlbRenderer(splatRenderer.gl, glCanvasEl);
+
+    function authHeaders() {
+      const h = {
+        "Content-Type": "application/json",
+        "X-TB-Role": state.role,
+        "X-TB-Tenant-Id": "tenant-001",
+        "X-TB-Actor": state.role === "CUSTOMER_USER" ? `${state.customerId}@client.local` : "tenant-admin@tianjiao.local",
+      };
+      if (state.customerId) h["X-TB-Customer-Id"] = state.customerId;
+      return h;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, { ...opts, headers: { ...authHeaders(), ...(opts.headers || {}) } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+      return res.json();
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusText").textContent = msg;
+    }
+
+    function activeConfig() {
+      return state.pendingProposal?.preview_config || state.config;
+    }
+
+    function getCurrentScene() {
+      const cfg = activeConfig();
+      return cfg?.scene3d?.scenes?.find((s) => s.id === state.activeSceneId) || cfg?.scene3d?.scenes?.[0] || null;
+    }
+
+    // Map declarative scene proxy coordinates into normalized [-2.6, 2.6] 3D model space
+    function proxyToModelSpace(p) {
+      if (state.activeSceneId.includes("hospital")) {
+        return [p.position[0] * 0.25, p.position[1] * 0.25, p.position[2] * 0.25];
+      }
+      if (state.activeSceneId.includes("substation") || state.activeSceneId.includes("chiller")) {
+        return [p.position[0] * 0.48, p.position[1] * 0.35 - 0.35, p.position[2] * 0.48];
+      }
+      if (state.activeSceneId.includes("glb")) {
+        return [p.position[0] * 0.22, p.position[1] * 0.22, p.position[2] * 0.22];
+      }
+      return [p.position[0] * 0.14, (p.position[1] - 3.5) * 0.14, p.position[2] * 0.14];
+    }
+
+    async function loadActiveSceneSplat() {
+      const cfg = activeConfig();
+      const scene = getCurrentScene();
+      if (!scene) return;
+      const maxLru = cfg?.scene3d?.lruMaxScenes || 3;
+      splatRenderer.setMaxLru(maxLru);
+      glbRenderer.setMaxLru(maxLru);
+
+      const url = scene.modelUrl || scene.splatUrl;
+      const isGlb = scene.modelType === "glb" || (url && url.toLowerCase().endsWith(".glb"));
+      state.activeModelType = isGlb ? "glb" : "splat";
+
+      if (isGlb) {
+        const entry = await glbRenderer.loadGlb(url);
+        if (entry) {
+          document.getElementById("splatInfoBadge").textContent =
+            `GLB: ${url.split("/").pop()} (${entry.meshCount} 网格 · ${(entry.totalTris / 1000).toFixed(0)}k 三角面 · LRU ${glbRenderer.lruCache.size}/${glbRenderer.maxLru})`;
+        }
+      } else {
+        const entry = await splatRenderer.loadSplat(url);
+        if (entry) {
+          document.getElementById("splatInfoBadge").textContent =
+            `3DGS: ${url.split("/").pop()} (${(entry.totalRaw / 1000).toFixed(0)}k 高斯点 · LRU ${splatRenderer.lruCache.size}/${splatRenderer.maxLru})`;
+        }
+      }
+      renderSceneControls();
+    }
+
+    function applyRoleView() {
+      const isTenant = state.role === "TENANT_ADMIN";
+      document.querySelectorAll(".tenant-only").forEach((el) => {
+        if (el.id === "studioRightCol") {
+          if (!isTenant) el.classList.remove("open");
+          return;
+        }
+        el.style.display = isTenant ? "" : "none";
+      });
+      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户设计台" : "3d-ngx 客户运行大屏";
+      const badge = document.getElementById("roleModeBadge");
+      badge.textContent = isTenant ? "租户 · 设计态" : "客户 · 只读观看";
+      badge.style.color = isTenant ? "#4ade80" : "#38bdf8";
+      badge.style.borderColor = isTenant ? "#16a34a" : "#0284c7";
+      if (!isTenant) {
+        state.interactionMode = "run";
+      }
+    }
+
+    async function loadDashboard(id, { pushHistory = false, overrideSceneId = null } = {}) {
+      try {
+        applyRoleView();
+        const isTenant = state.role === "TENANT_ADMIN";
+        const list = await api("/api/dashboards");
+        // Customer view-only safety: filter strictly to own instances in case backend is hot-reloading
+        const visibleList = isTenant ? list : list.filter((d) => d.kind === "instance" && d.customer_id === state.customerId);
+        state.dashboards = visibleList;
+
+        if (!visibleList.length) {
+          state.config = null;
+          renderDashboardSelector();
+          document.getElementById("selectedDetailBox").innerHTML =
+            `<div style="font-size:12px;color:#fbbf24;line-height:1.6;">当前客户（${state.customerId}）暂无已分配的可视化大屏。<br/>请切换回「租户管理员（设计大屏）」为其派生并发布大屏实例。</div>`;
+          setStatus(`客户 ${state.customerId} 暂无归属大屏实例（只读观看侧）`);
+          return;
+        }
+
+        const resolvedId = visibleList.some((d) => d.id === id) ? id : visibleList[0].id;
+        if (pushHistory && state.dashboardId && state.dashboardId !== resolvedId) {
+          state.navStack.push(state.dashboardId);
+        }
+
+        const detail = await api(`/api/dashboard/${encodeURIComponent(resolvedId)}`);
+        let vfs = null, revs = [];
+        if (isTenant) {
+          [vfs, revs] = await Promise.all([
+            api(`/api/ai-studio/dashboards/${encodeURIComponent(resolvedId)}/vfs/tree`),
+            api(`/api/ai-studio/dashboards/${encodeURIComponent(resolvedId)}/revisions`),
+          ]);
+        }
+
+        state.dashboardId = detail.id;
+        state.config = detail.configuration;
+        state.pendingProposal = null;
+        state.activeSceneId = overrideSceneId || detail.configuration.runtime.activeSceneId;
+        state.dataMode = detail.configuration.runtime.dataMode;
+        state.selectedProxyId = null;
+        state.selectedEntityId = null;
+        state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
+        state.cam.targetDist = state.activeSceneId.includes("substation") ? 6.2 : 7.4;
+
+        document.getElementById("btnBackNav").style.display = state.navStack.length ? "inline-block" : "none";
+        renderDashboardSelector();
+        if (isTenant && vfs) {
+          renderVfsTree(vfs);
+          renderRevisions(revs);
+          renderProposal();
+          renderJumpConfigPanel();
+        }
+        renderSelectedDetail();
+        updateModeButtons();
+        await Promise.all([loadActiveSceneSplat(), connectDataBus()]);
+        setStatus(
+          isTenant
+            ? `[租户设计态] 已加载 ${detail.title} (${detail.kind}${detail.readonly ? "·只读" : ""} v${detail.revision})`
+            : `[客户观看态] 正在浏览 ${detail.title}（只读运行，点击 3D 楼宇可下钻子资产大屏）`
+        );
+      } catch (err) {
+        setStatus(`错误: ${err.message}`);
+      }
+    }
+
+    function renderDashboardSelector() {
+      const sel = document.getElementById("dashboardSelect");
+      sel.innerHTML = state.dashboards
+        .map((d) => `<option value="${d.id}" ${d.id === state.dashboardId ? "selected" : ""}>[${d.kind}${d.readonly ? "·只读" : ""}] ${d.title} (v${d.revision})</option>`)
+        .join("");
+      const cfg = activeConfig();
+      if (cfg) {
+        document.getElementById("widgetCountBadge").textContent = `${cfg.widgets.length} 组件`;
+      }
+    }
+
+    function renderSelectedDetail() {
+      const box = document.getElementById("selectedDetailBox");
+      const scene = getCurrentScene();
+      const proxy = scene?.spatialProxies?.find((p) => p.id === state.selectedProxyId);
+      if (!proxy) {
+        box.innerHTML = `
+          <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
+            当前大屏居中渲染真实 3DGS 高斯泼溅实景模型（无冗余资产拓扑树）。<br/>
+            • <strong>一级资产 → 二级子资产下钻</strong>：直接点击 3D 模型中的楼宇代理块（带 ↗ 标记），自动跳转进入对应二级房间/场站专属大屏。<br/>
+            • <strong>跳转目标可配置</strong>：切到「配置选中态」或直接在右侧修改任意楼宇的跳转目标。
+          </div>`;
+        return;
+      }
+      const action = proxy.onClickAction || { type: "focus_only" };
+      const targetDash = state.dashboards.find((d) => d.id === action.targetDashboardId);
+      const kv = state.telemetry[proxy.entityId] || {};
+      const kvHtml = Object.entries(kv).length
+        ? Object.entries(kv).map(([k, v]) => `<div class="kv-row"><span style="color:#94a3b8">${k}</span><strong>${v}</strong></div>`).join("")
+        : `<div style="font-size:12px;color:#64748b;margin-top:6px;">该节点为二级子资产空间（${proxy.entityId}），点击下方按钮进入其专项大屏。</div>`;
+
+      box.innerHTML = `
+        <div style="font-weight:700;font-size:14px;color:#38bdf8;margin-bottom:4px;">${proxy.label}</div>
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">${proxy.entityType} · ${proxy.entityId}</div>
+        <div class="rev-item" style="margin-bottom:8px;">
+          <div style="color:#94a3b8;font-size:11px;">已配置点击动作</div>
+          <div style="margin-top:3px;font-weight:600;color:#fbbf24;">${action.type}</div>
+          ${targetDash ? `<div style="margin-top:3px;color:#cbd5e1;">目标子资产大屏：${targetDash.title}</div>` : ""}
+          ${action.type === "navigate_dashboard" && action.targetDashboardId ? `<button class="btn-green" style="margin-top:8px;width:100%;" id="btnDetailJump">进入「${targetDash ? targetDash.title : action.targetDashboardId}」→</button>` : ""}
+        </div>
+        ${kvHtml}
+      `;
+      const btn = document.getElementById("btnDetailJump");
+      if (btn) {
+        btn.onclick = () => loadDashboard(action.targetDashboardId, { pushHistory: true, overrideSceneId: action.targetSceneId || null });
+      }
+    }
+
+    function renderJumpConfigPanel() {
+      const scene = getCurrentScene();
+      const proxySel = document.getElementById("jumpProxySelect");
+      const dashSel = document.getElementById("jumpTargetDash");
+      const sceneSel = document.getElementById("jumpTargetScene");
+      if (!scene) return;
+
+      const proxies = scene.spatialProxies || [];
+      if (!state.selectedProxyId && proxies.length) {
+        state.selectedProxyId = proxies[0].id;
+      }
+      proxySel.innerHTML = proxies
+        .map((p) => `<option value="${p.id}" ${p.id === state.selectedProxyId ? "selected" : ""}>${p.label} (${p.entityId})</option>`)
+        .join("");
+
+      dashSel.innerHTML = `<option value="">（不指定）</option>` + state.dashboards
+        .map((d) => `<option value="${d.id}">[${d.kind}] ${d.title} (${d.id})</option>`)
+        .join("");
+
+      const allScenes = activeConfig()?.scene3d?.scenes || [];
+      sceneSel.innerHTML = `<option value="">（跟随目标大屏默认场景）</option>` + allScenes
+        .map((s) => `<option value="${s.id}">${s.name} (${s.id})</option>`)
+        .join("");
+
+      syncJumpFormFromProxy();
+    }
+
+    function syncJumpFormFromProxy() {
+      const scene = getCurrentScene();
+      const proxyId = document.getElementById("jumpProxySelect").value;
+      const proxy = scene?.spatialProxies?.find((p) => p.id === proxyId);
+      if (!proxy) return;
+      state.selectedProxyId = proxy.id;
+      state.selectedEntityId = proxy.entityId;
+      const act = proxy.onClickAction || { type: "focus_only", targetDashboardId: "", targetSceneId: "" };
+      document.getElementById("jumpActionType").value = act.type || "focus_only";
+      document.getElementById("jumpTargetDash").value = act.targetDashboardId || "";
+      document.getElementById("jumpTargetScene").value = act.targetSceneId || "";
+      toggleJumpFormRows();
+      renderSelectedDetail();
+    }
+
+    function toggleJumpFormRows() {
+      const t = document.getElementById("jumpActionType").value;
+      document.getElementById("rowTargetDash").style.display = t === "navigate_dashboard" ? "flex" : "none";
+      document.getElementById("rowTargetScene").style.display = (t === "navigate_dashboard" || t === "switch_scene") ? "flex" : "none";
+    }
+
+    function renderSceneControls() {
+      const cfg = activeConfig();
+      if (!cfg) return;
+      const bar = document.getElementById("sceneSwitcher");
+      const btns = cfg.scene3d.scenes.map((s) =>
+        `<button class="${s.id === state.activeSceneId ? "btn-primary" : ""}" data-scene="${s.id}">${s.name}</button>`
+      ).join("");
+      bar.innerHTML = `${btns}<span class="badge">3DGS LRU 显存缓存 (${splatRenderer.lruCache.size}/${cfg.scene3d.lruMaxScenes})</span>`;
+      bar.querySelectorAll("button").forEach((b) => {
+        b.onclick = async () => {
+          state.activeSceneId = b.dataset.scene;
+          state.selectedProxyId = null;
+          state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0;
+          await loadActiveSceneSplat();
+          renderJumpConfigPanel();
+        };
+      });
+      renderOverlays();
+    }
+
+    function renderOverlays() {
+      const scene = getCurrentScene();
+      const bar = document.getElementById("overlayBar");
+      if (!scene) { bar.innerHTML = ""; return; }
+      bar.innerHTML = scene.overlays.map((ov) => {
+        const val = state.telemetry[ov.entityId]?.[ov.telemetryKey];
+        const alarm = state.telemetry[ov.entityId]?.alarm_active === true;
+        return `<div class="overlay-chip ${alarm ? "alarm" : ""}">${ov.label}：<strong>${val !== undefined ? val + " " + ov.unit : "--"}</strong>${alarm ? " ⚠告警" : ""}</div>`;
+      }).join("");
+    }
+
+    function updateModeButtons() {
+      document.getElementById("btnModeReal").className = state.dataMode === "real" ? "btn-green" : "";
+      document.getElementById("btnModeDemo").className = state.dataMode === "demo" ? "btn-amber" : "";
+      document.getElementById("modePill").textContent = state.dataMode.toUpperCase();
+    }
+
+    async function connectDataBus() {
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      const cfg = activeConfig();
+      if (!cfg) return;
+
+      if (state.dataMode === "demo") {
+        document.getElementById("wsBadge").textContent = "DEMO 离线快照";
+        const snap = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/snapshot`);
+        state.telemetry = {};
+        for (const [eid, ent] of Object.entries(snap.payload.entities || {})) {
+          state.telemetry[eid] = {};
+          for (const [k, pts] of Object.entries(ent.latest || {})) {
+            if (pts.length) state.telemetry[eid][k] = pts[0].value;
+          }
+        }
+        updateTelemetryUI();
+        return;
+      }
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/api/ws/plugins/telemetry`);
+      state.ws = ws;
+      ws.onopen = () => {
+        document.getElementById("wsBadge").textContent = "WS 实时仿真 ●";
+        state.cmdMap = {};
+        const tsSubCmds = cfg.dataSources.realBindings.map((b, i) => {
+          const cmdId = i + 1;
+          state.cmdMap[cmdId] = b.entityId;
+          return { entityType: b.entityType, entityId: b.entityId, scope: "LATEST_TELEMETRY", cmdId, keys: b.keys.join(",") };
+        });
+        ws.send(JSON.stringify({ tsSubCmds }));
+      };
+      ws.onmessage = (ev) => {
+        const frame = JSON.parse(ev.data);
+        const eid = state.cmdMap[frame.subscriptionId];
+        if (!eid || !frame.data) return;
+        state.telemetry[eid] = state.telemetry[eid] || {};
+        for (const [k, pts] of Object.entries(frame.data)) {
+          if (pts.length) state.telemetry[eid][k] = pts[0][1];
+        }
+        updateTelemetryUI();
+      };
+      ws.onclose = () => { document.getElementById("wsBadge").textContent = "WS 已断开"; };
+    }
+
+    const CONTROLLED_DEVICES = [
+      { id: "dev-chiller-001", name: "1# 开利 30RQ300VHS", type: "开利风冷热泵" },
+      { id: "dev-chiller-002", name: "2# 开利 30RQ130VHS", type: "开利风冷热泵" },
+      { id: "dev-meter-001", name: "总进线 雅达 YDPQ200", type: "Class A 电能分析仪" },
+      { id: "dev-inv-001", name: "冷冻水循环泵 #1", type: "空调水泵" },
+      { id: "dev-bms-001", name: "末端新风/排风机 #1", type: "空调末端" },
+    ];
+
+    let activeDrawerDeviceId = null;
+    let activeDrawerDeviceName = "";
+
+    function openDeviceDrawer(deviceId, label) {
+      activeDrawerDeviceId = deviceId;
+      activeDrawerDeviceName = label || deviceId;
+      document.getElementById("drawerDevName").textContent = `⚡ ${activeDrawerDeviceName}`;
+      document.getElementById("drawerDevId").textContent = deviceId;
+      document.getElementById("drawerRpcFeedback").textContent = "";
+      const extra = document.getElementById("chillerExtraControls");
+      if (extra) extra.style.display = deviceId.startsWith("dev-chiller") ? "inline-flex" : "none";
+      renderDeviceDrawerContent();
+      document.getElementById("deviceDrawer").classList.add("open");
+    }
+
+    function closeDeviceDrawer() {
+      activeDrawerDeviceId = null;
+      document.getElementById("deviceDrawer").classList.remove("open");
+    }
+
+    function renderDeviceDrawerContent() {
+      if (!activeDrawerDeviceId) return;
+      const kv = state.telemetry[activeDrawerDeviceId] || {};
+      const isRunning = kv.running !== false;
+      const pill = document.getElementById("drawerStatusPill");
+      pill.textContent = isRunning ? "● 运行中" : "○ 已停机";
+      pill.style.color = isRunning ? "#4ade80" : "#94a3b8";
+      pill.style.borderColor = isRunning ? "#16a34a" : "#475569";
+
+      const labels = {
+        cooling_load_kw: ["制冷量", "kW"],
+        heating_load_kw: ["制热量", "kW"],
+        system_power_kw: ["压缩机功率", "kW"],
+        cop: ["能效 COP", ""],
+        inlet_water_temp_c: ["进水温度", "°C"],
+        outlet_water_temp_c: ["出水温度", "°C"],
+        cool_setpoint_c: ["出水设定点", "°C"],
+        discharge_temp_c: ["排气温度", "°C"],
+        alarm_code: ["故障代码", ""],
+        active_power_kw: ["总有功功率", "kW"],
+        reactive_power_kvar: ["无功功率", "kvar"],
+        apparent_power_kva: ["视在功率", "kVA"],
+        power_factor: ["功率因数", ""],
+        frequency_hz: ["电网频率", "Hz"],
+        ua_v: ["A相电压 Ua", "V"],
+        ub_v: ["B相电压 Ub", "V"],
+        uc_v: ["C相电压 Uc", "V"],
+        ia_a: ["A相电流 Ia", "A"],
+        ib_a: ["B相电流 Ib", "A"],
+        ic_a: ["C相电流 Ic", "A"],
+        voltage_unbalance_pct: ["电压不平衡度", "%"],
+        voltage_thd_pct: ["电压谐波 THDu", "%"],
+        realtime_demand_kw: ["实时需量", "kW"],
+        active_energy_kwh: ["有功电能", "kWh"],
+        voltage_sag_count: ["电压暂降", "次"],
+        pv_power_kw: ["水泵运行功率", "kW"],
+        inverter_temp_c: ["电机温度", "°C"],
+        ess_soc_pct: ["风机频率开度", "%"],
+        ess_power_kw: ["风机功率", "kW"],
+      };
+      const skip = new Set(["running", "alarm_active", "power_kw", "load_power_kw", "total_energy_kwh", "chilled_supply_temp_c", "chilled_return_temp_c", "hot_supply_temp_c", "unit_status", "system_fault", "system_mode", "current_unbalance_pct", "current_thd_pct"]);
+      const chips = Object.entries(kv)
+        .filter(([k]) => !skip.has(k))
+        .map(([k, v]) => {
+          const [zh, unit] = labels[k] || [k, ""];
+          return `<div class="drawer-chip"><div class="lbl">${zh}</div><div class="val">${v} <span style="font-size:11px;color:#94a3b8;">${unit}</span></div></div>`;
+        })
+        .join("");
+      document.getElementById("drawerMetrics").innerHTML = chips || `<div style="font-size:12px;color:#94a3b8;">等待设备实时遥测...</div>`;
+    }
+
+    async function sendDeviceRpc(method, params = {}) {
+      if (!activeDrawerDeviceId) return;
+      const fb = document.getElementById("drawerRpcFeedback");
+      fb.textContent = `正在下发 Modbus RPC (${method})...`;
+      try {
+        const res = await api(`/api/plugins/rpc/twoway/${encodeURIComponent(activeDrawerDeviceId)}`, {
+          method: "POST",
+          body: JSON.stringify({ method, params }),
+        });
+        state.telemetry[activeDrawerDeviceId] = {
+          ...(state.telemetry[activeDrawerDeviceId] || {}),
+          ...(res.latest || {}),
+          running: res.running,
+        };
+        const msgMap = {
+          start: "✓ 已启动机组，负载与功率正在恢复",
+          stop: "✓ 已停止机组，压缩机功率已归零",
+          setMode: params.mode === 1 ? "✓ 已切换至制热模式 (Modbus 40052=1，默认 45.0°C)" : "✓ 已切换至制冷模式 (Modbus 40052=0，默认 7.0°C)",
+          setSetpoint: `✓ 出水设定温度已更新为 ${params.setpoint_c} °C (Modbus 40062/40063)`,
+          resetAlarm: "✓ 已下发外机报警复位指令 (Modbus 40057) 并清除 TB 告警",
+        };
+        fb.textContent = msgMap[method] || "✓ 指令执行成功";
+        fb.style.color = method === "stop" ? "#fbbf24" : "#4ade80";
+        updateTelemetryUI();
+        if (method === "resetAlarm") await refreshAlarms();
+      } catch (err) {
+        fb.textContent = `指令失败：${err.message}`;
+        fb.style.color = "#f87171";
+      }
+    }
+
+    async function refreshAlarms() {
+      const box = document.getElementById("tbAlarmList");
+      if (!box) return;
+      try {
+        const alarms = await api("/api/alarms?limit=10");
+        if (!alarms.length) {
+          box.innerHTML = `<div style="font-size:11px;color:#4ade80;padding:4px 2px;">● 当前无活跃 ThingsBoard 告警</div>`;
+          return;
+        }
+        const sevColor = { CRITICAL: "#ef4444", MAJOR: "#f97316", WARNING: "#eab308", MINOR: "#38bdf8" };
+        box.innerHTML = alarms.map((a) => {
+          const isActive = a.status.startsWith("ACTIVE");
+          const col = isActive ? (sevColor[a.severity] || "#f87171") : "#64748b";
+          const msg = a.details?.message || a.type;
+          return `
+            <div style="background:rgba(15,23,42,0.68);border:1px solid ${isActive ? col : "#1e293b"};border-radius:7px;padding:6px 8px;font-size:11px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                <strong style="color:${col};">[${a.type}] ${a.originatorName}</strong>
+                <span style="font-size:10px;color:${isActive ? "#fca5a5" : "#64748b"};">${a.status}</span>
+              </div>
+              <div style="color:#cbd5e1;margin:3px 0;line-height:1.35;">${msg}</div>
+              ${isActive ? `
+                <div style="display:flex;gap:6px;margin-top:4px;">
+                  ${a.status === "ACTIVE_UNACK" ? `<button data-ack="${a.id}" style="padding:2px 7px;font-size:10px;background:#0284c7;">确认 ACK</button>` : ""}
+                  <button data-clr="${a.id}" style="padding:2px 7px;font-size:10px;background:#16a34a;">复位 CLEAR</button>
+                </div>` : ""}
+            </div>`;
+        }).join("");
+        box.querySelectorAll("button[data-ack]").forEach((b) => {
+          b.onclick = async () => { await api(`/api/alarm/${b.dataset.ack}/ack`, { method: "POST" }); await refreshAlarms(); };
+        });
+        box.querySelectorAll("button[data-clr]").forEach((b) => {
+          b.onclick = async () => { await api(`/api/alarm/${b.dataset.clr}/clear`, { method: "POST" }); await refreshAlarms(); };
+        });
+      } catch (e) {
+        box.innerHTML = `<div style="font-size:11px;color:#94a3b8;">告警加载中...</div>`;
+      }
+    }
+
+    async function simulateAlarm(code) {
+      const res = await api(`/api/alarm/simulate?code=${encodeURIComponent(code)}`, { method: "POST" });
+      setStatus(`已触发真实设备告警 [${res.code}]：${res.message}`);
+      await refreshAlarms();
+    }
+
+    function updateTelemetryUI() {
+      const t = state.telemetry;
+      const m = t["dev-meter-001"] || {};
+      const c1 = t["dev-chiller-001"] || {};
+      const c2 = t["dev-chiller-002"] || {};
+
+      const load = Number(m.active_power_kw ?? m.load_power_kw ?? 0);
+      const pf = m.power_factor;
+      const freq = m.frequency_hz;
+      const totalKwh = Number(m.active_energy_kwh ?? m.total_energy_kwh ?? 0);
+      const vUnbal = m.voltage_unbalance_pct;
+      const thdu = m.voltage_thd_pct;
+      const demand = m.realtime_demand_kw;
+      const sag = m.voltage_sag_count;
+
+      const ch1Power = Number(c1.system_power_kw ?? c1.power_kw ?? 0);
+      const ch2Power = Number(c2.system_power_kw ?? c2.power_kw ?? 0);
+      const hvacPower = ch1Power + ch2Power;
+      const otherPower = Math.max(0, load - hvacPower);
+
+      const mode1 = Number(c1.system_mode ?? 0);
+      const totalThermal = mode1 === 1
+        ? Number(c1.heating_load_kw ?? 0) + Number(c2.heating_load_kw ?? 0)
+        : Number(c1.cooling_load_kw ?? 0) + Number(c2.cooling_load_kw ?? 0);
+      const cop = c1.cop;
+      const outTemp = c1.outlet_water_temp_c ?? c1.chilled_supply_temp_c;
+      const inTemp = c1.inlet_water_temp_c ?? c1.chilled_return_temp_c;
+      const disTemp = c1.discharge_temp_c;
+      const sp = c1.cool_setpoint_c ?? (mode1 === 1 ? 45.0 : 7.0);
+      // Rated total capacity = 300kW (30RQ300VHS) + 130kW (30RQ130VHS) = 430kW
+      const hvacLoadRate = Math.min(100, (totalThermal / 430.0) * 100.0);
+      const alarm = c1.alarm_active === true || c2.alarm_active === true || m.alarm_active === true;
+
+      document.getElementById("kpiLoad").textContent = `${load.toFixed(1)} kW`;
+      document.getElementById("kpiHvacPower").textContent = `${hvacPower.toFixed(1)} kW`;
+      document.getElementById("kpiTotalKwh").textContent = totalKwh ? `${(totalKwh / 1000).toFixed(1)} MWh` : "--";
+      document.getElementById("kpiPf").textContent = (freq !== undefined && pf !== undefined) ? `${freq}Hz / ${pf}` : (pf ?? "--");
+
+      const vEl = document.getElementById("kpiVUnbal");
+      if (vEl) { vEl.textContent = vUnbal !== undefined ? `${vUnbal} %` : "-- %"; vEl.style.color = vUnbal > 2.0 ? "#f87171" : "#4ade80"; }
+      const thdEl = document.getElementById("kpiThdu");
+      if (thdEl) { thdEl.textContent = thdu !== undefined ? `${thdu} %` : "-- %"; thdEl.style.color = thdu > 5.0 ? "#f87171" : "#4ade80"; }
+      const dEl = document.getElementById("kpiDemand");
+      if (dEl) dEl.textContent = demand !== undefined ? `${demand} kW` : "-- kW";
+      const sEl = document.getElementById("kpiSag");
+      if (sEl) sEl.textContent = sag !== undefined ? `${sag} 次` : "-- 次";
+
+      const lbl = document.getElementById("kpiLoadTypeLabel");
+      if (lbl) lbl.textContent = mode1 === 1 ? "机组总制热量" : "机组总制冷量";
+      document.getElementById("kpiCoolLoad").textContent = `${totalThermal.toFixed(1)} kW`;
+      document.getElementById("kpiCop").textContent = cop !== undefined ? `${cop}` : "--";
+      document.getElementById("kpiChilledTemp").textContent = outTemp !== undefined ? `${outTemp} °C` : "--";
+      document.getElementById("kpiHotTemp").textContent = inTemp !== undefined ? `${inTemp} °C` : "--";
+
+      const mb = document.getElementById("chillerModeBadge");
+      if (mb) mb.textContent = `${mode1 === 1 ? "制热" : "制冷"} · 设定 ${sp}°C`;
+      document.getElementById("invTempVal").textContent = disTemp !== undefined ? `${disTemp} °C` : "-- °C";
+      const alarmEl = document.getElementById("alarmStatusVal");
+      alarmEl.textContent = alarm ? `⚠ 告警激活 (${c1.alarm_code && c1.alarm_code !== "NONE" ? c1.alarm_code : "PQ"})` : "● 30RQ 与 YDPQ200 正常";
+      alarmEl.style.color = alarm ? "#f87171" : "#4ade80";
+
+      renderSocGauge(hvacLoadRate);
+      renderBarChart(load, ch1Power, ch2Power, otherPower);
+      renderDeviceQuickList();
+
+      if (load >= 0 || hvacPower >= 0) {
+        state.trendHistory.push({ load, hvac: hvacPower });
+        if (state.trendHistory.length > 20) state.trendHistory.shift();
+        renderTrendChart();
+      }
+      renderOverlays();
+      renderDeviceDrawerContent();
+      if (state.selectedProxyId) renderSelectedDetail();
+    }
+
+    function renderSocGauge(pctVal) {
+      const svg = document.getElementById("socGaugeSvg");
+      if (!svg) return;
+      const pct = Math.min(100, Math.max(0, pctVal));
+      const r = 38, circ = 2 * Math.PI * r;
+      const dash = (pct / 100) * circ;
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="socGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#4ade80" />
+          </linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="8" />
+        <circle cx="50" cy="50" r="${r}" fill="none" stroke="url(#socGrad)" stroke-width="8"
+          stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"
+          transform="rotate(-90 50 50)" />
+        <text x="50" y="48" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">${pct.toFixed(0)}%</text>
+        <text x="50" y="63" text-anchor="middle" fill="#94a3b8" font-size="9">30RQ 负载率</text>
+      `;
+    }
+
+    function renderBarChart(totalLoad, ch1, ch2, other) {
+      const svg = document.getElementById("barChartSvg");
+      if (!svg) return;
+      const items = [
+        { label: "总有功", val: totalLoad, c2: "#38bdf8" },
+        { label: "1#30RQ", val: ch1, c2: "#4ade80" },
+        { label: "2#30RQ", val: ch2, c2: "#fb923c" },
+        { label: "其他", val: other, c2: "#c084fc" },
+      ];
+      const maxV = Math.max(480, ...items.map((i) => i.val));
+      svg.innerHTML = items.map((it, idx) => {
+        const y = 8 + idx * 26;
+        const barW = Math.max(4, (it.val / maxV) * 140);
+        return `
+          <text x="2" y="${y + 13}" fill="#cbd5e1" font-size="11">${it.label}</text>
+          <rect x="50" y="${y + 3}" width="140" height="12" rx="6" fill="rgba(148,163,184,0.14)" />
+          <rect x="50" y="${y + 3}" width="${barW.toFixed(1)}" height="12" rx="6" fill="${it.c2}" />
+          <text x="196" y="${y + 13}" fill="#f8fafc" font-size="11" font-weight="600">${it.val.toFixed(0)} kW</text>
+        `;
+      }).join("");
+    }
+
+    function renderDeviceQuickList() {
+      const el = document.getElementById("deviceQuickList");
+      if (!el) return;
+      el.innerHTML = CONTROLLED_DEVICES.map((d) => {
+        const kv = state.telemetry[d.id] || {};
+        const run = kv.running !== false;
+        const dotColor = run ? "#4ade80" : "#64748b";
+        return `
+          <div class="dev-quick-row" data-dev="${d.id}" data-name="${d.name}">
+            <div>
+              <span class="status-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></span>
+              <span style="color:#f8fafc;font-weight:500;">${d.name}</span>
+            </div>
+            <span style="font-size:11px;color:${run ? "#4ade80" : "#94a3b8"};">${run ? "运行中" : "已停机"} ⚙</span>
+          </div>`;
+      }).join("");
+      el.querySelectorAll(".dev-quick-row").forEach((row) => {
+        row.onclick = () => openDeviceDrawer(row.dataset.dev, row.dataset.name);
+      });
+    }
+
+    function renderTrendChart() {
+      const svg = document.getElementById("trendSvg");
+      const pts = state.trendHistory;
+      if (pts.length < 2) return;
+      const maxVal = Math.max(600, ...pts.map((p) => Math.max(p.load, p.hvac)));
+      const coords = (key) => pts.map((p, i) => [
+        (i / (pts.length - 1)) * 246 + 7,
+        112 - (p[key] / maxVal) * 86,
+      ]);
+      const toLine = (arr) => arr.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+      const toArea = (arr) => `${toLine(arr)} L${arr[arr.length - 1][0].toFixed(1)},116 L${arr[0][0].toFixed(1)},116 Z`;
+      const loadC = coords("load"), hvacC = coords("hvac");
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="gLoad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.42" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02" />
+          </linearGradient>
+          <linearGradient id="gHvac" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4ade80" stop-opacity="0.40" />
+            <stop offset="100%" stop-color="#4ade80" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <line x1="6" y1="36" x2="254" y2="36" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
+        <line x1="6" y1="76" x2="254" y2="76" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
+        <path d="${toArea(loadC)}" fill="url(#gLoad)" />
+        <path d="${toLine(loadC)}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+        <path d="${toArea(hvacC)}" fill="url(#gHvac)" />
+        <path d="${toLine(hvacC)}" fill="none" stroke="#4ade80" stroke-width="2.2" />
+        <text x="8" y="14" fill="#38bdf8" font-size="10">━ 总用电负荷</text>
+        <text x="86" y="14" fill="#4ade80" font-size="10">━ 空调系统耗电</text>
+      `;
+    }
+
+    function renderVfsTree(node) {
+      const el = document.getElementById("vfsTreeContainer");
+      function walk(n, depth = 0) {
+        if (n.kind === "file") {
+          return `<div style="padding-left:${depth * 14}px"><button class="vfs-link" data-path="${n.path}">📄 ${n.name}</button></div>`;
+        }
+        return `<div style="padding-left:${depth * 14}px;color:#cbd5e1;font-weight:600;margin-top:4px;">📁 ${n.name}/</div>` +
+          (n.children || []).map((c) => walk(c, depth + 1)).join("");
+      }
+      el.innerHTML = walk(node);
+      el.querySelectorAll(".vfs-link").forEach((btn) => {
+        btn.onclick = async () => {
+          const prefix = `vfs://dashboards/${state.dashboardId}/`;
+          const rel = btn.dataset.path.replace(prefix, "");
+          const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/vfs/file?path=${encodeURIComponent(rel)}`);
+          document.getElementById("vfsFilePreview").textContent = JSON.stringify(res.content, null, 2);
+        };
+      });
+    }
+
+    function renderRevisions(revs) {
+      document.getElementById("tabRevBtn").textContent = `回滚栈(${revs.length})`;
+      const el = document.getElementById("panel-revisions");
+      if (!revs.length) {
+        el.innerHTML = `<div style="font-size:12px;color:#94a3b8;">暂无历史版本记录，保存跳转配置或确认 AI Patch 后将自动入栈。</div>`;
+        return;
+      }
+      el.innerHTML = revs.map((r) => `
+        <div class="rev-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong>Revision v${r.revision}</strong>
+            <button class="btn-amber" data-rev="${r.revision - 1}" ${r.revision <= 1 ? "disabled" : ""}>回滚至 v${r.revision - 1}</button>
+          </div>
+          <div style="color:#cbd5e1">${r.summary}</div>
+          <div style="color:#64748b;font-size:11px;margin-top:3px;">${r.actor}</div>
+        </div>
+      `).join("");
+      el.querySelectorAll("button[data-rev]").forEach((btn) => {
+        btn.onclick = async () => {
+          const target = Number(btn.dataset.rev);
+          await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/rollback`, {
+            method: "POST",
+            body: JSON.stringify({ target_revision: target, reason: "用户在界面回滚栈触发版本恢复" }),
+          });
+          setStatus(`已回滚至历史版本 v${target}`);
+          await loadDashboard(state.dashboardId);
+        };
+      });
+    }
+
+    function renderProposal() {
+      const box = document.getElementById("proposalContainer");
+      const p = state.pendingProposal;
+      if (!p) { box.innerHTML = ""; return; }
+      box.innerHTML = `
+        <div class="diff-box">
+          <div style="font-weight:700;color:${p.valid ? "#4ade80" : "#f87171"};margin-bottom:6px;">
+            ${p.valid ? "✓ RFC 6902 Patch 校验通过（实时 Diff 预览中）" : "✗ 校验拦截（只读基线或非法 Schema）"}
+          </div>
+          <div style="margin-bottom:6px;color:#e2e8f0;">${p.summary}</div>
+          ${p.validation_errors.map((e) => `<div style="color:#f87171;margin-bottom:4px;">${e}</div>`).join("")}
+          <pre style="max-height:190px;margin:8px 0;">${JSON.stringify(p.diff, null, 2)}</pre>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-green" style="flex:1;" id="btnConfirmPatch" ${p.valid ? "" : "disabled"}>确认提交并入栈</button>
+            <button id="btnCancelPatch">取消预览</button>
+          </div>
+        </div>
+      `;
+      if (p.valid && p.preview_config) {
+        state.activeSceneId = p.preview_config.runtime.activeSceneId;
+        loadActiveSceneSplat();
+      }
+      document.getElementById("btnConfirmPatch").onclick = async () => {
+        const applied = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
+          method: "POST",
+          body: JSON.stringify({
+            patch: p.patch,
+            summary: p.summary,
+            expected_revision: state.config.meta.revision,
+            confirmed: true,
+          }),
+        });
+        setStatus(`变更已落库并入栈，新版本号 v${applied.revision}`);
+        await loadDashboard(state.dashboardId);
+      };
+      document.getElementById("btnCancelPatch").onclick = () => {
+        state.pendingProposal = null;
+        state.activeSceneId = state.config.runtime.activeSceneId;
+        renderProposal();
+        loadActiveSceneSplat();
+        setStatus("已取消 AI 预览，未修改持久化数据");
+      };
+    }
+
+    function executeProxyAction(proxy) {
+      const act = proxy.onClickAction;
+      const [px, py, pz] = proxyToModelSpace(proxy);
+      if (!act || act.type === "none" || act.type === "focus_only") {
+        state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
+        state.cam.targetDist = 4.5;
+        setStatus(`已聚焦 3D 元素：${proxy.label}（未配置大屏跳转目标，可在右侧配置）`);
+        return;
+      }
+      if (act.type === "switch_scene" && act.targetSceneId) {
+        state.activeSceneId = act.targetSceneId;
+        loadActiveSceneSplat();
+        renderJumpConfigPanel();
+        setStatus(`已按配置切换 3D 子场景：${act.targetSceneId}`);
+        return;
+      }
+      if (act.type === "navigate_dashboard" && act.targetDashboardId) {
+        setStatus(`正在从一级资产下钻至二级子资产「${proxy.label}」大屏 (${act.targetDashboardId})...`);
+        loadDashboard(act.targetDashboardId, { pushHistory: true, overrideSceneId: act.targetSceneId || null });
+      }
+    }
+
+    // =========================================================================
+    // 3. Synchronized 60FPS Render Loop: WebGL2 3DGS + 3D Spatial Proxy HUD
+    // =========================================================================
+    function renderLoop() {
+      const hud = document.getElementById("hudCanvas");
+      const rect = hud.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width));
+      const h = Math.max(1, Math.floor(rect.height));
+      if (hud.width !== w || hud.height !== h) {
+        hud.width = w;
+        hud.height = h;
+      }
+
+      const c = state.cam;
+      c.yaw += (c.targetYaw - c.yaw) * 0.1;
+      c.pitch += (c.targetPitch - c.pitch) * 0.1;
+      c.dist += (c.targetDist - c.dist) * 0.1;
+      c.tx += (c.ttx - c.tx) * 0.1;
+      c.ty += (c.tty - c.ty) * 0.1;
+      c.tz += (c.ttz - c.tz) * 0.1;
+
+      const eye = [
+        c.tx + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw),
+        c.ty + c.dist * Math.sin(c.pitch),
+        c.tz + c.dist * Math.cos(c.pitch) * Math.cos(c.yaw),
+      ];
+      const proj = mat4Perspective((46 * Math.PI) / 180, w / h, 0.1, 200);
+      const view = mat4LookAt(eye, [c.tx, c.ty, c.tz], [0, 1, 0]);
+      const mvp = mat4Mul(proj, view);
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const glW = Math.max(1, Math.floor(w * dpr));
+      const glH = Math.max(1, Math.floor(h * dpr));
+
+      // Layer 1: Dual WebGL2 3D Renderer (GLB Mesh or 3DGS Gaussian Splatting) at full Retina HiDPI
+      if (state.activeModelType === "glb") {
+        glbRenderer.render(proj, view, glW, glH);
+      } else {
+        splatRenderer.render(proj, view, glW, glH);
+      }
+
+      // Layer 2: Spatial Proxy clickable building/equipment markers in exact same 3D MVP space
+      const ctx = hud.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      state.hitBoxes = [];
+
+      const scene = getCurrentScene();
+      if (scene) {
+        for (const p of scene.spatialProxies || []) {
+          const [mx, my, mz] = proxyToModelSpace(p);
+          const pt = projectPoint(mvp, mx, my, mz, w, h);
+          if (!pt) continue;
+
+          const isAlarm = state.telemetry[p.entityId]?.alarm_active === true;
+          const isSel = state.selectedProxyId === p.id;
+          const hasJump = p.onClickAction?.type === "navigate_dashboard" && p.onClickAction?.targetDashboardId;
+          const labelText = hasJump ? `${p.label} ↗` : p.label;
+
+          ctx.font = "600 12px -apple-system, sans-serif";
+          const tw = ctx.measureText(labelText).width;
+          const bw = Math.max(92, tw + 22);
+          const bh = 30;
+          const bx = pt.sx - bw / 2;
+          const by = pt.sy - bh - 14;
+
+          // Anchor pin line to 3D point inside the Gaussian Splatting model
+          ctx.strokeStyle = isAlarm ? "#f87171" : isSel ? "#fde047" : hasJump ? "#4ade80" : "#38bdf8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pt.sx, pt.sy);
+          ctx.lineTo(pt.sx, by + bh);
+          ctx.stroke();
+
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath();
+          ctx.arc(pt.sx, pt.sy, isSel || isAlarm ? 6 : 4.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Translucent Spatial Proxy clickable pill/card
+          ctx.fillStyle = isAlarm
+            ? "rgba(220, 38, 38, 0.88)"
+            : isSel
+              ? "rgba(217, 119, 6, 0.9)"
+              : hasJump
+                ? "rgba(15, 23, 42, 0.86)"
+                : "rgba(15, 23, 42, 0.78)";
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 7);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(labelText, pt.sx, by + bh / 2);
+
+          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 22, proxy: p });
+        }
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Orbit Drag + Wheel Zoom + Click Spatial Proxy
+    const hudCanvas = document.getElementById("hudCanvas");
+    hudCanvas.addEventListener("mousedown", (e) => {
+      state.dragging = true;
+      state.dragMoved = false;
+      state.lastMouse = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!state.dragging) return;
+      const dx = e.clientX - state.lastMouse.x;
+      const dy = e.clientY - state.lastMouse.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) state.dragMoved = true;
+      state.cam.targetYaw -= dx * 0.008;
+      state.cam.targetPitch = Math.max(-1.1, Math.min(1.25, state.cam.targetPitch + dy * 0.006));
+      state.lastMouse = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener("mouseup", () => { state.dragging = false; });
+    hudCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      state.cam.targetDist = Math.max(2.6, Math.min(18.0, state.cam.targetDist + e.deltaY * 0.006));
+    }, { passive: false });
+
+    hudCanvas.addEventListener("click", (ev) => {
+      if (state.dragMoved) return;
+      const rect = hudCanvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+      for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
+        const hb = state.hitBoxes[i];
+        if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
+          state.selectedProxyId = hb.proxy.id;
+          state.selectedEntityId = hb.proxy.entityId;
+          const selEl = document.getElementById("jumpProxySelect");
+          if (selEl) { selEl.value = hb.proxy.id; syncJumpFormFromProxy(); }
+
+          // If clicked entity is a DEVICE -> pop up the bottom Start/Stop Control Drawer!
+          if (hb.proxy.entityType === "DEVICE") {
+            const [px, py, pz] = proxyToModelSpace(hb.proxy);
+            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
+            state.cam.targetDist = 4.6;
+            openDeviceDrawer(hb.proxy.entityId, hb.proxy.label);
+            setStatus(`已选中设备「${hb.proxy.label}」，可在底部控制抽屉直接启停`);
+            return;
+          }
+
+          if (state.interactionMode === "run") {
+            closeDeviceDrawer();
+            executeProxyAction(hb.proxy);
+          } else {
+            const [px, py, pz] = proxyToModelSpace(hb.proxy);
+            state.cam.ttx = px; state.cam.tty = py; state.cam.ttz = pz;
+            state.cam.targetDist = 4.6;
+            setStatus(`配置模式已选中「${hb.proxy.label}」，请在设计工具箱修改跳转目标`);
+          }
+          return;
+        }
+      }
+    });
+
+    // Bottom Device Drawer & Tenant Studio Drawer buttons
+    document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
+    document.getElementById("btnDevStart").onclick = () => sendDeviceRpc("start", { running: true });
+    document.getElementById("btnDevStop").onclick = () => sendDeviceRpc("stop", { running: false });
+    document.getElementById("btnModeCool").onclick = () => sendDeviceRpc("setMode", { mode: 0 });
+    document.getElementById("btnModeHeat").onclick = () => sendDeviceRpc("setMode", { mode: 1 });
+    document.getElementById("btnSpDown").onclick = () => {
+      const cur = Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0);
+      sendDeviceRpc("setSetpoint", { setpoint_c: +(cur - 0.5).toFixed(1) });
+    };
+    document.getElementById("btnSpUp").onclick = () => {
+      const cur = Number(state.telemetry[activeDrawerDeviceId]?.cool_setpoint_c ?? 7.0);
+      sendDeviceRpc("setSetpoint", { setpoint_c: +(cur + 0.5).toFixed(1) });
+    };
+    document.getElementById("btnResetFault").onclick = () => sendDeviceRpc("resetAlarm", {});
+    document.getElementById("btnSimSw754").onclick = () => simulateAlarm("SW754");
+    document.getElementById("btnSimPqUnbal").onclick = () => simulateAlarm("PQ_UNBALANCE_HIGH");
+    document.getElementById("btnToggleStudio").onclick = () => {
+      document.getElementById("studioRightCol").classList.toggle("open");
+    };
+    document.getElementById("btnCloseStudio").onclick = () => {
+      document.getElementById("studioRightCol").classList.remove("open");
+    };
+
+    // UI Controls Wiring
+    document.getElementById("btnBackNav").onclick = () => {
+      const prev = state.navStack.pop();
+      if (prev) loadDashboard(prev, { pushHistory: false });
+    };
+    document.getElementById("btnInteractionMode").onclick = () => {
+      state.interactionMode = state.interactionMode === "run" ? "config" : "run";
+      const btn = document.getElementById("btnInteractionMode");
+      btn.textContent = state.interactionMode === "run" ? "点击3D：运行跳转态" : "点击3D：配置选中态";
+      btn.className = state.interactionMode === "run" ? "btn-green" : "btn-amber";
+      setStatus(state.interactionMode === "run" ? "运行跳转态：点击 3D 楼宇/元素将直接下钻至对应二级子资产大屏" : "配置选中态：点击 3D 元素仅选中，方便在右侧配置跳转目标");
+    };
+    document.getElementById("jumpProxySelect").onchange = syncJumpFormFromProxy;
+    document.getElementById("jumpActionType").onchange = toggleJumpFormRows;
+    document.getElementById("btnSaveJumpConfig").onclick = async () => {
+      try {
+        const cfg = state.config;
+        const sIdx = cfg.scene3d.scenes.findIndex((s) => s.id === state.activeSceneId);
+        const proxyId = document.getElementById("jumpProxySelect").value;
+        const pIdx = cfg.scene3d.scenes[sIdx].spatialProxies.findIndex((p) => p.id === proxyId);
+        const proxy = cfg.scene3d.scenes[sIdx].spatialProxies[pIdx];
+        const actType = document.getElementById("jumpActionType").value;
+        const targetDashboardId = document.getElementById("jumpTargetDash").value || null;
+        const targetSceneId = document.getElementById("jumpTargetScene").value || null;
+
+        const nextAction = {
+          type: actType,
+          targetDashboardId: actType === "navigate_dashboard" ? targetDashboardId : null,
+          targetSceneId: (actType === "navigate_dashboard" || actType === "switch_scene") ? targetSceneId : null,
+          targetAssetId: proxy.entityId,
+        };
+        const opName = proxy.onClickAction ? "replace" : "add";
+        const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/patch/apply`, {
+          method: "POST",
+          body: JSON.stringify({
+            patch: [{ op: opName, path: `/scene3d/scenes/${sIdx}/spatialProxies/${pIdx}/onClickAction`, value: nextAction }],
+            summary: `配置 3D 元素「${proxy.label}」点击动作 → ${actType}${targetDashboardId ? " (" + targetDashboardId + ")" : ""}`,
+            expected_revision: cfg.meta.revision,
+            confirmed: true,
+          }),
+        });
+        setStatus(`跳转目标已保存（v${res.revision}），切回「运行跳转态」点击 3D 即可生效`);
+        await loadDashboard(state.dashboardId);
+      } catch (err) {
+        setStatus(`保存失败：${err.message}`);
+      }
+    };
+    document.getElementById("btnTestJump").onclick = () => {
+      const scene = getCurrentScene();
+      const proxy = scene?.spatialProxies?.find((p) => p.id === document.getElementById("jumpProxySelect").value);
+      if (proxy) executeProxyAction(proxy);
+    };
+
+    document.getElementById("dashboardSelect").onchange = (e) => loadDashboard(e.target.value);
+
+    // Tenant Admin: set currently viewed customer instance as that customer's default landing dashboard
+    document.getElementById("btnSetDefaultDash").onclick = async () => {
+      try {
+        const currentMeta = state.dashboards.find((d) => d.id === state.dashboardId);
+        if (!currentMeta || currentMeta.kind !== "instance" || !currentMeta.customer_id) {
+          setStatus("请先切换到一个已分配给客户的实例大屏（kind=instance），再设为该客户默认大屏");
+          return;
+        }
+        const res = await api(`/api/customer/${encodeURIComponent(currentMeta.customer_id)}/default-dashboard`, {
+          method: "PUT",
+          body: JSON.stringify({ dashboard_id: currentMeta.id }),
+        });
+        setStatus(`已将「${res.dashboard_title}」设为客户 (${res.customer_id}) 登录后的默认展示大屏！退出后用 kh / 123456 登录即可验证`);
+      } catch (err) {
+        setStatus(`设置默认大屏失败：${err.message}`);
+      }
+    };
+
+    document.getElementById("btnClone").onclick = async () => {
+      const res = await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/clone`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`,
+          customer_id: state.customerId || "customer-001",
+        }),
+      });
+      await loadDashboard(res.id);
+    };
+    document.getElementById("btnModeReal").onclick = async () => {
+      state.dataMode = "real";
+      updateModeButtons();
+      if (!state.config.meta.readonly) {
+        await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/data-mode?dataMode=real`, { method: "POST" });
+      }
+      await connectDataBus();
+      setStatus("已切换至 REAL 实时遥测业务态");
+    };
+    document.getElementById("btnModeDemo").onclick = async () => {
+      state.dataMode = "demo";
+      updateModeButtons();
+      if (!state.config.meta.readonly) {
+        await api(`/api/dashboard/${encodeURIComponent(state.dashboardId)}/data-mode?dataMode=demo`, { method: "POST" });
+      }
+      await connectDataBus();
+      setStatus("已切换至 DEMO 静态快照演示态");
+    };
+    document.getElementById("btnAlarm").onclick = async () => {
+      await simulateAlarm("SW754");
+    };
+    document.getElementById("btnMirror").onclick = async () => {
+      const res = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/publish-mirror`, {
+        method: "POST",
+        body: JSON.stringify({ perturbation_ratio: 0.08, site_alias_prefix: "零碳示范能源园区" }),
+      });
+      setStatus(`已生成脱敏只读镜像模板：${res.mirror_title}`);
+      await loadDashboard(res.mirror_dashboard_id);
+    };
+    document.getElementById("btnPropose").onclick = async () => {
+      const prompt = document.getElementById("aiPrompt").value.trim();
+      if (!prompt) return;
+      state.pendingProposal = await api(`/api/ai-studio/dashboards/${encodeURIComponent(state.dashboardId)}/propose`, {
+        method: "POST",
+        body: JSON.stringify({ prompt }),
+      });
+      renderProposal();
+    };
+    document.getElementById("btnQuickDemo").onclick = () => {
+      document.getElementById("aiPrompt").value = "切换为演示模式并重命名为 华东零碳智慧能源大屏";
+      document.getElementById("btnPropose").click();
+    };
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        ["jump", "ai", "vfs", "revisions"].forEach((k) => {
+          document.getElementById(`panel-${k}`).style.display = k === tab ? "flex" : "none";
+        });
+      };
+    });
+
+    // =========================================================================
+    // 4. Real Login / Logout Session Flow (zh = Tenant Admin, kh = Customer Viewer)
+    // =========================================================================
+    async function enterWithSession(session) {
+      state.role = session.role;
+      state.customerId = session.customer_id || null;
+      state.navStack = [];
+      document.getElementById("userDisplayBadge").textContent = `${session.display_name} (${session.username})`;
+      document.getElementById("loginScreen").style.display = "none";
+      sessionStorage.setItem("3dngx_session", JSON.stringify(session));
+      await loadDashboard(session.default_dashboard_id || "dash-inst-hospital-001");
+      await refreshAlarms();
+      if (!window._alarmTimer) window._alarmTimer = setInterval(refreshAlarms, 5000);
+    }
+
+    async function doLogin(username, password) {
+      const errEl = document.getElementById("loginErr");
+      errEl.textContent = "";
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          errEl.textContent = data.detail || `登录失败 (HTTP ${res.status})`;
+          return;
+        }
+        const session = await res.json();
+        await enterWithSession(session);
+      } catch (err) {
+        errEl.textContent = `连接失败：${err.message}`;
+      }
+    }
+
+    document.getElementById("btnDoLogin").onclick = () => {
+      doLogin(document.getElementById("loginUser").value.trim(), document.getElementById("loginPass").value);
+    };
+    document.getElementById("loginPass").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("btnDoLogin").click();
+    });
+    document.querySelectorAll(".quick-acct").forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById("loginUser").value = btn.dataset.u;
+        document.getElementById("loginPass").value = btn.dataset.p;
+        doLogin(btn.dataset.u, btn.dataset.p);
+      };
+    });
+    document.getElementById("btnLogout").onclick = () => {
+      sessionStorage.removeItem("3dngx_session");
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      document.getElementById("loginScreen").style.display = "flex";
+      document.getElementById("loginErr").textContent = "";
+    };
+
+    requestAnimationFrame(renderLoop);
+
+    // Restore session if already logged in, otherwise stay on Login Page
+    const savedRaw = sessionStorage.getItem("3dngx_session");
+    if (savedRaw) {
+      try {
+        enterWithSession(JSON.parse(savedRaw));
+      } catch {
+        sessionStorage.removeItem("3dngx_session");
+      }
+    }
+  </script>
+</body>
+</html>
