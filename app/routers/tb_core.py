@@ -84,9 +84,30 @@ def decode_tb_jwt(token: str) -> Dict[str, Any]:
 
 
 DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
+    "tenant@126.com": {
+        "user_id": "user-tenant-126",
+        "password": "12345678",
+        "alt_passwords": ["123456"],
+        "role": UserRole.TENANT_ADMIN,
+        "tenant_id": "tenant-001",
+        "customer_id": None,
+        "actor": "tenant@126.com",
+        "display_name": "智慧能源租户管理员 (tenant@126.com)",
+    },
+    "customer@126.com": {
+        "user_id": "user-cust-126",
+        "password": "12345678",
+        "alt_passwords": ["123456"],
+        "role": UserRole.CUSTOMER_USER,
+        "tenant_id": "tenant-001",
+        "customer_id": "customer-001",
+        "actor": "customer@126.com",
+        "display_name": "山西省第五人民医院客户 (customer@126.com)",
+    },
     "zh": {
         "user_id": "user-tenant-zh",
         "password": "123456",
+        "alt_passwords": ["12345678"],
         "role": UserRole.TENANT_ADMIN,
         "tenant_id": "tenant-001",
         "customer_id": None,
@@ -96,6 +117,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
     "kh": {
         "user_id": "user-cust-kh1",
         "password": "123456",
+        "alt_passwords": ["12345678"],
         "role": UserRole.CUSTOMER_USER,
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
@@ -105,6 +127,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
     "tenant": {
         "user_id": "user-tenant-admin",
         "password": "123456",
+        "alt_passwords": ["12345678"],
         "role": UserRole.TENANT_ADMIN,
         "tenant_id": "tenant-001",
         "customer_id": None,
@@ -114,6 +137,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
     "admin": {
         "user_id": "user-tenant-root",
         "password": "admin",
+        "alt_passwords": ["123456", "12345678"],
         "role": UserRole.TENANT_ADMIN,
         "tenant_id": "tenant-001",
         "customer_id": None,
@@ -123,6 +147,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
     "customer1": {
         "user_id": "user-cust-001",
         "password": "123456",
+        "alt_passwords": ["12345678"],
         "role": UserRole.CUSTOMER_USER,
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
@@ -211,15 +236,19 @@ def login(payload: Dict[str, str] = Body(...)) -> Dict[str, Any]:
     alias_map = {
         "zh@tianjiao.local": "zh",
         "tenant-admin@tianjiao.local": "zh",
-        "tenant@thingsboard.org": "zh",
+        "tenant@thingsboard.org": "tenant@126.com",
         "kh@client.local": "kh",
         "customer-001@client.local": "kh",
     }
     username = alias_map.get(raw_user, raw_user)
     password = payload.get("password") or ""
     acct = DEMO_ACCOUNTS.get(username)
-    if not acct or acct["password"] != password:
-        raise HTTPException(status_code=401, detail="用户名或密码错误（演示账号：zh / kh，密码均为 123456）")
+    allowed_passwords = {acct["password"], *acct.get("alt_passwords", [])} if acct else set()
+    if not acct or password not in allowed_passwords:
+        raise HTTPException(
+            status_code=401,
+            detail="用户名或密码错误（支持 tenant@126.com / 12345678，或演示账号 zh / kh 密码 123456）",
+        )
 
     default_scene_id: Optional[str] = None
     with get_conn() as conn:
@@ -327,7 +356,7 @@ def list_tb_user_infos(
     """ThingsBoard `GET /api/userInfos/all?includeCustomers=true` used for alarm assignee selection."""
     seen_ids = set()
     items: List[Dict[str, Any]] = []
-    for key in ("zh", "kh"):
+    for key in ("tenant@126.com", "customer@126.com", "zh", "kh"):
         acct = DEMO_ACCOUNTS[key]
         if not includeCustomers and acct["role"] == UserRole.CUSTOMER_USER:
             continue
