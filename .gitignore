@@ -1,2 +1,8 @@
 app/static/splats/scene.ply
 app/static/splats/
+app/static/splats/
+.venv/
+.DS_Store
+data/tb_mock.db
+data/tb_mock.db-shm
+data/tb_mock.db-wal
