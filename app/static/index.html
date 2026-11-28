@@ -1011,7 +1011,6 @@
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
             <span id="sciFiPortalPct" class="badge" style="font-size:12px;color:#38bdf8;">0% · 3.0s</span>
-            <button id="btnMutePortal" style="background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);">🔊 音效</button>
             <button id="btnSkipPortal" style="background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.45);">跳过过场 ⏭</button>
           </div>
         </div>
@@ -4071,47 +4070,6 @@
       ctx2d.restore();
     }
 
-    let _portalMuted = false;
-    function startPortalSciFiAudio(durationMs = 3000) {
-      if (_portalMuted) return () => {};
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return () => {};
-        const ac = new AC();
-        const dur = Math.max(1.2, durationMs / 1000);
-        const now = ac.currentTime;
-        const master = ac.createGain();
-        master.gain.setValueAtTime(0.11, now);
-        master.gain.exponentialRampToValueAtTime(0.001, now + dur);
-        master.connect(ac.destination);
-        const sub = ac.createOscillator();
-        sub.type = "sawtooth";
-        sub.frequency.setValueAtTime(62, now);
-        sub.frequency.exponentialRampToValueAtTime(148, now + dur * 0.72);
-        const lp = ac.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.setValueAtTime(240, now);
-        lp.frequency.exponentialRampToValueAtTime(1250, now + dur * 0.8);
-        sub.connect(lp); lp.connect(master);
-        sub.start(now); sub.stop(now + dur);
-        [0.12, 0.98, 2.05].forEach((offset, idx) => {
-          if (offset >= dur) return;
-          const ping = ac.createOscillator();
-          const g = ac.createGain();
-          ping.type = "triangle";
-          ping.frequency.setValueAtTime(520 + idx * 240, now + offset);
-          ping.frequency.exponentialRampToValueAtTime(1040 + idx * 320, now + offset + 0.22);
-          g.gain.setValueAtTime(0.08, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
-          ping.connect(g); g.connect(master);
-          ping.start(now + offset); ping.stop(now + offset + 0.3);
-        });
-        return () => { try { ac.close(); } catch (_) {} };
-      } catch (_) {
-        return () => {};
-      }
-    }
-
     function playSmartAssemblyOverlay(labelText, spec, durationMs = 3000) {
       const ov = document.getElementById("sciFiPortalOverlay");
       const cvs = document.getElementById("smartAssemblyCanvas");
@@ -4123,23 +4081,12 @@
       document.getElementById("sciFiPortalLabel").textContent = labelText || spec.name;
       document.getElementById("sciFiPortalSub").textContent = `${spec.name} — ${spec.subtitle}`;
       document.getElementById("sciFiPortalTags").innerHTML = (spec.iotTags || []).map((t) => `<span class="badge" style="color:#bae6fd;">● ${escapeHtml(t)}</span>`).join("");
-      const muteBtn = document.getElementById("btnMutePortal");
-      if (muteBtn) {
-        muteBtn.textContent = _portalMuted ? "🔇 静音" : "🔊 音效";
-        muteBtn.onclick = () => {
-          _portalMuted = !_portalMuted;
-          muteBtn.textContent = _portalMuted ? "🔇 静音" : "🔊 音效";
-          if (_portalMuted && stopAudio) stopAudio();
-        };
-      }
-      let stopAudio = startPortalSciFiAudio(durationMs);
       const ctx = cvs.getContext("2d");
       const t0 = performance.now();
       const sparks = [];
       return new Promise((resolve) => {
         const finish = () => {
           cancelAnimationFrame(_portalRaf);
-          if (stopAudio) { stopAudio(); stopAudio = null; }
           ov.classList.add("fading");
           setTimeout(() => { ov.classList.remove("active", "fading"); }, 280);
           resolve();
