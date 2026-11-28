@@ -753,18 +753,19 @@
         <div class="console-head">
           <div>
             <h2>系统基础设置</h2>
-            <p>统一配置 3 秒科技感 AIoT 智能装配过场动画（内置环境检测、工厂节能、空调系统 3 套主题，支持全屏预览与无限新增）及 AI 双轨大模型。</p>
+            <p>统一配置游戏级「三维城市迷雾 · 不规则曲率激光破雾」（3 套）与「AIoT 智能装配」（3 套）共 6 套内置 WebGL2 过场动画，支持全屏预览、视口快捷切换与自定义新增。</p>
           </div>
           <button id="btnOpenAddTransModal" class="btn-primary" style="padding:8px 16px;font-weight:600;">＋ 新增过场动画</button>
         </div>
         <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:20px;margin-bottom:20px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
-            <div style="font-weight:700;color:#38bdf8;font-size:15px;">🚀 场景科技感智能装配过场动画统一配置</div>
+            <div style="font-weight:700;color:#38bdf8;font-size:15px;">🚀 游戏级城市激光破雾 & AIoT 过场动画统一配置</div>
             <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
               <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="transEnabledChk" checked /> 启用过场动画</label>
               <label style="font-size:12px;display:flex;align-items:center;gap:6px;">过渡时长(ms) <input type="number" id="transDurationInput" value="3000" min="1500" max="8000" step="250" style="width:86px;" /></label>
               <select id="transModeSelect">
-                <option value="cycle">🔄 轮播切换（环境检测 / 工厂节能 / 空调系统）</option>
+                <option value="city-cycle">🏙️ 轮播 3 套城市激光破雾（苍穹裂隙 / 霓虹双弧 / 翡翠星环）</option>
+                <option value="cycle">🔄 轮播全部 6 套内置过场（城市破雾 + 智能装配）</option>
                 <option value="fixed">🎯 全局固定（统一播放当前主选动画）</option>
                 <option value="scene-map">🗺 按场景特征自动匹配</option>
               </select>
@@ -874,6 +875,9 @@
             <div>
               <label style="color:#cbd5e1;display:block;margin-bottom:3px;">核心三维骨架领域</label>
               <select id="addTransDomain" style="width:100%;">
+                <option value="city-rift">城市破雾 · 苍穹S型曲率激光</option>
+                <option value="city-arc">城市破雾 · 霓虹双股蛇形电弧</option>
+                <option value="city-vortex">城市破雾 · 中央星环脉冲曲率</option>
                 <option value="factory">工厂节能 (CNC+BESS储能)</option>
                 <option value="env">环境检测 (激光雷达+洁净舱)</option>
                 <option value="hvac">空调系统 (涡旋热泵+冷冻水母管)</option>
@@ -1048,6 +1052,10 @@
                 <span>🏛 冰川展厅（明亮）</span>
               </button>
             </div>
+          </div>
+          <div class="canvas-theme-wrap" id="quickTransWrap">
+            <button type="button" class="canvas-theme-btn" id="btnQuickTrans" title="一键预览与切换 3D 城市激光破雾 / AIoT 过场动画">🎬 过场：城市破雾</button>
+            <div class="canvas-theme-menu" id="quickTransMenu" style="min-width:228px;"></div>
           </div>
           <span class="badge" id="splatInfoBadge">3D: --</span>
         </div>
@@ -3187,6 +3195,33 @@
 
     const BUILTIN_TRANSITIONS = [
       {
+        id: "city-cyan-rift", builtin: true, domain: "city-rift",
+        name: "城市破雾 · 苍穹裂隙曲率激光",
+        badge: "CYBER CITY FOG-RIFT · 游戏级曲率激光破雾",
+        subtitle: "三维星城浓雾笼罩 · S 型不规则蜿蜒青电激光横扫天际 · 迷雾散尽点亮千楼万窗与流光干道",
+        palette: { bg: "#030918", primary: "#38bdf8", secondary: "#0ea5e9", accent: "#fbbf24", glow: "#22d3ee" },
+        stages: ["01 · 全域数字星城暗雾笼罩与天际线锁定", "02 · S 型不规则曲率激光裂隙推进 · 体积迷雾蒸发散开", "03 · 摩天楼群霓虹点亮 · 城市数字孪生全景并网"],
+        iotTags: ["三维星城天际线", "多层体积云雾散射", "S型不规则曲率激光", "楼宇窗格级联唤醒", "游戏级俯冲运镜"]
+      },
+      {
+        id: "city-crimson-arc", builtin: true, domain: "city-arc",
+        name: "城市破雾 · 霓虹双生蛇形电弧",
+        badge: "NEON METROPOLIS ARC · 双股交织电弧散雾",
+        subtitle: "赛博连廊都市暗夜迷雾 · 赤红与星紫双股不规则弯曲电弧激光撕裂浓雾 · 霓虹幕墙与高空天桥苏醒",
+        palette: { bg: "#090516", primary: "#f43f5e", secondary: "#a855f7", accent: "#38bdf8", glow: "#fb7185" },
+        stages: ["01 · 暗夜赛博都市群与高空连廊迷雾封锁", "02 · 双股交织蛇形电弧激光掠过 · 紫黑迷雾撕裂消散", "03 · 霓虹幕墙与空中交通动脉全量激活"],
+        iotTags: ["赛博高空天桥群", "双股不规则蛇形激光", "分支闪电离子束", "体积雾边缘灼烧散逸", "霓虹天际线觉醒"]
+      },
+      {
+        id: "city-emerald-vortex", builtin: true, domain: "city-vortex",
+        name: "城市破雾 · 翡翠星环脉冲散雾",
+        badge: "ECO-SPIRE PULSE RIFT · 地标曲率波纹破雾",
+        subtitle: "中央生态能源塔与环城建筑群浓雾弥漫 · 不规则波瓣状翡翠曲率激光由中心向外吹散云雾",
+        palette: { bg: "#031114", primary: "#10b981", secondary: "#14b8a6", accent: "#fde047", glow: "#34d399" },
+        stages: ["01 · 中央生态能源尖塔于迷雾深处充能点火", "02 · 不规则波瓣曲率激光环向外席卷 · 层云向四周退散", "03 · 环城零碳楼宇群与绿能动脉全景澄明显现"],
+        iotTags: ["中央螺旋能源尖塔", "波瓣状曲率激光前锋", "360°云雾吹散视效", "环城干道流光苏醒", "零碳微电网并网"]
+      },
+      {
         id: "env-monitoring", builtin: true, domain: "env",
         name: "环境检测 · AIoT 全域感知智能装配",
         badge: "ENV-AIOT MATRIX · 智能环境感知装配",
@@ -3217,11 +3252,21 @@
         iotTags: ["30RBRQ 涡旋热泵群", "板换 ΔT 水力包络", "变频离心泵 & 电动阀", "Modbus RTU 遥测同步", "AI 群控 COP 寻优"]
       }
     ];
-    state.transitionCfg = { version: 1, enabled: true, durationMs: 3000, triggerOnInitialEnter: true, triggerOnSceneSwitch: true, selectionMode: "cycle", activeAnimationId: "hvac-system", sceneBindings: {}, customAnimations: [] };
+    state.transitionCfg = { version: 2, enabled: true, durationMs: 3000, triggerOnInitialEnter: true, triggerOnSceneSwitch: true, selectionMode: "city-cycle", activeAnimationId: "city-cyan-rift", sceneBindings: {}, customAnimations: [] };
     state.transCycleIdx = 0;
     let _portalRaf = 0;
     let _portalResolve = null;
 
+    function normalizeLoadedTransitionCfg(rawCfg) {
+      if (!rawCfg || typeof rawCfg !== "object") return;
+      const merged = { ...state.transitionCfg, ...rawCfg };
+      if ((Number(rawCfg.version) || 1) < 2) {
+        merged.version = 2;
+        merged.selectionMode = "city-cycle";
+        merged.activeAnimationId = "city-cyan-rift";
+      }
+      state.transitionCfg = merged;
+    }
     function getAllTransitions() {
       return [...BUILTIN_TRANSITIONS, ...(state.transitionCfg.customAnimations || [])];
     }
@@ -3231,8 +3276,15 @@
       const cfg = state.transitionCfg;
       if (cfg.selectionMode === "fixed") return all.find((a) => a.id === cfg.activeAnimationId) || all[0];
       if (cfg.selectionMode === "scene-map") {
-        if (String(targetId || "").includes("chiller")) return all.find((a) => a.id === "hvac-system") || all[0];
-        if (String(targetId || "").includes("campus")) return all.find((a) => a.id === "env-monitoring") || all[0];
+        if (String(targetId || "").includes("chiller")) return all.find((a) => a.id === "city-emerald-vortex") || all[0];
+        if (String(targetId || "").includes("campus")) return all.find((a) => a.id === "city-cyan-rift") || all[0];
+      }
+      if (cfg.selectionMode === "city-cycle") {
+        const cityPool = all.filter((a) => String(a.domain || "").startsWith("city"));
+        const pool = cityPool.length ? cityPool : all;
+        const picked = pool[state.transCycleIdx % pool.length] || pool[0];
+        state.transCycleIdx += 1;
+        return picked;
       }
       const picked = all[state.transCycleIdx % all.length] || all[0];
       state.transCycleIdx += 1;
@@ -3315,10 +3367,260 @@
         const a=pt(i/24*6.283,j/8*6.283), b=pt((i+1)/24*6.283,j/8*6.283), d=pt((i+1)/24*6.283,(j+1)/8*6.283), e=pt(i/24*6.283,(j+1)/8*6.283);
         for (const x of [a,b,d,a,d,e]) ringV.push(...x[0], ...x[1]);
       }
+      const cityLaserGlsl = `
+        float hash21(vec2 p) {
+          p = fract(p * vec2(234.34, 435.345));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                     mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float fbm2(vec2 p) {
+          float s = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 31.7); a *= 0.5; }
+          return s;
+        }
+        vec2 evalCityLaser(vec2 xz, float p, float t, float mode) {
+          if (mode < 0.5) {
+            float u = xz.x * 0.76 + xz.y * 0.65;
+            float v = -xz.x * 0.65 + xz.y * 0.76;
+            float front = -17.2 + p * 35.5;
+            float wig = 2.85 * sin(v * 0.23 + t * 1.35) + 1.42 * sin(v * 0.53 - t * 2.15 + 1.2) + 0.68 * sin(v * 1.19 + t * 3.5 - 0.7) + 0.32 * sin(v * 2.55 - t * 5.4);
+            float d = u - (front + wig);
+            return vec2(d, abs(d));
+          } else if (mode < 1.5) {
+            float u = xz.x * 0.32 + xz.y * 0.947;
+            float v = xz.x * 0.947 - xz.y * 0.32;
+            float front = -16.8 + p * 35.0;
+            float wA = 2.45 * sin(v * 0.27 - t * 1.85) + 1.48 * cos(v * 0.61 + t * 2.65) + 0.78 * sin(v * 1.43 - t * 4.6) + 0.35 * cos(v * 3.1 + t * 7.2);
+            float wB = wA + 1.72 * sin(v * 0.43 + t * 2.9 + 2.1) + 0.62 * cos(v * 1.85 - t * 5.4);
+            float dA = u - (front + wA);
+            float dB = u - (front - 1.45 + wB);
+            return vec2(min(dA, dB), min(abs(dA), abs(dB)));
+          } else {
+            float r = length(xz);
+            float ang = atan(xz.y, xz.x);
+            float frontR = -1.0 + p * 23.8;
+            float wig = 2.18 * sin(ang * 3.0 + t * 1.55 + r * 0.16) + 1.28 * cos(ang * 5.0 - t * 2.35) + 0.74 * sin(ang * 8.0 + t * 3.7 - r * 0.24) + 0.35 * cos(ang * 13.0 - t * 5.9);
+            float d = r - (frontR + wig);
+            return vec2(d, abs(d));
+          }
+        }
+      `;
+      const cityFloorProg = link(
+        `#version 300 es
+         precision highp float; in vec3 aPos; in vec3 aNorm; uniform mat4 uVp; out vec3 vW;
+         void main(){ vW = aPos; gl_Position = uVp * vec4(aPos, 1.0); }`,
+        `#version 300 es
+         precision highp float; in vec3 vW;
+         uniform float uTime, uProg, uMode;
+         uniform vec3 uBg, uPri, uSec, uAcc, uGlow;
+         out vec4 o;
+         ${cityLaserGlsl}
+         void main(){
+           vec2 xz = vW.xz;
+           float dist = length(xz);
+           vec2 lf = evalCityLaser(xz, uProg, uTime, uMode);
+           float reveal = 1.0 - smoothstep(-0.55, 0.75, lf.x);
+           float laserCore = exp(-lf.y * 8.5);
+           float laserHalo = exp(-lf.y * 1.65);
+           float shockRipple = sin(lf.x * 7.5 - uTime * 14.0) * 0.5 + 0.5;
+           float afterWave = exp(-abs(lf.x + 1.8) * 1.2) * shockRipple;
+           vec2 blk = abs(fract(xz / 2.6 - 0.5) - 0.5) * 2.6;
+           float road = 1.0 - smoothstep(0.16, 0.26, min(blk.x, blk.y));
+           float mainAve = 1.0 - smoothstep(0.65, 0.95, min(abs(xz.x), abs(xz.y)));
+           float ringRoad = uMode > 1.5 ? (1.0 - smoothstep(0.18, 0.34, min(abs(dist - 4.8), abs(dist - 9.6)))) : 0.0;
+           float flowX = pow(0.5 + 0.5 * sin(xz.x * 2.4 - uTime * 7.0), 8.0);
+           float flowZ = pow(0.5 + 0.5 * sin(xz.y * 2.4 + uTime * 6.5), 8.0);
+           vec3 clearCol = uBg * 1.25 + uPri * (road * 0.26 + mainAve * 0.34 + ringRoad * 0.42)
+                         + uAcc * ((road * flowX + mainAve * flowZ + ringRoad * flowX) * 0.85);
+           float fogNoise = fbm2(xz * 0.22 + vec2(uTime * 0.16, -uTime * 0.12));
+           vec3 fogCol = mix(uBg * 0.72, uBg * 1.45 + uSec * 0.08, fogNoise);
+           vec3 col = mix(fogCol, clearCol, reveal);
+           col += uGlow * (laserHalo * 0.95 + afterWave * 0.38 * reveal) + vec3(1.0, 0.99, 0.96) * (laserCore * 1.35);
+           float edgeFade = exp(-dist * dist * 0.0018);
+           o = vec4(mix(uBg * 0.75, col, edgeFade), 1.0);
+         }`
+      );
+      const cityBldgProg = link(
+        `#version 300 es
+         precision highp float;
+         in vec3 aPos; in vec3 aNorm; in vec2 aMeta;
+         uniform mat4 uVp;
+         out vec3 vW; out vec3 vN; out vec2 vMeta;
+         void main(){ vW = aPos; vN = aNorm; vMeta = aMeta; gl_Position = uVp * vec4(aPos, 1.0); }`,
+        `#version 300 es
+         precision highp float;
+         in vec3 vW; in vec3 vN; in vec2 vMeta;
+         uniform vec3 uEye, uBg, uPri, uSec, uAcc, uGlow;
+         uniform float uTime, uProg, uMode;
+         out vec4 o;
+         ${cityLaserGlsl}
+         void main(){
+           vec3 N = normalize(vN);
+           vec3 V = normalize(uEye - vW);
+           vec2 lf = evalCityLaser(vW.xz, uProg, uTime, uMode);
+           float reveal = 1.0 - smoothstep(-0.35, 0.65, lf.x);
+           float bootBoost = exp(-max(0.0, -lf.x) * 0.55) * reveal;
+           vec3 L = normalize(vec3(0.48, 0.86, 0.38));
+           float diff = max(dot(N, L), 0.0);
+           float fr = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+           vec3 baseWall = mix(vec3(0.07, 0.12, 0.22), vec3(0.18, 0.27, 0.42), fract(vMeta.y * 7.13));
+           vec3 clearLit = baseWall * (0.45 + diff * 0.78) + uPri * fr * 0.52;
+           if (abs(N.y) < 0.45 && vW.y > 0.14) {
+             float uCoord = abs(N.x) > 0.5 ? vW.z : vW.x;
+             vec2 winCell = vec2(uCoord * 4.6, vW.y * 4.2);
+             vec2 wf = fract(winCell);
+             vec2 wi = floor(winCell);
+             float frame = step(0.18, wf.x) * step(wf.x, 0.82) * step(0.22, wf.y) * step(wf.y, 0.78);
+             float rHash = hash21(wi + vMeta.y * 19.7);
+             float litProb = step(0.36, rHash);
+             float cascade = smoothstep(0.0, 1.0, (-lf.x * 1.35) - vW.y * 0.28 + 1.1);
+             vec3 winTone = rHash > 0.83 ? uAcc : (rHash > 0.58 ? uGlow : uPri);
+             float flicker = 0.82 + 0.18 * sin(uTime * 3.2 + rHash * 40.0);
+             clearLit += winTone * frame * litProb * cascade * flicker * (0.85 + bootBoost * 0.9);
+           }
+           float roofTrim = smoothstep(vMeta.x - 0.14, vMeta.x - 0.02, vW.y);
+           clearLit += mix(uPri, uGlow, 0.5) * roofTrim * (0.48 + bootBoost * 0.75);
+           float mistH = exp(-vW.y * 0.42);
+           float mistN = fbm2(vW.xz * 0.28 + vec2(uTime * 0.18, -uTime * 0.14));
+           vec3 shrouded = mix(uBg * 0.85, uBg * 1.65 + uSec * 0.10, mistN * mistH) + uSec * fr * 0.12 * (1.0 - mistH * 0.5);
+           vec3 col = mix(shrouded, clearLit, reveal);
+           float beamCore = exp(-lf.y * 9.0);
+           float beamBand = exp(-lf.y * 2.1);
+           float scanUp = 0.55 + 0.45 * sin(vW.y * 16.0 - uTime * 24.0 + vW.x * 2.0);
+           col += uGlow * beamBand * (0.95 + 0.45 * scanUp) + vec3(1.0, 0.99, 0.97) * beamCore * 1.45;
+           float distFade = exp(-dot(vW.xz, vW.xz) * 0.0016);
+           o = vec4(mix(uBg * 0.78, col, distFade), 1.0);
+         }`
+      );
+      const cityFogProg = link(
+        `#version 300 es
+         precision highp float;
+         in vec3 aPos; in vec3 aNorm;
+         uniform mat4 uVp; uniform float uLayerY;
+         out vec3 vW;
+         void main(){ vW = vec3(aPos.x, uLayerY, aPos.z); gl_Position = uVp * vec4(vW, 1.0); }`,
+        `#version 300 es
+         precision highp float;
+         in vec3 vW;
+         uniform float uTime, uProg, uMode, uLayerY, uDensity;
+         uniform vec3 uBg, uPri, uSec, uGlow;
+         out vec4 o;
+         ${cityLaserGlsl}
+         void main(){
+           vec2 xz = vW.xz;
+           float r2 = dot(xz, xz);
+           if (r2 > 960.0) discard;
+           vec2 lf = evalCityLaser(xz, uProg, uTime, uMode);
+           vec2 drift = vec2(uTime * (0.28 + uLayerY * 0.05), -uTime * 0.19 + uLayerY * 1.7);
+           float n1 = fbm2(xz * 0.24 + drift);
+           float n2 = fbm2(xz * 0.58 - drift * 1.35 + n1 * 1.25);
+           float cloud = smoothstep(0.26, 0.82, n1 * 0.62 + n2 * 0.38);
+           float perturb = (n2 - 0.5) * 1.65;
+           float fogMask = smoothstep(-0.35, 1.85, lf.x + perturb);
+           float burnEdge = exp(-lf.y * 1.75) * (0.45 + 0.85 * n2);
+           float radial = exp(-r2 * 0.0022);
+           float alpha = clamp((cloud * fogMask * uDensity + burnEdge * 0.36) * radial, 0.0, 0.78);
+           if (alpha < 0.008) discard;
+           vec3 darkMist = mix(uBg * 0.92, uBg * 1.85 + uSec * 0.18 + uPri * 0.08, n1);
+           vec3 litMist = mix(uGlow, vec3(1.0, 0.99, 0.97), exp(-lf.y * 5.0));
+           vec3 col = mix(darkMist, litMist, clamp(burnEdge * 1.25, 0.0, 1.0));
+           o = vec4(col, alpha);
+         }`
+      );
+      const mkCityVao = (prog, arr) => {
+        if (!prog) return null;
+        const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+        const pL = gl.getAttribLocation(prog, "aPos"), nL = gl.getAttribLocation(prog, "aNorm"), mL = gl.getAttribLocation(prog, "aMeta");
+        if (pL >= 0) { gl.enableVertexAttribArray(pL); gl.vertexAttribPointer(pL, 3, gl.FLOAT, false, 32, 0); }
+        if (nL >= 0) { gl.enableVertexAttribArray(nL); gl.vertexAttribPointer(nL, 3, gl.FLOAT, false, 32, 12); }
+        if (mL >= 0) { gl.enableVertexAttribArray(mL); gl.vertexAttribPointer(mL, 2, gl.FLOAT, false, 32, 24); }
+        gl.bindVertexArray(null); return { vao, count: arr.length / 8 };
+      };
+      const cubeFaces = [[[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],[[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]],[[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],[[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]],[[1,0,0],[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]]],[[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]]];
+      const pushCityBox = (out, cx, cy, cz, sx, sy, sz, topY, seed, rotY = 0) => {
+        const cY = Math.cos(rotY), sY = Math.sin(rotY);
+        for (const [n, fv] of cubeFaces) {
+          const rnx = n[0] * cY + n[2] * sY, rnz = -n[0] * sY + n[2] * cY;
+          for (const p0 of [fv[0], fv[1], fv[2], fv[0], fv[2], fv[3]]) {
+            const lx = p0[0] * sx, ly = p0[1] * sy, lz = p0[2] * sz;
+            out.push(cx + lx * cY + lz * sY, cy + ly, cz - lx * sY + lz * cY, rnx, n[1], rnz, topY, seed);
+          }
+        }
+      };
+      const buildProceduralCity = (styleIdx) => {
+        let s = 1337 + styleIdx * 7919;
+        const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+        const v = [], landmarks = [];
+        if (styleIdx === 0) {
+          for (const [lx, lz, hMain] of [[-1.35, -1.15, 5.8], [1.45, 1.15, 5.2]]) {
+            pushCityBox(v, lx, 0.45, lz, 1.55, 0.9, 1.55, hMain + 1.1, rnd());
+            pushCityBox(v, lx, hMain * 0.5 + 0.3, lz, 1.08, hMain, 1.08, hMain + 1.1, rnd());
+            pushCityBox(v, lx, hMain + 0.55, lz, 0.62, 0.72, 0.62, hMain + 1.1, rnd());
+            pushCityBox(v, lx, hMain + 1.25, lz, 0.09, 0.85, 0.09, hMain + 1.6, rnd());
+            landmarks.push([lx, hMain + 1.4, lz, "CORE-TWIN"]);
+          }
+        } else if (styleIdx === 1) {
+          const hubs = [[-2.4, -1.6, 5.4], [2.3, -1.4, 5.9], [0.1, 2.2, 5.1], [-2.8, 2.5, 4.4], [2.9, 2.4, 4.6]];
+          hubs.forEach(([lx, lz, hM], idx) => {
+            const sd = rnd();
+            pushCityBox(v, lx, hM * 0.5, lz, 1.32, hM, 1.24, hM + 0.9, sd, 0.12 * (idx % 2 ? 1 : -1));
+            pushCityBox(v, lx + 0.15, hM + 0.38, lz, 0.68, 0.76, 0.68, hM + 0.9, sd);
+            pushCityBox(v, lx + 0.15, hM + 1.05, lz, 0.08, 0.75, 0.08, hM + 1.4, sd);
+            if (idx < 3) landmarks.push([lx, hM + 1.1, lz, `NEON-0${idx + 1}`]);
+          });
+          pushCityBox(v, -0.05, 2.85, -1.5, 4.8, 0.22, 0.42, 3.1, 0.77);
+          pushCityBox(v, 1.2, 2.35, 0.4, 0.38, 0.20, 3.9, 2.6, 0.41, 0.56);
+          pushCityBox(v, -1.35, 3.35, 0.3, 0.36, 0.18, 3.9, 3.6, 0.63, -0.58);
+        } else {
+          for (let tier = 0; tier < 5; tier++) {
+            const th = 1.28, cy = 0.64 + tier * 1.18, wT = 1.65 - tier * 0.24;
+            pushCityBox(v, 0, cy, 0, wT, th, wT, 6.8, 0.5 + tier * 0.1, tier * 0.32);
+          }
+          pushCityBox(v, 0, 6.55, 0, 0.12, 1.15, 0.12, 7.1, 0.95);
+          landmarks.push([0, 7.0, 0, "ECO-SPIRE"]);
+        }
+        for (let gx = -6; gx <= 6; gx++) {
+          for (let gz = -5; gz <= 5; gz++) {
+            const bx = gx * 2.6 + (rnd() - 0.5) * 0.55;
+            const bz = gz * 2.6 + (rnd() - 0.5) * 0.55;
+            const rCenter = Math.hypot(bx, bz);
+            if (styleIdx === 0 && (Math.abs(bx) < 0.95 || Math.abs(bz) < 0.95) && rCenter > 2.4) continue;
+            if (styleIdx === 0 && rCenter < 2.35) continue;
+            if (styleIdx === 1 && rCenter < 3.6) continue;
+            if (styleIdx === 2 && (rCenter < 2.4 || Math.abs(rCenter - 4.8) < 0.65 || Math.abs(rCenter - 9.6) < 0.65)) continue;
+            const distFactor = Math.max(0.22, 1.0 - rCenter / 19.5);
+            const h = (0.75 + Math.pow(rnd(), 1.45) * 3.95) * (0.45 + 0.78 * distFactor);
+            const bw = 0.72 + rnd() * 0.78, bd = 0.72 + rnd() * 0.78;
+            const seed = rnd();
+            const rot = styleIdx === 2 ? Math.atan2(bz, bx) : 0;
+            pushCityBox(v, bx, h * 0.5, bz, bw, h, bd, h, seed, rot);
+            if (h > 2.15) {
+              const h2 = 0.42 + rnd() * 0.75;
+              pushCityBox(v, bx, h + h2 * 0.5, bz, bw * 0.62, h2, bd * 0.62, h + h2, seed, rot);
+              if (rnd() > 0.52) pushCityBox(v, bx, h + h2 + 0.35, bz, 0.06, 0.7, 0.06, h + h2 + 0.7, seed, 0);
+              if (landmarks.length < 4 && rCenter > 3.5 && rCenter < 10.5 && h > 3.1) {
+                landmarks.push([bx, h + h2 + 0.5, bz, `SECTOR-0${landmarks.length + 1}`]);
+              }
+            }
+          }
+        }
+        return { prim: mkCityVao(cityBldgProg, v), landmarks };
+      };
       const R = 36;
+      const quadArr = [-R,0,-R,0,1,0, -R,0,R,0,1,0, R,0,R,0,1,0, -R,0,-R,0,1,0, R,0,R,0,1,0, R,0,-R,0,1,0];
       _sharedAssemblyGl = {
-        canvas: c, gl, floorProg, meshProg,
-        floorPrim: mkVao(floorProg, [-R,0,-R,0,1,0, -R,0,R,0,1,0, R,0,R,0,1,0, -R,0,-R,0,1,0, R,0,R,0,1,0, R,0,-R,0,1,0]),
+        canvas: c, gl, floorProg, meshProg, cityFloorProg, cityBldgProg, cityFogProg,
+        floorPrim: mkVao(floorProg, quadArr),
+        cityFloorPrim: cityFloorProg ? mkVao(cityFloorProg, quadArr) : null,
+        cityFogPrim: cityFogProg ? mkVao(cityFogProg, quadArr) : null,
+        cities: cityBldgProg ? [buildProceduralCity(0), buildProceduralCity(1), buildProceduralCity(2)] : [],
         boxPrim: mkVao(meshProg, boxV), cylPrim: mkVao(meshProg, cylV), ringPrim: mkVao(meshProg, ringV),
       };
       return _sharedAssemblyGl;
@@ -3343,7 +3645,255 @@
       return new Float32Array([xx*d,xy*d,xz*d,0, ux*len,uy*len,uz*len,0, (xx*uy-xy*ux)*d,(xy*uz-xz*uy)*d,(xz*ux-xx*uz)*d,0, (a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,1]);
     }
 
+    function sampleCityLaserCurves3D(p, t, modeIdx) {
+      const curves = [];
+      if (modeIdx === 0) {
+        const pts = [];
+        const front = -17.2 + p * 35.5;
+        for (let i = 0; i <= 72; i++) {
+          const v = -18.0 + (i / 72) * 36.0;
+          const wig = 2.85 * Math.sin(v * 0.23 + t * 1.35) + 1.42 * Math.sin(v * 0.53 - t * 2.15 + 1.2) + 0.68 * Math.sin(v * 1.19 + t * 3.5 - 0.7) + 0.32 * Math.sin(v * 2.55 - t * 5.4);
+          const u = front + wig;
+          pts.push([u * 0.76 - v * 0.65, 0.55 + 0.35 * Math.sin(v * 0.6 + t * 3.2), u * 0.65 + v * 0.76]);
+        }
+        curves.push(pts);
+      } else if (modeIdx === 1) {
+        const ptsA = [], ptsB = [];
+        const front = -16.8 + p * 35.0;
+        for (let i = 0; i <= 72; i++) {
+          const v = -18.0 + (i / 72) * 36.0;
+          const wA = 2.45 * Math.sin(v * 0.27 - t * 1.85) + 1.48 * Math.cos(v * 0.61 + t * 2.65) + 0.78 * Math.sin(v * 1.43 - t * 4.6) + 0.35 * Math.cos(v * 3.1 + t * 7.2);
+          const wB = wA + 1.72 * Math.sin(v * 0.43 + t * 2.9 + 2.1) + 0.62 * Math.cos(v * 1.85 - t * 5.4);
+          const uA = front + wA, uB = front - 1.45 + wB;
+          ptsA.push([uA * 0.32 + v * 0.947, 0.65 + 0.38 * Math.sin(v * 0.8 - t * 4.0), uA * 0.947 - v * 0.32]);
+          ptsB.push([uB * 0.32 + v * 0.947, 0.50 + 0.32 * Math.cos(v * 0.7 + t * 3.6), uB * 0.947 - v * 0.32]);
+        }
+        curves.push(ptsA, ptsB);
+      } else {
+        const pts = [];
+        const frontR = Math.max(0.4, -1.0 + p * 23.8);
+        for (let i = 0; i <= 84; i++) {
+          const ang = (i / 84) * Math.PI * 2;
+          const wig = 2.18 * Math.sin(ang * 3.0 + t * 1.55 + frontR * 0.16) + 1.28 * Math.cos(ang * 5.0 - t * 2.35) + 0.74 * Math.sin(ang * 8.0 + t * 3.7 - frontR * 0.24) + 0.35 * Math.cos(ang * 13.0 - t * 5.9);
+          const r = Math.max(0.25, frontR + wig);
+          pts.push([Math.cos(ang) * r, 0.58 + 0.28 * Math.sin(ang * 6.0 + t * 3.0), Math.sin(ang) * r]);
+        }
+        curves.push(pts);
+      }
+      return curves;
+    }
+
+    function evalCitySignedDistJS(x, z, p, t, modeIdx) {
+      if (modeIdx === 0) {
+        const u = x * 0.76 + z * 0.65, v = -x * 0.65 + z * 0.76;
+        const wig = 2.85 * Math.sin(v * 0.23 + t * 1.35) + 1.42 * Math.sin(v * 0.53 - t * 2.15 + 1.2) + 0.68 * Math.sin(v * 1.19 + t * 3.5 - 0.7) + 0.32 * Math.sin(v * 2.55 - t * 5.4);
+        return u - (-17.2 + p * 35.5 + wig);
+      }
+      if (modeIdx === 1) {
+        const u = x * 0.32 + z * 0.947, v = x * 0.947 - z * 0.32;
+        const wA = 2.45 * Math.sin(v * 0.27 - t * 1.85) + 1.48 * Math.cos(v * 0.61 + t * 2.65) + 0.78 * Math.sin(v * 1.43 - t * 4.6) + 0.35 * Math.cos(v * 3.1 + t * 7.2);
+        return u - (-16.8 + p * 35.0 + wA);
+      }
+      const r = Math.hypot(x, z), ang = Math.atan2(z, x);
+      const wig = 2.18 * Math.sin(ang * 3.0 + t * 1.55 + r * 0.16) + 1.28 * Math.cos(ang * 5.0 - t * 2.35) + 0.74 * Math.sin(ang * 8.0 + t * 3.7 - r * 0.24) + 0.35 * Math.cos(ang * 13.0 - t * 5.9);
+      return r - (-1.0 + p * 23.8 + wig);
+    }
+
+    function drawCityFogLaserFrame(ctx2d, w, h, spec, p, elapsed, sparks, loopMode = false) {
+      const domKey = String(spec.domain || "city-rift");
+      const modeIdx = domKey === "city-arc" ? 1 : (domKey === "city-vortex" ? 2 : 0);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pw = Math.max(2, Math.floor(w * dpr)), ph = Math.max(2, Math.floor(h * dpr));
+      const punchT = (!loopMode && p > 0.80) ? Math.pow((p - 0.80) / 0.20, 2.2) : 0;
+      const baseYaw = modeIdx === 0 ? -0.68 : (modeIdx === 1 ? 0.42 : -0.35);
+      const yaw = loopMode ? (baseYaw + elapsed * 0.28) : (baseYaw + p * 1.18);
+      const pitch = loopMode ? 0.52 : (0.66 - p * 0.22 - punchT * 0.12);
+      const dist = loopMode ? 15.6 : (19.2 - p * 5.2 - punchT * 6.2);
+      const ty = loopMode ? 1.45 : (1.55 + punchT * 1.15);
+      const fov = ((loopMode ? 48 : 47 + 18 * punchT) * Math.PI) / 180;
+      const eye = [Math.cos(pitch) * Math.sin(yaw) * dist, Math.max(1.2, ty + Math.sin(pitch) * dist), Math.cos(pitch) * Math.cos(yaw) * dist];
+      const vp = mat4Mul(mat4Perspective(fov, w / h, 0.25, 160), mat4LookAt(eye, [0, ty, 0], [0, 1, 0]));
+
+      const glEng = getStandaloneAssemblyGl();
+      let landmarks = [];
+      if (glEng && glEng.cityFloorProg && glEng.cityBldgProg && glEng.cityFogProg && glEng.cities[modeIdx]) {
+        const { gl, canvas, cityFloorProg, cityBldgProg, cityFogProg, cityFloorPrim, cityFogPrim, cities } = glEng;
+        if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+        const cityEntry = cities[modeIdx];
+        landmarks = cityEntry.landmarks || [];
+        const bg = hexRgb3(spec.palette.bg), pri = hexRgb3(spec.palette.primary), sec = hexRgb3(spec.palette.secondary), acc = hexRgb3(spec.palette.accent), glow = hexRgb3(spec.palette.glow);
+        gl.viewport(0, 0, pw, ph);
+        gl.depthMask(true);
+        gl.clearColor(bg[0], bg[1], bg[2], 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+
+        gl.useProgram(cityFloorProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(cityFloorProg, "uVp"), false, vp);
+        gl.uniform1f(gl.getUniformLocation(cityFloorProg, "uTime"), elapsed);
+        gl.uniform1f(gl.getUniformLocation(cityFloorProg, "uProg"), p);
+        gl.uniform1f(gl.getUniformLocation(cityFloorProg, "uMode"), modeIdx);
+        gl.uniform3fv(gl.getUniformLocation(cityFloorProg, "uBg"), bg);
+        gl.uniform3fv(gl.getUniformLocation(cityFloorProg, "uPri"), pri);
+        gl.uniform3fv(gl.getUniformLocation(cityFloorProg, "uSec"), sec);
+        gl.uniform3fv(gl.getUniformLocation(cityFloorProg, "uAcc"), acc);
+        gl.uniform3fv(gl.getUniformLocation(cityFloorProg, "uGlow"), glow);
+        gl.bindVertexArray(cityFloorPrim.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, cityFloorPrim.count);
+
+        gl.useProgram(cityBldgProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(cityBldgProg, "uVp"), false, vp);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uEye"), eye);
+        gl.uniform1f(gl.getUniformLocation(cityBldgProg, "uTime"), elapsed);
+        gl.uniform1f(gl.getUniformLocation(cityBldgProg, "uProg"), p);
+        gl.uniform1f(gl.getUniformLocation(cityBldgProg, "uMode"), modeIdx);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uBg"), bg);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uPri"), pri);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uSec"), sec);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uAcc"), acc);
+        gl.uniform3fv(gl.getUniformLocation(cityBldgProg, "uGlow"), glow);
+        gl.bindVertexArray(cityEntry.prim.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, cityEntry.prim.count);
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.useProgram(cityFogProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(cityFogProg, "uVp"), false, vp);
+        gl.uniform1f(gl.getUniformLocation(cityFogProg, "uTime"), elapsed);
+        gl.uniform1f(gl.getUniformLocation(cityFogProg, "uProg"), p);
+        gl.uniform1f(gl.getUniformLocation(cityFogProg, "uMode"), modeIdx);
+        gl.uniform3fv(gl.getUniformLocation(cityFogProg, "uBg"), bg);
+        gl.uniform3fv(gl.getUniformLocation(cityFogProg, "uPri"), pri);
+        gl.uniform3fv(gl.getUniformLocation(cityFogProg, "uSec"), sec);
+        gl.uniform3fv(gl.getUniformLocation(cityFogProg, "uGlow"), glow);
+        const uLY = gl.getUniformLocation(cityFogProg, "uLayerY");
+        const uDen = gl.getUniformLocation(cityFogProg, "uDensity");
+        gl.bindVertexArray(cityFogPrim.vao);
+        for (const [ly, den] of [[0.42, 0.56], [1.18, 0.50], [2.05, 0.42], [3.05, 0.32]]) {
+          gl.uniform1f(uLY, ly);
+          gl.uniform1f(uDen, den);
+          gl.drawArrays(gl.TRIANGLES, 0, cityFogPrim.count);
+        }
+        gl.depthMask(true);
+        gl.bindVertexArray(null);
+        gl.flush();
+        ctx2d.drawImage(canvas, 0, 0, w, h);
+      } else {
+        ctx2d.fillStyle = spec.palette.bg || "#030918";
+        ctx2d.fillRect(0, 0, w, h);
+      }
+
+      const curves = sampleCityLaserCurves3D(p, elapsed, modeIdx);
+      ctx2d.save();
+      ctx2d.globalCompositeOperation = "lighter";
+      ctx2d.lineCap = "round";
+      ctx2d.lineJoin = "round";
+      curves.forEach((pts3, cIdx) => {
+        const scr = pts3.map((pt) => projectPoint(vp, pt[0], pt[1], pt[2], w, h));
+        const strokeRibbon = (widthPx, colorStr) => {
+          ctx2d.strokeStyle = colorStr;
+          ctx2d.lineWidth = widthPx;
+          ctx2d.beginPath();
+          let started = false;
+          for (let i = 0; i < scr.length; i++) {
+            const sp = scr[i];
+            if (!sp || sp.sx < -120 || sp.sx > w + 120 || sp.sy < -120 || sp.sy > h + 120) { started = false; continue; }
+            if (!started) { ctx2d.moveTo(sp.sx, sp.sy); started = true; } else ctx2d.lineTo(sp.sx, sp.sy);
+          }
+          ctx2d.stroke();
+        };
+        const mainCol = cIdx === 1 ? spec.palette.secondary : spec.palette.primary;
+        strokeRibbon(loopMode ? 12 : 20, mainCol + "28");
+        strokeRibbon(loopMode ? 5.5 : 9, spec.palette.glow + "88");
+        strokeRibbon(loopMode ? 1.8 : 2.8, "#ffffff");
+
+        ctx2d.strokeStyle = spec.palette.glow + "cc";
+        ctx2d.lineWidth = loopMode ? 1.0 : 1.4;
+        for (let i = 4; i < scr.length - 4; i += 6) {
+          const a = scr[i], b = scr[i + 3];
+          if (!a || !b) continue;
+          const jx = (a.sx + b.sx) * 0.5 + Math.sin(elapsed * 19.0 + i * 3.7) * (loopMode ? 7 : 13);
+          const jy = (a.sy + b.sy) * 0.5 + Math.cos(elapsed * 23.0 + i * 2.3) * (loopMode ? 6 : 11);
+          ctx2d.beginPath();
+          ctx2d.moveTo(a.sx, a.sy); ctx2d.lineTo(jx, jy); ctx2d.lineTo(b.sx, b.sy);
+          ctx2d.stroke();
+        }
+
+        const maxSparks = loopMode ? 55 : 150;
+        if (sparks.length < maxSparks && p < 0.96) {
+          for (let k = 0; k < (loopMode ? 2 : 5); k++) {
+            const pick = pts3[Math.floor(Math.random() * pts3.length)];
+            if (pick && Math.hypot(pick[0], pick[2]) < 17.5) {
+              sparks.push({
+                x: pick[0] + (Math.random() - 0.5) * 0.6,
+                y: pick[1] + Math.random() * 1.4,
+                z: pick[2] + (Math.random() - 0.5) * 0.6,
+                vx: (Math.random() - 0.5) * 1.8,
+                vy: 1.6 + Math.random() * 3.2,
+                vz: (Math.random() - 0.5) * 1.8,
+                r: 2.5 + Math.random() * 5.5,
+                isMist: Math.random() < 0.52,
+                life: 0,
+                maxLife: 0.48 + Math.random() * 0.42,
+              });
+            }
+          }
+        }
+      });
+
+      for (let s = sparks.length - 1; s >= 0; s--) {
+        const sp = sparks[s];
+        sp.life += 0.016;
+        const maxL = sp.maxLife || 0.65;
+        if (sp.life >= maxL) { sparks.splice(s, 1); continue; }
+        sp.x += sp.vx * 0.016; sp.y += sp.vy * 0.016; sp.z += sp.vz * 0.016;
+        const pt = projectPoint(vp, sp.x, sp.y, sp.z, w, h);
+        if (!pt) continue;
+        const fade = 1.0 - sp.life / maxL;
+        if (sp.isMist) {
+          const rad = (sp.r || 4) * (1.2 + sp.life * 2.4) * (loopMode ? 0.7 : 1.15);
+          const g = ctx2d.createRadialGradient(pt.sx, pt.sy, 0.5, pt.sx, pt.sy, rad);
+          g.addColorStop(0, spec.palette.glow + "44");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx2d.fillStyle = g;
+          ctx2d.beginPath(); ctx2d.arc(pt.sx, pt.sy, rad, 0, Math.PI * 2); ctx2d.fill();
+        } else {
+          ctx2d.fillStyle = fade > 0.55 ? "#ffffff" : spec.palette.glow;
+          ctx2d.globalAlpha = fade;
+          ctx2d.beginPath(); ctx2d.arc(pt.sx, pt.sy, loopMode ? 1.4 : 2.1, 0, Math.PI * 2); ctx2d.fill();
+          ctx2d.globalAlpha = 1.0;
+        }
+      }
+
+      if (!loopMode) {
+        ctx2d.globalCompositeOperation = "source-over";
+        ctx2d.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+        landmarks.forEach(([lx, ly, lz, tag]) => {
+          const sd = evalCitySignedDistJS(lx, lz, p, elapsed, modeIdx);
+          if (sd > -0.2) return;
+          const pt = projectPoint(vp, lx, ly, lz, w, h);
+          if (!pt || pt.sx < 40 || pt.sx > w - 120 || pt.sy < 60 || pt.sy > h - 80) return;
+          const pop = Math.min(1, (-sd - 0.2) * 0.8);
+          ctx2d.globalAlpha = pop * 0.9;
+          ctx2d.strokeStyle = spec.palette.glow;
+          ctx2d.lineWidth = 1.2;
+          ctx2d.strokeRect(pt.sx - 5, pt.sy - 5, 10, 10);
+          ctx2d.beginPath(); ctx2d.moveTo(pt.sx + 5, pt.sy - 5); ctx2d.lineTo(pt.sx + 18, pt.sy - 16); ctx2d.lineTo(pt.sx + 108, pt.sy - 16); ctx2d.stroke();
+          ctx2d.fillStyle = "#e0f2fe";
+          ctx2d.fillText(`${tag} · 迷雾净空`, pt.sx + 20, pt.sy - 20);
+        });
+        ctx2d.globalAlpha = 1.0;
+      }
+      ctx2d.restore();
+    }
+
     function drawCinematicAssemblyFrame(ctx2d, w, h, spec, p, elapsed, sparks, loopMode = false) {
+      if (String(spec?.domain || "").startsWith("city")) {
+        drawCityFogLaserFrame(ctx2d, w, h, spec, p, elapsed, sparks, loopMode);
+        return;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const pw = Math.floor(w * dpr), ph = Math.floor(h * dpr);
       const diveT = Math.min(1, Math.max(0, p / 0.28));
@@ -5051,27 +5601,106 @@
     }
 
     let _miniTransRaf = 0;
+    function syncQuickTransMenuUi() {
+      const btn = document.getElementById("btnQuickTrans");
+      const menu = document.getElementById("quickTransMenu");
+      if (!btn || !menu) return;
+      const cfg = state.transitionCfg || {};
+      const all = getAllTransitions();
+      const cur = all.find((x) => x.id === cfg.activeAnimationId) || all[0];
+      if (cfg.selectionMode === "city-cycle") btn.textContent = "🎬 过场：城市破雾轮播";
+      else if (cfg.selectionMode === "cycle") btn.textContent = "🎬 过场：全6套轮播";
+      else btn.textContent = `🎬 过场：${(cur?.name || "城市破雾").split("·").pop().trim().slice(0, 6)}`;
+
+      const modeItems = [
+        { mode: "city-cycle", label: "🏙️ 轮播 3 套城市激光破雾（推荐）", color: "#38bdf8" },
+        { mode: "cycle", label: "🔄 轮播全部 6 套过场动画", color: "#a855f7" },
+      ];
+      menu.innerHTML = `<div style="font-size:10px;color:#64748b;padding:3px 8px;">播放策略</div>`
+        + modeItems.map((m) => `<button type="button" class="canvas-theme-opt ${cfg.selectionMode === m.mode ? 'active' : ''}" data-qtrans-mode="${m.mode}"><span class="canvas-theme-swatch" style="background:${m.color};"></span><span>${m.label}</span></button>`).join("")
+        + `<div style="font-size:10px;color:#64748b;padding:5px 8px 2px;border-top:1px solid rgba(51,65,85,0.6);margin-top:3px;">点击立即全屏预览并锁定该特效</div>`
+        + all.map((a) => {
+          const isAct = cfg.selectionMode === "fixed" && cfg.activeAnimationId === a.id;
+          const isCity = String(a.domain || "").startsWith("city");
+          return `<button type="button" class="canvas-theme-opt ${isAct ? 'active' : ''}" data-qtrans-id="${escapeHtml(a.id)}"><span class="canvas-theme-swatch" style="background:linear-gradient(135deg,${a.palette.bg},${a.palette.primary},${a.palette.glow});"></span><span>${isCity ? '⚡ ' : '🔧 '}${escapeHtml(a.name)}</span></button>`;
+        }).join("");
+
+      menu.querySelectorAll("[data-qtrans-mode]").forEach((el) => {
+        el.onclick = async (ev) => {
+          ev.stopPropagation();
+          state.transitionCfg.version = 2;
+          state.transitionCfg.selectionMode = el.dataset.qtransMode;
+          menu.classList.remove("open");
+          syncQuickTransMenuUi();
+          try {
+            const tid = state.tenantId || "tenant-001";
+            await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, { method: "POST", body: JSON.stringify({ sceneTransitionConfig: state.transitionCfg }) });
+          } catch (_) {}
+          const sample = pickTransitionSpec(state.dashboardId);
+          playSmartAssemblyOverlay(`过场预览 · ${sample.name}`, sample, state.transitionCfg.durationMs || 3000);
+        };
+      });
+      menu.querySelectorAll("[data-qtrans-id]").forEach((el) => {
+        el.onclick = async (ev) => {
+          ev.stopPropagation();
+          const id = el.dataset.qtransId;
+          const sp = all.find((x) => x.id === id);
+          if (!sp) return;
+          state.transitionCfg.version = 2;
+          state.transitionCfg.selectionMode = "fixed";
+          state.transitionCfg.activeAnimationId = id;
+          menu.classList.remove("open");
+          syncQuickTransMenuUi();
+          try {
+            const tid = state.tenantId || "tenant-001";
+            await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, { method: "POST", body: JSON.stringify({ sceneTransitionConfig: state.transitionCfg }) });
+          } catch (_) {}
+          playSmartAssemblyOverlay(`过场预览 · ${sp.name}`, sp, state.transitionCfg.durationMs || 3000);
+        };
+      });
+    }
+    (function initQuickTransViewportControls() {
+      const btn = document.getElementById("btnQuickTrans");
+      const menu = document.getElementById("quickTransMenu");
+      const wrap = document.getElementById("quickTransWrap");
+      if (btn && menu) {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          syncQuickTransMenuUi();
+          menu.classList.toggle("open");
+        });
+        document.addEventListener("click", (ev) => {
+          if (wrap && !wrap.contains(ev.target)) menu.classList.remove("open");
+        });
+      }
+      syncQuickTransMenuUi();
+    })();
+
     function renderTransitionSettingsGrid() {
       cancelAnimationFrame(_miniTransRaf);
       const cfg = state.transitionCfg;
       document.getElementById("transEnabledChk").checked = cfg.enabled !== false;
       document.getElementById("transDurationInput").value = cfg.durationMs || 3000;
-      document.getElementById("transModeSelect").value = cfg.selectionMode || "cycle";
+      document.getElementById("transModeSelect").value = cfg.selectionMode || "city-cycle";
       const all = getAllTransitions();
       const grid = document.getElementById("transAnimGrid");
       grid.innerHTML = all.map((a) => {
         const active = cfg.activeAnimationId === a.id;
+        const isCity = String(a.domain || "").startsWith("city");
+        const detailLine = isCity
+          ? "视效：160+ 栋三维摩天楼群 · 4 层体积云雾散射 · 不规则曲率激光破雾 · 楼宇窗格与干道流光唤醒"
+          : `元素：天车 · 机械臂×${a.actors?.roboticArms||3} · 产线×${a.actors?.conveyorLines||2} · 叉车×${a.actors?.forklifts||2} · AGV×${a.actors?.agvCarts||3} · 工程师×${a.actors?.engineers||2} · 风机×${a.actors?.axialFans||4}`;
         return `<div class="entity-card" style="border-color:${active ? a.palette.primary : '#1e293b'};padding:0;overflow:hidden;">
           <div style="position:relative;height:168px;background:#040814;">
             <canvas data-mini-trans="${escapeHtml(a.id)}" style="width:100%;height:100%;display:block;"></canvas>
             <div style="position:absolute;top:8px;left:10px;display:flex;gap:6px;">
-              <span class="badge" style="color:${a.palette.glow};border-color:${a.palette.primary};background:rgba(2,6,23,0.82);">${a.builtin ? '内置 WebGL2 主题' : '自定义扩展'}</span>
+              <span class="badge" style="color:${a.palette.glow};border-color:${a.palette.primary};background:rgba(2,6,23,0.82);">${isCity ? '游戏级城市激光破雾' : (a.builtin ? '内置 WebGL2 装配' : '自定义扩展')}</span>
               ${active ? '<span class="badge" style="color:#4ade80;background:rgba(2,6,23,0.82);">★ 主选</span>' : ''}
             </div>
           </div>
           <div style="padding:12px 14px;display:flex;flex-direction:column;flex:1;">
             <div style="font-size:15px;font-weight:700;margin-bottom:4px;color:#f8fafc;">${escapeHtml(a.name)}</div>
-            <div style="font-size:11px;color:#94a3b8;line-height:1.45;flex:1;">${escapeHtml(a.subtitle)}<br/>元素：天车 · 机械臂×${a.actors?.roboticArms||3} · 产线×${a.actors?.conveyorLines||2} · 叉车×${a.actors?.forklifts||2} · AGV×${a.actors?.agvCarts||3} · 工程师×${a.actors?.engineers||2} · 风机×${a.actors?.axialFans||4}</div>
+            <div style="font-size:11px;color:#94a3b8;line-height:1.45;flex:1;">${escapeHtml(a.subtitle)}<br/>${escapeHtml(detailLine)}</div>
             <div style="display:flex;gap:6px;margin-top:12px;">
               <button class="btn-primary" data-prev-trans="${escapeHtml(a.id)}">▶ 全屏 ${(cfg.durationMs||3000)/1000}s 预览</button>
               <button class="btn-green" style="flex:1;" data-use-trans="${escapeHtml(a.id)}">设为默认</button>
@@ -5087,7 +5716,7 @@
       const tickMini = (now) => {
         if (tenantState.view !== "settings" || document.getElementById("tenantConsole").style.display === "none") return;
         const el = (now - tStart) / 1000;
-        const p = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(el * 1.1));
+        const p = 0.16 + 0.72 * ((el * 0.34) % 1.0);
         miniList.forEach((m) => {
           const r = m.cvs.getBoundingClientRect();
           if (r.width < 20 || r.height < 20) return;
@@ -5107,9 +5736,12 @@
       });
       grid.querySelectorAll("[data-use-trans]").forEach((b) => {
         b.onclick = async () => {
+          state.transitionCfg.version = 2;
           state.transitionCfg.selectionMode = "fixed";
           state.transitionCfg.activeAnimationId = b.dataset.useTrans;
+          document.getElementById("transModeSelect").value = "fixed";
           await saveTransitionCfgToServer();
+          syncQuickTransMenuUi();
           renderTransitionSettingsGrid();
         };
       });
@@ -5117,12 +5749,14 @@
         b.onclick = async () => {
           state.transitionCfg.customAnimations = (state.transitionCfg.customAnimations || []).filter((x) => x.id !== b.dataset.delTrans);
           await saveTransitionCfgToServer();
+          syncQuickTransMenuUi();
           renderTransitionSettingsGrid();
         };
       });
     }
     async function saveTransitionCfgToServer() {
       const tid = state.tenantId || "tenant-001";
+      state.transitionCfg.version = 2;
       state.transitionCfg.enabled = document.getElementById("transEnabledChk").checked;
       state.transitionCfg.durationMs = Math.max(1500, Number(document.getElementById("transDurationInput").value) || 3000);
       state.transitionCfg.selectionMode = document.getElementById("transModeSelect").value;
@@ -5130,6 +5764,7 @@
         method: "POST",
         body: JSON.stringify({ sceneTransitionConfig: state.transitionCfg }),
       });
+      syncQuickTransMenuUi();
       showToast("过场动画配置已统一保存至平台服务端属性");
     }
     async function loadAndRenderSettings() {
@@ -5140,8 +5775,9 @@
       document.getElementById("setLlmApiKey").value = kv.llm_api_key || "";
       document.getElementById("setLlmModel").value = kv.llm_model || "deepseek-chat";
       if (kv.sceneTransitionConfig && typeof kv.sceneTransitionConfig === "object") {
-        state.transitionCfg = { ...state.transitionCfg, ...kv.sceneTransitionConfig };
+        normalizeLoadedTransitionCfg(kv.sceneTransitionConfig);
       }
+      syncQuickTransMenuUi();
       renderTransitionSettingsGrid();
     }
 
@@ -5401,7 +6037,7 @@
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const elapsed = (now - tStart) / 1000;
           const p = (elapsed % 3.0) / 3.0;
-          drawSmartAssemblyFrame(ctx, rect.width, rect.height, p, elapsed, buildDraftTransitionSpecFromModal(), sparks);
+          drawCinematicAssemblyFrame(ctx, rect.width, rect.height, buildDraftTransitionSpecFromModal(), p, elapsed, sparks, true);
         }
         _addTransPreviewRaf = requestAnimationFrame(loop);
       };
@@ -5410,6 +6046,7 @@
     document.getElementById("btnConfirmAddTrans").onclick = async () => {
       const newItem = buildDraftTransitionSpecFromModal();
       if (!newItem.name) { showToast("请输入过场动画名称", true); return; }
+      state.transitionCfg.version = 2;
       state.transitionCfg.customAnimations = [...(state.transitionCfg.customAnimations || []), newItem];
       state.transitionCfg.activeAnimationId = newItem.id;
       closeAddTransModal();
@@ -5448,7 +6085,8 @@
       sessionStorage.setItem("3dngx_session", JSON.stringify(session));
       const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(state.tenantId)}/values/attributes/SERVER_SCOPE?keys=sceneTransitionConfig`);
       const hit = (attrs || []).find((a) => a.key === "sceneTransitionConfig");
-      if (hit && hit.value && typeof hit.value === "object") state.transitionCfg = { ...state.transitionCfg, ...hit.value };
+      if (hit && hit.value && typeof hit.value === "object") normalizeLoadedTransitionCfg(hit.value);
+      syncQuickTransMenuUi();
       if (state.role === "TENANT_ADMIN") {
         const initialView = window.location.pathname === "/templates" ? "templates" : window.location.pathname === "/settings" ? "settings" : "customers";
         await openTenantConsole(initialView);
