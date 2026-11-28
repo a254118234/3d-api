@@ -862,6 +862,7 @@
             <button data-pipe-look="solid" style="padding:3px 9px;font-size:11px;background:#0284c7;color:#f8fafc;">实体</button>
             <button data-pipe-look="glass" style="padding:3px 9px;font-size:11px;background:transparent;color:#94a3b8;">透明</button>
             <button data-pipe-look="cut" style="padding:3px 9px;font-size:11px;background:transparent;color:#94a3b8;">剖面</button>
+            <button id="btnTogglePipeFlow" style="padding:3px 9px;font-size:11px;background:rgba(16,185,129,0.22);border:1px solid #10b981;color:#6ee7b7;margin-left:2px;">⇢ 水流</button>
           </div>
           <button id="btnExitIsolate" style="display:none;background:rgba(242,140,40,0.24);border:1px solid #f28c28;color:#fdba74;font-weight:600;">✕ 退出隔离</button>
           <button id="btnTogglePipes" style="display:none;background:rgba(15,23,42,0.86);border:1px solid rgba(56,189,248,0.55);color:#e0f2fe;padding:4px 10px;border-radius:999px;font-size:11px;cursor:pointer;backdrop-filter:blur(8px);">🔵🟠 室外管网：显示</button>
@@ -1009,7 +1010,8 @@
           uniform vec4 uBaseColor; uniform vec3 uEmissive;
           uniform sampler2D uTex; uniform float uHasTex;
           uniform vec3 uEyePos; uniform float uRoughness;
-          uniform float uTime; uniform float uIsPipe;
+          uniform float uTime; uniform float uFlowMode;
+          uniform float uPipeLen; uniform float uFlowPhase;
           out vec4 outColor;
           void main() {
             vec3 n = normalize(vNorm);
@@ -1027,11 +1029,21 @@
             float spec = pow(max(dot(n, H), 0.0), shininess) * (1.0 - clamp(uRoughness, 0.0, 0.95)) * 0.55;
             vec3 lit = albedo * (hemi * 0.62 + vec3(1.02, 0.98, 0.92) * dSun * 0.72 + vec3(0.52, 0.66, 0.85) * dFill * 0.26) * ao + vec3(spec);
             vec3 emis = uEmissive;
-            if (uIsPipe > 0.5) {
-              float flow = 0.5 + 0.5 * sin(vUv.y * 6.5 - uTime * 3.8);
-              emis += uBaseColor.rgb * (0.14 + 0.22 * flow);
+            float outAlpha = uBaseColor.a;
+            if (uFlowMode > 0.5) {
+              float s = uFlowMode < 1.5 ? (vUv.x * uPipeLen) : (vUv.y * 2.2);
+              float circ = uFlowMode < 1.5 ? vUv.y : vUv.x;
+              float lat = abs(fract(circ * 3.0) - 0.5) * 2.0;
+              float period = 0.52;
+              float p = fract((s + lat * 0.14 - uFlowPhase) / period);
+              float band = 1.0 - smoothstep(0.08, 0.19, abs(p - 0.5));
+              float chev = band * (1.0 - smoothstep(0.68, 0.92, lat));
+              float wave = 0.5 + 0.5 * sin((s - uFlowPhase) * 8.5);
+              lit = mix(lit, vec3(1.0, 0.99, 0.94), chev * 0.84);
+              emis += uBaseColor.rgb * (0.10 + 0.24 * wave) + vec3(0.80, 0.95, 1.0) * (chev * 0.72);
+              outAlpha = max(outAlpha, chev * 0.92);
             }
-            outColor = vec4(lit + emis, uBaseColor.a);
+            outColor = vec4(lit + emis, outAlpha);
           }`;
         const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
@@ -1048,7 +1060,9 @@
         this.uEyePos = gl.getUniformLocation(prog, "uEyePos");
         this.uRoughness = gl.getUniformLocation(prog, "uRoughness");
         this.uTime = gl.getUniformLocation(prog, "uTime");
-        this.uIsPipe = gl.getUniformLocation(prog, "uIsPipe");
+        this.uFlowMode = gl.getUniformLocation(prog, "uFlowMode");
+        this.uPipeLen = gl.getUniformLocation(prog, "uPipeLen");
+        this.uFlowPhase = gl.getUniformLocation(prog, "uFlowPhase");
         this.aPos = gl.getAttribLocation(prog, "aPos");
         this.aNorm = gl.getAttribLocation(prog, "aNorm");
         this.aUv = gl.getAttribLocation(prog, "aUv");
@@ -1160,22 +1174,42 @@
             }
             gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
             const pAcc = gltf.accessors[prim.attributes.POSITION];
-            prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, emissive, glTex, min: pAcc.min || [0,0,0], max: pAcc.max || [0,0,0] });
+            const uAcc = prim.attributes.TEXCOORD_0 !== undefined ? gltf.accessors[prim.attributes.TEXCOORD_0] : null;
+            const pMin = pAcc.min || [0,0,0], pMax = pAcc.max || [0,0,0];
+            const primSpan = Math.max(0.65, Math.hypot(pMax[0] - pMin[0], pMax[1] - pMin[1], pMax[2] - pMin[2]));
+            const uvMaxV = uAcc?.max?.[1] ?? 1.0;
+            const matName = mat?.name || "";
+            prims.push({ vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, emissive, glTex, min: pMin, max: pMax, primSpan, uvMaxV, matName });
           }
           meshCache.set(meshIdx, prims); return prims;
+        };
+        const branchUnitByPipe = {
+          "L-109": 0, "L-120": 0,
+          "L-108": 1, "L-112": 1,
+          "L-107": 2, "L-113": 2,
+          "L-106": 3, "L-114": 3,
+          "L-110": 4, "L-115": 4,
+          "L-104": 5, "L-116": 5,
+          "L-103": 6, "L-117": 6,
+          "L-102": 7, "L-118": 7,
+          "L-101-4": 8, "L-119": 8,
         };
         const fanWorldCenters = new Map();
         const visit = (nodeIdx, parentMat, anc = {}) => {
           const node = gltf.nodes[nodeIdx]; if (!node) return;
+          const nm = node.name || "";
+          // Hide GLB built-in static *_flow cone sleeves per hvac-3d-showcase §6.3
+          if (/_flow(_\d+)?$/i.test(nm)) return;
           const local = node.matrix ? new Float32Array(node.matrix) : this._mat4FromTRS(node.translation, node.rotation, node.scale);
           const world = mat4Mul(parentMat, local);
-          const nm = node.name || "";
           let equipKey = anc.equipKey || null;
           let chillerUnitIdx = anc.chillerUnitIdx ?? -1;
           let fanGroupKey = anc.fanGroupKey || null;
           let fanUnitIdx = anc.fanUnitIdx ?? -1;
           let ledUnitIdx = anc.ledUnitIdx ?? -1;
           let isPipeBranch = Boolean(anc.isPipeBranch);
+          let pipeBranchName = anc.pipeBranchName || null;
+          let pipeUnitIdx = anc.pipeUnitIdx ?? -1;
           if (/^[1-9]$/.test(nm) || nm.startsWith("立式管道离心泵") || nm.startsWith("PLC控制柜") || nm.startsWith("Bldg_")) {
             equipKey = nm;
             if (/^[1-9]$/.test(nm)) chillerUnitIdx = parseInt(nm, 10) - 1;
@@ -1192,23 +1226,40 @@
           let pipeMedium = anc.pipeMedium || null;
           if (/^(Pipe_|L-\d+)/.test(nm)) {
             isPipeBranch = true;
-            pipeMedium = /^L-10[2468]|^L-20[2468]|Supply|供水|出水/i.test(nm) ? "supply" : "return";
+            const mLine = /^(L-\d+(?:-\d+)?)/.exec(nm);
+            if (mLine) {
+              pipeBranchName = mLine[1];
+              const baseLine = pipeBranchName.split("-").slice(0, 2).join("-");
+              if (branchUnitByPipe[pipeBranchName] !== undefined) pipeUnitIdx = branchUnitByPipe[pipeBranchName];
+              else if (branchUnitByPipe[baseLine] !== undefined) pipeUnitIdx = branchUnitByPipe[baseLine];
+              // L-111..L-120 are conditioned water outlet/supply pipes (#C8312C red); L-101..L-110, L-121, L-122 are return pipes (#3E7CA6 blue)
+              pipeMedium = /^L-1(1[1-9]|20)\b/.test(baseLine) ? "supply" : "return";
+            } else {
+              pipeMedium = /Supply|供水|出水/i.test(nm) ? "supply" : "return";
+            }
           } else if (/弯头|三通|法兰|变径/.test(nm) && !equipKey) {
             isPipeBranch = true;
-            if (!pipeMedium) pipeMedium = "return";
+            if (!pipeMedium) pipeMedium = /^三通_(9|1[0-7])$/.test(nm) ? "supply" : "return";
           }
           if (node.mesh !== undefined) {
             const pickKey = equipKey || nm;
             for (const pr of getMeshPrims(node.mesh)) {
               let bc = pr.baseColor;
-              if (pipeMedium && !(nm.startsWith("XV-") || nm.startsWith("V-") || nm.startsWith("PI-"))) {
+              let effMedium = pipeMedium;
+              let flowMode = 0;
+              if (nm.startsWith("Pipe_")) {
+                if (/supply/i.test(pr.matName)) { effMedium = "supply"; bc = [0.784, 0.192, 0.173, 1.0]; flowMode = 2; }
+                else if (/return/i.test(pr.matName)) { effMedium = "return"; bc = [0.243, 0.486, 0.651, 1.0]; flowMode = 2; }
+                else if (pr.uvMaxV > 2.0) { flowMode = 2; }
+              } else if (effMedium && !(nm.startsWith("XV-") || nm.startsWith("V-") || nm.startsWith("PI-"))) {
                 const maxC = Math.max(bc[0], bc[1], bc[2]);
                 const minC = Math.min(bc[0], bc[1], bc[2]);
                 if (maxC >= 0.06 && (maxC === 0 || (maxC - minC) / maxC < 0.22)) {
-                  bc = pipeMedium === "supply" ? [0.784, 0.192, 0.173, bc[3]] : [0.243, 0.486, 0.651, bc[3]];
+                  bc = effMedium === "supply" ? [0.784, 0.192, 0.173, bc[3]] : [0.243, 0.486, 0.651, bc[3]];
                 }
+                if (/_pipe(_\d+)?$/i.test(nm)) flowMode = 1;
               }
-              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, chillerUnitIdx, isFanRim, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium });
+              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, chillerUnitIdx, isFanRim, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium: effMedium, flowMode, pipeLen: pr.primSpan, pipeUnitIdx });
               totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
@@ -1220,7 +1271,7 @@
               }
             }
           }
-          const nextAnc = { equipKey, chillerUnitIdx, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium };
+          const nextAnc = { equipKey, chillerUnitIdx, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium, pipeBranchName, pipeUnitIdx };
           for (const cIdx of node.children || []) visit(cIdx, world, nextAnc);
         };
         for (const rootIdx of (gltf.scenes?.[gltf.scene ?? 0]?.nodes || [])) visit(rootIdx, this._mat4Identity(), {});
@@ -1314,7 +1365,7 @@
         const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
         return Boolean(entry?.hasPipes);
       }
-      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true, pipeLook = "solid", isolatedKey = null) {
+      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true, pipeLook = "solid", isolatedKey = null, pipeFlowEnabled = true) {
         const gl = this.gl; if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey); if (!entry) return;
         if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -1325,18 +1376,25 @@
         const dt = Math.min(0.08, Math.max(0.001, nowSec - (this._lastSec || nowSec)));
         this._lastSec = nowSec;
         if (!this._fanAngles) this._fanAngles = new Float32Array(12);
+        if (this._flowPhase === undefined) this._flowPhase = 0;
         const hpDevs = typeof roleDevices === "function" ? roleDevices("heat_pump_units") : [];
         const unitStates = [];
+        let anyUnitRunning = false;
         for (let u = 0; u < 9; u++) {
           const ust = typeof resolveChillerUnitState === "function" ? resolveChillerUnitState(u, hpDevs) : { isFault: false, isRun: u < 8 };
           unitStates.push(ust);
           if (ust.isRun) {
+            anyUnitRunning = true;
             this._fanAngles[u] = (this._fanAngles[u] + dt * (11.5 + (u % 3) * 1.2)) % (Math.PI * 2);
           }
+        }
+        if (pipeFlowEnabled && anyUnitRunning) {
+          this._flowPhase = (this._flowPhase + dt * 1.15) % 520.0;
         }
         const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
         gl.uniform3f(this.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
         gl.uniform1f(this.uTime, nowSec);
+        gl.uniform1f(this.uFlowPhase, this._flowPhase);
         gl.uniform1i(this.uTex, 0);
         gl.activeTexture(gl.TEXTURE0);
         for (const d of entry.draws) {
@@ -1369,7 +1427,10 @@
           gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, modelMat));
           gl.uniformMatrix4fv(this.uModel, false, modelMat);
           gl.uniform1f(this.uRoughness, d.roughness ?? 0.65);
-          gl.uniform1f(this.uIsPipe, isPipe ? 1.0 : 0.0);
+          const branchActive = d.pipeUnitIdx >= 0 ? Boolean(unitStates[d.pipeUnitIdx]?.isRun) : anyUnitRunning;
+          const effFlowMode = (pipeFlowEnabled && branchActive) ? (d.flowMode || 0) : 0;
+          gl.uniform1f(this.uFlowMode, effFlowMode);
+          gl.uniform1f(this.uPipeLen, d.pipeLen || 1.5);
           if (d.glTex) {
             gl.bindTexture(gl.TEXTURE_2D, d.glTex);
             gl.uniform1f(this.uHasTex, 1.0);
@@ -1453,6 +1514,7 @@
       hitBoxes: [],
       showPipes: true,
       pipeLookMode: "solid",
+      pipeFlowEnabled: true,
       isolatedEquipKey: null,
     };
 
@@ -2367,11 +2429,11 @@
       }
       state.isolatedEquipKey = null;
       const lookBar = document.getElementById("chillerPipeLookBar");
+      const flowBtn = document.getElementById("btnTogglePipeFlow");
       const exitIso = document.getElementById("btnExitIsolate");
       if (exitIso) exitIso.style.display = "none";
       if (lookBar) {
-        const isChiller = String(url || "").includes("tianjiao") || String(state.dashboardId || "").includes("chiller");
-        lookBar.style.display = isChiller ? "inline-flex" : "none";
+        lookBar.style.display = glbRenderer.hasActivePipes() ? "inline-flex" : "none";
         lookBar.querySelectorAll("[data-pipe-look]").forEach((btn) => {
           const active = btn.dataset.pipeLook === state.pipeLookMode;
           btn.style.background = active ? "#0284c7" : "transparent";
@@ -2385,6 +2447,19 @@
             });
           };
         });
+      }
+      if (flowBtn) {
+        const syncFlowBtn = () => {
+          flowBtn.textContent = state.pipeFlowEnabled ? "⇢ 水流" : "⏸ 水流";
+          flowBtn.style.background = state.pipeFlowEnabled ? "rgba(16,185,129,0.24)" : "transparent";
+          flowBtn.style.borderColor = state.pipeFlowEnabled ? "#10b981" : "#475569";
+          flowBtn.style.color = state.pipeFlowEnabled ? "#6ee7b7" : "#94a3b8";
+        };
+        syncFlowBtn();
+        flowBtn.onclick = () => {
+          state.pipeFlowEnabled = !state.pipeFlowEnabled;
+          syncFlowBtn();
+        };
       }
       renderSceneControls();
     }
@@ -3416,7 +3491,7 @@
       const hbldg = state.hoveredBuilding;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
-      glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes, state.pipeLookMode, state.isolatedEquipKey);
+      glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes, state.pipeLookMode, state.isolatedEquipKey, state.pipeFlowEnabled);
 
       const ctx = hud.getContext("2d");
       ctx.clearRect(0, 0, w, h);
