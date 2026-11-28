@@ -316,6 +316,15 @@ STANDARD_INTERFACES: List[Dict[str, Any]] = [
         "description": "提供冷冻/热水循环泵运行功率、频率与电机绕组温度",
     },
     {
+        "role": "plc_controllers",
+        "name": "群控PLC控制柜",
+        "deviceTypes": ["PLC_CONTROLLER"],
+        "multi": True,
+        "required": False,
+        "blocksCard": False,
+        "description": "提供冷热站群控主站与水力联锁 PLC 在线从站数与通讯运行状态",
+    },
+    {
         "role": "terminal_fans",
         "name": "末端新风/排风机组",
         "deviceTypes": ["HVAC_FAN"],
@@ -633,39 +642,8 @@ def build_declarative_hydronic_station_widgets() -> List[Dict[str, Any]]:
 def _single_glb_scene(scene_id: str, include_customer1_proxies: bool = True) -> List[Dict[str, Any]]:
     is_chiller = scene_id == "scene-chiller-unit"
     if is_chiller:
-        proxies = (
-            [
-                {
-                    "id": f"proxy-chiller-00{idx}",
-                    "entityType": "DEVICE",
-                    "entityId": f"dev-chiller-00{idx}",
-                    "label": f"模块机 {idx}#",
-                    "role": "heat_pump_units",
-                    "shape": "box",
-                    "position": [round((idx - 5) * 2.2, 2), 1.8, -1.8 if idx <= 5 else 1.8],
-                    "rotation": [0.0, 0.0, 0.0],
-                    "scale": [1.8, 2.0, 1.8],
-                    "focusCamera": {"position": [round((idx - 5) * 2.2 + 3.5, 2), 5.5, 4.5], "target": [round((idx - 5) * 2.2, 2), 1.8, 0.0], "fov": 38.0},
-                    "onClickAction": {"type": "focus_only", "targetDashboardId": None, "targetSceneId": None, "targetAssetId": "asset-hvac-001"},
-                }
-                for idx in (1, 2, 5, 9)
-            ]
-            + [
-                {
-                    "id": "proxy-pump-001",
-                    "entityType": "DEVICE",
-                    "entityId": "dev-inv-001",
-                    "label": "1# 立式管道离心泵",
-                    "role": "circulation_pumps",
-                    "shape": "box",
-                    "position": [-5.2, 1.2, 3.6],
-                    "rotation": [0.0, 0.0, 0.0],
-                    "scale": [1.2, 1.5, 1.2],
-                    "focusCamera": {"position": [-2.0, 4.5, 7.0], "target": [-5.2, 1.2, 3.6], "fov": 38.0},
-                    "onClickAction": {"type": "focus_only", "targetDashboardId": None, "targetSceneId": None, "targetAssetId": "asset-ess-001"},
-                }
-            ]
-        ) if include_customer1_proxies else []
+        # Zero floating device pins in chiller scene; users hover/click 3D chillers, pumps & PLC cabinets directly
+        proxies: List[Dict[str, Any]] = []
         overlays = [
             {"id": "ov-hp1-out", "entityId": "dev-chiller-001", "role": "heat_pump_units", "telemetryKey": "outlet_water_temp_c", "label": "1#模块出水", "unit": "°C", "anchor": [-3.0, 3.5, 0.0]},
             {"id": "ov-hp1-dt", "entityId": "dev-chiller-001", "role": "heat_pump_units", "telemetryKey": "water_delta_t_c", "label": "板换温差 ΔT", "unit": "°C", "anchor": [0.0, 3.5, 0.0]},
@@ -781,6 +759,22 @@ def _build_baseline_dashboard_config(
                 "role": "circulation_pumps",
             },
             {
+                "id": "ds-plc-001",
+                "entityType": "DEVICE",
+                "entityId": "dev-plc-001",
+                "keys": ["running", "online_slaves", "sys_run_state", "alarm_active"],
+                "alias": "1# 群控主站 PLC 控制柜",
+                "role": "plc_controllers",
+            },
+            {
+                "id": "ds-plc-002",
+                "entityType": "DEVICE",
+                "entityId": "dev-plc-002",
+                "keys": ["running", "online_slaves", "sys_run_state", "alarm_active"],
+                "alias": "2# 水力联锁 PLC 控制柜",
+                "role": "plc_controllers",
+            },
+            {
                 "id": "ds-meter-001",
                 "entityType": "DEVICE",
                 "entityId": "dev-meter-001",
@@ -819,6 +813,7 @@ def _build_baseline_dashboard_config(
         "inlet_meter": ["dev-meter-001"],
         "heat_pump_units": [f"dev-chiller-00{idx}" for idx in range(1, 10)],
         "circulation_pumps": ["dev-inv-001", "dev-inv-002"],
+        "plc_controllers": ["dev-plc-001", "dev-plc-002"],
         "env_sensor": ["dev-env-001"],
     } if is_instance else {}
 

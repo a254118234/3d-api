@@ -1336,9 +1336,9 @@
                   min: [Infinity, Infinity, Infinity],
                   max: [-Infinity, -Infinity, -Infinity],
                   hex: "#f59e0b",
-                  hint: "点击查看群控系统总览与边缘控制柜状态 ⚡",
-                  hmiRole: "system_overview",
-                  hmiIndex: 0,
+                  hint: "点击打开群控 PLC 控制柜状态抽屉 ⚡",
+                  hmiRole: "plc_controllers",
+                  hmiIndex: idx,
                 };
               }
               bldgMap.set(key, b);
@@ -3499,6 +3499,7 @@
       const scene = getCurrentScene();
       if (scene) {
         for (const p of scene.spatialProxies || []) {
+          if (state.activeSceneId.includes("chiller") && p.entityType === "DEVICE") continue;
           const [mx, my, mz] = proxyToModelSpace(p);
           const pt = projectPoint(mvp, mx, my, mz, w, h);
           if (!pt) continue;
