@@ -241,7 +241,17 @@ DEFAULT_KEYS_BY_TYPE: Dict[str, List[str]] = {
     "ENV_SENSOR": ["irradiance_wm2", "ambient_temp_c", "ambient_temp"],
 }
 
-INTERNAL_SYSTEM_ASSET_TYPES = {"device_model", "energy_dictionary", "scene_template", "topology"}
+INTERNAL_SYSTEM_ASSET_TYPES = {
+    "device_model",
+    "energy_dictionary",
+    "scene_template",
+    "topology",
+    "energy_area_library",
+    "energy_space_library",
+    "energy_item_library",
+    "energy_group_site",
+    "energy_group_node",
+}
 
 
 def display_name_of(label: Optional[str], name: Optional[str], fallback_id: str = "") -> str:
@@ -561,14 +571,29 @@ def auto_bind_instance_to_topology(
     resolved_site_name = chosen_site["name"] if chosen_site else (site_id or "默认场站")
     resolved_root_id = root_asset_id or resolved_site_id
 
+    all_cust_asset_rows = conn.execute(
+        "SELECT * FROM asset WHERE tenant_id = ? AND customer_id = ? ORDER BY id ASC",
+        (tenant_id, customer_id),
+    ).fetchall()
+    all_cust_asset_map = {r["id"]: dict(r) for r in all_cust_asset_rows}
+
     chosen_region = None
     if chosen_site:
-        chosen_region = next((r for r in chosen_site["regions"] if r["id"] == resolved_root_id), chosen_site["regions"][0])
-        resolved_root_id = chosen_region["id"]
+        chosen_region = next((r for r in chosen_site["regions"] if r["id"] == resolved_root_id), None)
+        if chosen_region is None and resolved_root_id not in all_cust_asset_map:
+            chosen_region = chosen_site["regions"][0]
+            resolved_root_id = chosen_region["id"]
 
-    resolved_region_label = region_label or (chosen_region["regionLabel"] if chosen_region else "全区总览")
+    direct_root_asset = all_cust_asset_map.get(resolved_root_id)
+    resolved_region_label = region_label or (
+        chosen_region["regionLabel"]
+        if chosen_region
+        else (display_name_of(direct_root_asset.get("label"), direct_root_asset.get("name"), resolved_root_id) if direct_root_asset else "全区总览")
+    )
 
+    prev_scope = cfg.get("scope") or {}
     out["scope"] = {
+        **prev_scope,
         "siteId": resolved_site_id or None,
         "siteName": resolved_site_name or None,
         "rootAssetId": resolved_root_id or None,
@@ -581,11 +606,12 @@ def auto_bind_instance_to_topology(
     ).fetchall()
     dev_map = {r["id"]: dict(r) for r in dev_rows}
 
-    asset_rows = conn.execute(
-        "SELECT * FROM asset WHERE tenant_id = ? AND customer_id = ? ORDER BY id ASC",
-        (tenant_id, customer_id),
-    ).fetchall()
-    asset_map = {r["id"]: dict(r) for r in asset_rows if r["type"] not in INTERNAL_SYSTEM_ASSET_TYPES}
+    # Allow both physical sub-assets AND 3-layer group leaf nodes (`energy_group_node`) to collect Contains devices!
+    asset_map = {
+        aid: row
+        for aid, row in all_cust_asset_map.items()
+        if row["type"] not in {"device_model", "energy_dictionary", "scene_template", "topology"}
+    }
 
     rels = conn.execute("SELECT from_id, from_type, to_id, to_type FROM relation WHERE relation_type = 'Contains'").fetchall()
     children_map: Dict[str, List[Tuple[str, str]]] = {}
@@ -981,4 +1007,160 @@ def promote_instance_to_template(
         "copied_widget_count": len(validated.get("widgets", [])),
         "copied_l2_plugin_count": len(overrides),
         "readonly": True,
+    }
+
+
+GROUP_KIND_META: Dict[str, Dict[str, str]] = {
+    "area": {"label": "用能区域", "libraryType": "energy_area_library", "shortLabel": "用能区域"},
+    "space": {"label": "空间位置", "libraryType": "energy_space_library", "shortLabel": "空间位置"},
+    "item": {"label": "冷热与配电分项", "libraryType": "energy_item_library", "shortLabel": "配电分项"},
+    "physical": {"label": "物理结构", "libraryType": "physical_contains", "shortLabel": "物理结构"},
+}
+
+
+def build_site_asset_scene_index(
+    conn: sqlite3.Connection,
+    tenant_id: str,
+    site_id: str,
+    current_topology_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    PRODUCT-CHARTER §2.3 Reverse Asset -> Scene Index & Sibling Group Resolver:
+    1. Builds `reverseMap: {assetId: [SceneSummary, ...]}` across all `kind='instance'` topologies.
+    2. Resolves sibling asset groups under `area` (`energy_area_library`), `space` (`energy_space_library`),
+       `item` (`energy_item_library`), and `physical` (`Contains` children), gracefully falling back to
+       site `Contains` children for any new site without dedicated library wrappers.
+    3. Explicitly marks groups without a bound scene as `hasScene=False, statusLabel='未建场景'` (never hides them),
+       and formats every asset/scene name via `display_name_of` (`label` first).
+    """
+    site_row = conn.execute("SELECT * FROM asset WHERE id = ? AND tenant_id = ?", (site_id, tenant_id)).fetchone()
+    if not site_row:
+        raise HTTPException(status_code=404, detail=f"场站资产 '{site_id}' 不存在")
+
+    customer_id = site_row["customer_id"]
+    site_label = display_name_of(site_row["label"], site_row["name"], site_id)
+    attrs = _load_entity_attrs(conn)
+
+    all_assets = conn.execute("SELECT * FROM asset WHERE tenant_id = ? ORDER BY id ASC", (tenant_id,)).fetchall()
+    asset_by_id = {r["id"]: dict(r) for r in all_assets}
+    rels = conn.execute("SELECT from_id, from_type, to_id, to_type FROM relation WHERE relation_type = 'Contains'").fetchall()
+    children_map: Dict[str, List[Tuple[str, str]]] = {}
+    for rel in rels:
+        if rel["from_type"] == "ASSET":
+            children_map.setdefault(rel["from_id"], []).append((rel["to_type"], rel["to_id"]))
+
+    # Build Reverse Index: assetId -> bound scene instances
+    dash_rows = conn.execute(
+        "SELECT * FROM dashboard WHERE tenant_id = ? AND kind = 'instance' ORDER BY updated_time DESC",
+        (tenant_id,),
+    ).fetchall()
+    reverse_map: Dict[str, List[Dict[str, Any]]] = {}
+    for dr in dash_rows:
+        if customer_id and dr["customer_id"] and dr["customer_id"] != customer_id:
+            continue
+        dcfg = json.loads(dr["configuration"] or "{}")
+        extra = dcfg.get("ngxTopologyMeta") or {}
+        dscope = dcfg.get("scope") or {}
+        eff_site = extra.get("siteId") or dscope.get("siteId") or site_id
+        if eff_site != site_id:
+            continue
+        eff_gk = str(extra.get("groupKind") or dscope.get("groupKind") or extra.get("viewType") or "area")
+        roots: List[str] = []
+        for r_cand in (extra.get("roots") or []) + ([dscope.get("rootAssetId")] if dscope.get("rootAssetId") else []):
+            if r_cand and r_cand not in roots:
+                roots.append(str(r_cand))
+        if not roots:
+            roots = [site_id]
+        sc_summary = {
+            "id": dr["id"],
+            "title": dr["title"],
+            "groupKind": eff_gk,
+            "viewType": extra.get("viewType") or eff_gk,
+            "stylePack": extra.get("stylePack") or "hvac-hud-v1@1.0.0",
+            "templateId": dr["source_template_id"],
+            "roots": roots,
+            "isCurrent": dr["id"] == current_topology_id,
+        }
+        for rid in roots:
+            reverse_map.setdefault(rid, []).append(sc_summary)
+
+    # Discover Physical Contains sub-assets (also used as fallback for newly created sites)
+    physical_asset_ids: List[str] = [site_id]
+    for ctype, cid in children_map.get(site_id, []):
+        if ctype == "ASSET" and cid in asset_by_id and asset_by_id[cid]["type"] not in INTERNAL_SYSTEM_ASSET_TYPES:
+            if cid not in physical_asset_ids:
+                physical_asset_ids.append(cid)
+
+    # Discover 3-Layer Library Group Trees (`energy_area_library`, `energy_space_library`, `energy_item_library`)
+    lib_group_asset_ids: Dict[str, List[str]] = {"area": [], "space": [], "item": []}
+    for aid, arow in asset_by_id.items():
+        if arow["type"] != "energy_group_site":
+            continue
+        a_attrs = attrs.get(("ASSET", aid), {})
+        if a_attrs.get("siteId") != site_id:
+            continue
+        gk = str(a_attrs.get("groupKind") or "")
+        if gk in lib_group_asset_ids:
+            for ctype, cid in children_map.get(aid, []):
+                if ctype == "ASSET" and cid in asset_by_id and cid not in lib_group_asset_ids[gk]:
+                    lib_group_asset_ids[gk].append(cid)
+
+    # Fallback for any newly created site without explicit library wrapper rows
+    if not lib_group_asset_ids["area"]:
+        lib_group_asset_ids["area"] = list(physical_asset_ids)
+    if not lib_group_asset_ids["space"]:
+        lib_group_asset_ids["space"] = [aid for aid in physical_asset_ids if aid != site_id] or list(physical_asset_ids)
+    if not lib_group_asset_ids["item"]:
+        lib_group_asset_ids["item"] = [aid for aid in physical_asset_ids if aid != site_id] or list(physical_asset_ids)
+
+    def _format_group_item(aid: str, gk: str) -> Dict[str, Any]:
+        arow = asset_by_id[aid]
+        raw_lbl = display_name_of(arow.get("label"), arow.get("name"), aid)
+        lbl = f"{raw_lbl}（全院总览）" if (aid == site_id and gk in {"area", "physical"} and "总览" not in raw_lbl) else raw_lbl
+        _, dev_ids = _collect_subtree_ids(aid, children_map)
+        bound = reverse_map.get(aid, [])
+        has_scene = len(bound) > 0
+        is_curr = any(b.get("isCurrent") for b in bound)
+        rec_tpl = "tpl-sx5h-campus" if (aid == site_id or gk == "area") else "tpl-chiller-unit"
+        return {
+            "assetId": aid,
+            "label": lbl,
+            "assetType": arow["type"],
+            "groupKind": gk,
+            "deviceCount": len(dev_ids),
+            "hasScene": has_scene,
+            "statusLabel": "已建场景" if has_scene else "未建场景",
+            "isCurrent": is_curr,
+            "primarySceneId": bound[0]["id"] if has_scene else None,
+            "primarySceneTitle": bound[0]["title"] if has_scene else None,
+            "recommendedTemplateId": rec_tpl,
+            "boundScenes": bound,
+        }
+
+    groups_by_kind: Dict[str, Dict[str, Any]] = {}
+    for gk, gmeta in GROUP_KIND_META.items():
+        id_list = physical_asset_ids if gk == "physical" else lib_group_asset_ids.get(gk, [])
+        # Also include any asset explicitly bound by a scene with matching groupKind so custom roots never disappear
+        for r_aid, b_list in reverse_map.items():
+            if r_aid in asset_by_id and r_aid not in id_list and any(b.get("groupKind") == gk for b in b_list):
+                id_list.append(r_aid)
+        items = [_format_group_item(aid, gk) for aid in id_list if aid in asset_by_id]
+        bound_cnt = sum(1 for it in items if it["hasScene"])
+        groups_by_kind[gk] = {
+            "groupKind": gk,
+            "label": gmeta["label"],
+            "shortLabel": gmeta["shortLabel"],
+            "libraryType": gmeta["libraryType"],
+            "totalGroups": len(items),
+            "boundGroupCount": bound_cnt,
+            "unboundGroupCount": len(items) - bound_cnt,
+            "groups": items,
+        }
+
+    return {
+        "siteId": site_id,
+        "siteLabel": site_label,
+        "customerId": customer_id,
+        "reverseMap": reverse_map,
+        "groupsByKind": groups_by_kind,
     }

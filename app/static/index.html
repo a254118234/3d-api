@@ -659,6 +659,54 @@
       background: linear-gradient(180deg, rgba(22, 163, 74, 0.10) 0%, #0b1426 42%);
       box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35), 0 12px 28px rgba(0, 0, 0, 0.45);
     }
+    .peer-nav-wrap { position: relative; display: inline-flex; align-items: center; }
+    .peer-nav-btn {
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #e0f2fe;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .peer-nav-btn:hover { background: rgba(14, 165, 233, 0.26); border-color: #38bdf8; }
+    .peer-nav-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 7px);
+      left: 0;
+      width: 356px;
+      max-height: 76vh;
+      overflow-y: auto;
+      background: rgba(8, 15, 30, 0.97);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 11px;
+      padding: 10px;
+      z-index: 75;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(14px);
+    }
+    .peer-nav-menu.open { display: flex; flex-direction: column; gap: 8px; }
+    .peer-kind-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #040b18; padding: 3px; border-radius: 8px; border: 1px solid #1e293b; }
+    .peer-kind-tab { font-size: 11px; padding: 4px 6px; border: none; border-radius: 6px; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap; }
+    .peer-kind-tab.active { background: #0284c7; color: #ffffff; font-weight: 600; }
+    .peer-group-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid #1e293b;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .peer-group-row.bound { cursor: pointer; }
+    .peer-group-row.bound:hover { border-color: #38bdf8; background: rgba(14, 165, 233, 0.14); }
+    .peer-group-row.current { border-color: #22c55e; background: rgba(22, 163, 74, 0.14); }
+    .peer-group-row.unbound { opacity: 0.88; border-style: dashed; }
   </style>
 </head>
 <body>
@@ -806,7 +854,16 @@
         </div>
       </div>
       <div class="form-row"><label>选择场站（来自平台根资产）</label><select id="newDashSite"></select></div>
-      <div class="form-row"><label>选择分区域（来自场站 Contains 子资产树）</label><select id="newDashRegion"></select></div>
+      <div class="form-row">
+        <label>资产分组维度（对齐平台三层资产分组库 · 支持同组平级场景跳转）</label>
+        <select id="newDashGroupKind">
+          <option value="area">用能区域（energy_area_library · 院区/医疗分区）</option>
+          <option value="space">空间位置（energy_space_library · 机房/泵站/楼宇空间）</option>
+          <option value="item">冷热与配电分项（energy_item_library · 主机动力/水力输配/总表计量）</option>
+          <option value="physical">物理结构（场站 Contains 物理子资产树）</option>
+        </select>
+      </div>
+      <div class="form-row"><label>选择具体分组 / 分区（自动加载该分组维度下资产）</label><select id="newDashRegion"></select></div>
       <div class="form-row">
         <label>初始 3D 实景模型（来自平台模型目录 · 支持直接上传纯 .glb 并一键结构体检）</label>
         <div style="display:flex;gap:8px;align-items:center;">
@@ -965,6 +1022,10 @@
     <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回上级</button>
     <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
     <span id="scopeBadge" class="badge" style="color:#7dd3fc;">全域拓扑</span>
+    <div class="peer-nav-wrap" id="peerGroupNavWrap">
+      <button type="button" class="peer-nav-btn" id="btnPeerGroupNav" title="按用能区域、空间位置、冷热配电分项在同组兄弟场景间平级切换">🧭 同组场景 ▾</button>
+      <div class="peer-nav-menu" id="peerGroupMenu"></div>
+    </div>
     <select id="dashboardSelect" class="tenant-only" title="切换大屏实例"></select>
     <button id="btnPortalWarp" style="background:linear-gradient(90deg,#0284c7,#0d9488);border-color:#38bdf8;font-weight:600;">🌀 进入冷热机柜组</button>
     <button id="btnOpenManual" style="background:#1e293b;border-color:rgba(56,189,248,0.45);color:#bae6fd;">📘 机组手册</button>
@@ -3217,10 +3278,13 @@
       });
     }
 
-    async function loadDashboard(id, { pushHistory = false, overrideSceneId = null } = {}) {
+    state.peerNavCtx = { groupKind: null, originTopologyId: null, originTitle: null, data: null };
+
+    async function loadDashboard(id, { pushHistory = false, overrideSceneId = null, navMode = "direct", peerGroupKind = null } = {}) {
       try {
         applyRoleView();
         closeDeviceDrawer();
+        document.getElementById("peerGroupMenu")?.classList.remove("open");
         state.previewConfig = null;
         state.pendingBuildProposal = null;
         state.trendHistory = [];
@@ -3238,6 +3302,13 @@
         const resolvedId = visibleList.some((d) => d.id === id) ? id : visibleList[0].id;
         if (pushHistory && state.dashboardId && state.dashboardId !== resolvedId) {
           state.navStack.push(state.dashboardId);
+        }
+        if (navMode !== "peer") {
+          state.peerNavCtx.originTopologyId = null;
+          state.peerNavCtx.originTitle = null;
+          state.peerNavCtx.groupKind = peerGroupKind || null;
+        } else if (peerGroupKind) {
+          state.peerNavCtx.groupKind = peerGroupKind;
         }
 
         const [detail, runtimeCtx] = await Promise.all([
@@ -3263,7 +3334,7 @@
         document.getElementById("btnClone").style.display = isTenant && detail.readonly ? "" : "none";
         document.getElementById("btnPromoteTpl").style.display = isTenant && !detail.readonly ? "" : "none";
 
-        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadStudioArtifacts(), refreshAlarms()]);
+        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadStudioArtifacts(), refreshAlarms(), refreshPeerGroupNavigation(state.peerNavCtx.groupKind)]);
         renderGlassColumns();
       } catch (err) {
         showToast(`加载大屏失败：${err.message}`, true);
@@ -4190,12 +4261,22 @@
       });
     }
 
-    async function triggerSciFiPortal(targetDashId, labelText) {
+    async function triggerSciFiPortal(targetDashId, labelText, opts = {}) {
+      const isPeer = opts && opts.navMode === "peer";
+      if (isPeer && state.dashboardId && state.dashboardId !== targetDashId && !state.peerNavCtx.originTopologyId) {
+        state.peerNavCtx.originTopologyId = state.dashboardId;
+        state.peerNavCtx.originTitle = state.config?.meta?.name || state.dashboardId;
+      }
       const cfg = state.transitionCfg || {};
       const spec = pickTransitionSpec(targetDashId);
       state.cam.targetDist = Math.max(2.8, state.cam.dist * 0.55);
-      const animPromise = cfg.enabled !== false ? playSmartAssemblyOverlay(`正在装配跃迁 · ${labelText || targetDashId}`, spec, cfg.durationMs || 3000) : Promise.resolve();
-      await loadDashboard(targetDashId, { pushHistory: true });
+      const prefix = isPeer ? "同组平级切换" : "正在装配跃迁";
+      const animPromise = cfg.enabled !== false ? playSmartAssemblyOverlay(`${prefix} · ${labelText || targetDashId}`, spec, cfg.durationMs || 3000) : Promise.resolve();
+      await loadDashboard(targetDashId, {
+        pushHistory: !isPeer,
+        navMode: isPeer ? "peer" : "hierarchy",
+        peerGroupKind: opts?.groupKind || null,
+      });
       state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0; state.cam.targetDist = 6.4;
       await animPromise;
     }
@@ -5696,13 +5777,18 @@
       }
     }
 
-    async function openCreateDashModal(prefillCustomerId = null, prefillTemplateId = null) {
+    async function openCreateDashModal(prefillCustomerId = null, prefillTemplateId = null, prefillOpts = null) {
       _modalUserPinnedScene = false;
+      if (!tenantState.customers.length || !tenantState.dashboards.length) {
+        try { await refreshTenantData(); } catch {}
+      }
       const custSel = document.getElementById("newDashCustomer");
       const hintEl = document.getElementById("newDashGlbHint");
+      const inspBox = document.getElementById("glbInspectReportBox");
+      if (inspBox) inspBox.style.display = "none";
       if (hintEl) {
         hintEl.style.color = "#94a3b8";
-        hintEl.textContent = "默认随所选模板自动匹配内置纯 GLB 模型；点击「⬆ 上传 .glb」可直接上传客户实景模型并自动注册进平台模型目录。";
+        hintEl.textContent = "默认随所选模板自动匹配内置纯 GLB 模型；点击「⬆ 上传 .glb」可直接上传客户实景模型并自动完成结构体检。";
       }
       const freshCat = await safeApiOrNull("/api/energy/scene-catalog");
       if (Array.isArray(freshCat) && freshCat.length) tenantState.sceneCatalog = freshCat;
@@ -5710,32 +5796,54 @@
       custSel.innerHTML = tenantState.customers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)}</option>`).join("");
       if (prefillCustomerId) custSel.value = prefillCustomerId;
 
+      const gkSel = document.getElementById("newDashGroupKind");
+      if (gkSel) gkSel.value = prefillOpts?.groupKind || "area";
+
       populateSceneCatalogSelect();
-      syncModalSites();
+      await syncModalSites(prefillOpts?.siteId || null, prefillOpts?.rootAssetId || null);
       const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
-      const chosenTplId = prefillTemplateId || templates[0]?.id || "tpl-sx5h-campus";
+      const chosenTplId = prefillTemplateId || prefillOpts?.templateId || templates[0]?.id || "tpl-sx5h-campus";
       applySelectedTemplateInModal(chosenTplId, true);
-      document.getElementById("newDashTitle").value = "";
+      document.getElementById("newDashTitle").value = prefillOpts?.suggestedTitle || "";
       document.getElementById("createDashModal").style.display = "flex";
     }
 
-    function syncModalSites() {
+    async function syncModalSites(prefillSiteId = null, prefillRootId = null) {
       const cid = document.getElementById("newDashCustomer").value;
       const cust = tenantState.customers.find((c) => c.id === cid);
       const siteSel = document.getElementById("newDashSite");
       const sites = cust?.sites || [];
       siteSel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s.id)}" data-sname="${escapeHtml(s.name)}">${escapeHtml(s.name)}（${escapeHtml(s.type || "综合能源园区")}）</option>`).join("");
-      syncModalRegions();
+      if (prefillSiteId && Array.from(siteSel.options).some((o) => o.value === prefillSiteId)) {
+        siteSel.value = prefillSiteId;
+      }
+      await syncModalRegions(prefillRootId);
     }
 
-    function syncModalRegions() {
+    let _scopeOptSeq = 0;
+    async function syncModalRegions(prefillRootId = null) {
       const cid = document.getElementById("newDashCustomer").value;
       const sid = document.getElementById("newDashSite").value;
-      const cust = tenantState.customers.find((c) => c.id === cid);
-      const site = (cust?.sites || []).find((s) => s.id === sid);
+      const gk = document.getElementById("newDashGroupKind")?.value || "area";
       const regSel = document.getElementById("newDashRegion");
-      const regions = site?.regions || [];
-      regSel.innerHTML = regions.map((r) => `<option value="${escapeHtml(r.id)}" data-rlabel="${escapeHtml(r.regionLabel || r.name)}" data-scene="${escapeHtml(r.defaultSceneId || "")}">${escapeHtml(r.name)}</option>`).join("");
+      if (!sid || !regSel) return;
+      const mySeq = ++_scopeOptSeq;
+      const remote = await safeApiOrNull(`/api/energy/topologies/scope-options?siteId=${encodeURIComponent(sid)}&viewType=${encodeURIComponent(gk)}`);
+      if (mySeq !== _scopeOptSeq) return;
+      if (remote && Array.isArray(remote.options) && remote.options.length) {
+        regSel.innerHTML = remote.options.map((o) => {
+          const defSc = o.recommendedTemplateId === "tpl-sx5h-campus" ? "scene-sx5h-campus" : "scene-chiller-unit";
+          return `<option value="${escapeHtml(o.id)}" data-rlabel="${escapeHtml(o.label || o.name)}" data-scene="${defSc}">${escapeHtml(o.name)}</option>`;
+        }).join("");
+      } else {
+        const cust = tenantState.customers.find((c) => c.id === cid);
+        const site = (cust?.sites || []).find((s) => s.id === sid);
+        const regions = site?.regions || [];
+        regSel.innerHTML = regions.map((r) => `<option value="${escapeHtml(r.id)}" data-rlabel="${escapeHtml(r.regionLabel || r.name)}" data-scene="${escapeHtml(r.defaultSceneId || "")}">${escapeHtml(r.name)}</option>`).join("");
+      }
+      if (prefillRootId && Array.from(regSel.options).some((o) => o.value === prefillRootId)) {
+        regSel.value = prefillRootId;
+      }
       syncModalDefaultScene();
     }
 
@@ -6277,8 +6385,161 @@
         showToast(`删除失败：${err.message}`, true);
       }
     });
-    document.getElementById("newDashCustomer").onchange = syncModalSites;
-    document.getElementById("newDashSite").onchange = syncModalRegions;
+    async function refreshPeerGroupNavigation(preferredGroupKind = null) {
+      const btn = document.getElementById("btnPeerGroupNav");
+      const menu = document.getElementById("peerGroupMenu");
+      if (!btn || !menu || !state.dashboardId) return;
+      try {
+        const qs = preferredGroupKind ? `?groupKind=${encodeURIComponent(preferredGroupKind)}` : "";
+        const data = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/peer-navigation${qs}`);
+        state.peerNavCtx.data = data;
+        state.peerNavCtx.groupKind = data.activeGroupKind || "area";
+        const bucket = data.activeBucket || { shortLabel: "分组", groups: [], boundGroupCount: 0, totalGroups: 0 };
+        btn.textContent = `🧭 同组场景 · ${bucket.shortLabel || bucket.label} (${bucket.boundGroupCount}/${bucket.totalGroups}) ▾`;
+        renderPeerGroupMenuContent();
+      } catch {
+        btn.textContent = "🧭 同组场景 ▾";
+      }
+    }
+
+    function renderPeerGroupMenuContent() {
+      const menu = document.getElementById("peerGroupMenu");
+      const data = state.peerNavCtx.data;
+      if (!menu || !data) return;
+      const activeGk = state.peerNavCtx.groupKind || data.activeGroupKind || "area";
+      const bucket = (data.groupsByKind && data.groupsByKind[activeGk]) || data.activeBucket || { groups: [] };
+      const isTenant = state.role === "TENANT_ADMIN";
+      const originId = state.peerNavCtx.originTopologyId;
+      const originTitle = state.peerNavCtx.originTitle;
+      const showOriginBar = Boolean(originId && originId !== state.dashboardId);
+
+      const tabs = [
+        { code: "area", label: "用能区域" },
+        { code: "space", label: "空间位置" },
+        { code: "item", label: "冷热配电分项" },
+      ];
+      menu.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <span style="font-size:11px;font-weight:700;color:#7dd3fc;">🏛 ${escapeHtml(data.siteLabel || "当前场站")} · 同组兄弟场景导航</span>
+          <span style="font-size:10px;color:#64748b;">已建 ${bucket.boundGroupCount || 0} / 共 ${bucket.totalGroups || 0}</span>
+        </div>
+        ${showOriginBar ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 8px;border-radius:7px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);font-size:11px;">
+          <span style="color:#fcd34d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">★ 跳转起点：${escapeHtml(originTitle || originId)}</span>
+          <button type="button" id="btnPeerReturnOrigin" style="padding:2px 8px;font-size:10.5px;background:#d97706;color:#fff;border:none;border-radius:5px;white-space:nowrap;">↩ 回起点</button>
+        </div>` : ""}
+        <div class="peer-kind-tabs">
+          ${tabs.map((t) => {
+            const tb = (data.groupsByKind && data.groupsByKind[t.code]) || {};
+            return `<button type="button" class="peer-kind-tab ${activeGk === t.code ? "active" : ""}" data-peer-kind="${t.code}">${t.label} (${tb.boundGroupCount ?? 0}/${tb.totalGroups ?? 0})</button>`;
+          }).join("")}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          ${(bucket.groups || []).map((g) => {
+            const isCurr = Boolean(g.isCurrent);
+            const isOriginGrp = Boolean(originId && (g.boundScenes || []).some((s) => s.id === originId));
+            if (g.hasScene) {
+              const scId = g.primarySceneId;
+              return `<div class="peer-group-row bound ${isCurr ? "current" : ""}" data-peer-jump="${escapeHtml(scId)}" data-peer-label="${escapeHtml(g.label)}">
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12px;font-weight:600;color:#f8fafc;display:flex;align-items:center;gap:5px;">
+                    <span style="color:${isCurr ? "#4ade80" : "#38bdf8"};">●</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(g.label)}</span>
+                    ${isOriginGrp && !isCurr ? `<span class="badge" style="font-size:9.5px;padding:1px 5px;color:#fcd34d;border-color:#d97706;">★ 起点</span>` : ""}
+                  </div>
+                  <div style="font-size:10.5px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">场景：${escapeHtml(g.primarySceneTitle || scId)} · ${g.deviceCount} 台设备</div>
+                </div>
+                <span class="badge" style="font-size:10px;color:${isCurr ? "#4ade80" : "#7dd3fc"};border-color:${isCurr ? "#22c55e" : "rgba(56,189,248,0.45)"};white-space:nowrap;">${isCurr ? "当前所在" : "平级跳转 ↗"}</span>
+              </div>`;
+            }
+            return `<div class="peer-group-row unbound">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12px;color:#cbd5e1;display:flex;align-items:center;gap:5px;">
+                  <span style="color:#64748b;">○</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(g.label)}</span>
+                </div>
+                <div style="font-size:10.5px;color:#64748b;">关联 ${g.deviceCount} 台设备 · 尚未绑定三维场景</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                <span class="badge" style="font-size:10px;color:#94a3b8;border-color:#334155;">未建场景</span>
+                ${isTenant ? `<button type="button" data-peer-create-asset="${escapeHtml(g.assetId)}" data-peer-create-label="${escapeHtml(g.label)}" data-peer-create-tpl="${escapeHtml(g.recommendedTemplateId || "tpl-chiller-unit")}" style="padding:2px 7px;font-size:10px;background:rgba(14,165,233,0.2);border:1px solid rgba(56,189,248,0.5);color:#7dd3fc;white-space:nowrap;">+ 建场景</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+
+      menu.querySelectorAll("[data-peer-kind]").forEach((tb) => {
+        tb.onclick = async (ev) => {
+          ev.stopPropagation();
+          const nextGk = tb.dataset.peerKind;
+          state.peerNavCtx.groupKind = nextGk;
+          if (data.groupsByKind && data.groupsByKind[nextGk]) {
+            data.activeGroupKind = nextGk;
+            data.activeBucket = data.groupsByKind[nextGk];
+            const b = data.activeBucket;
+            document.getElementById("btnPeerGroupNav").textContent = `🧭 同组场景 · ${b.shortLabel || b.label} (${b.boundGroupCount}/${b.totalGroups}) ▾`;
+            renderPeerGroupMenuContent();
+          } else {
+            await refreshPeerGroupNavigation(nextGk);
+          }
+        };
+      });
+      menu.querySelector("#btnPeerReturnOrigin")?.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        menu.classList.remove("open");
+        const targetOrigin = state.peerNavCtx.originTopologyId;
+        const targetTitle = state.peerNavCtx.originTitle || "起点场景";
+        state.peerNavCtx.originTopologyId = null;
+        state.peerNavCtx.originTitle = null;
+        if (targetOrigin) await triggerSciFiPortal(targetOrigin, targetTitle, { navMode: "peer", groupKind: activeGk });
+      });
+      menu.querySelectorAll("[data-peer-jump]").forEach((row) => {
+        row.onclick = async (ev) => {
+          ev.stopPropagation();
+          const targetId = row.dataset.peerJump;
+          const lbl = row.dataset.peerLabel;
+          menu.classList.remove("open");
+          if (!targetId || targetId === state.dashboardId) return;
+          await triggerSciFiPortal(targetId, lbl, { navMode: "peer", groupKind: activeGk });
+        };
+      });
+      menu.querySelectorAll("[data-peer-create-asset]").forEach((btnCreate) => {
+        btnCreate.onclick = async (ev) => {
+          ev.stopPropagation();
+          menu.classList.remove("open");
+          const assetId = btnCreate.dataset.peerCreateAsset;
+          const assetLbl = btnCreate.dataset.peerCreateLabel;
+          const recTpl = btnCreate.dataset.peerCreateTpl || "tpl-chiller-unit";
+          const custId = data.platform?.customerId || state.dashboards.find((d) => d.id === state.dashboardId)?.customer_id || "customer-001";
+          await openCreateDashModal(custId, recTpl, {
+            siteId: data.siteId,
+            groupKind: activeGk,
+            rootAssetId: assetId,
+            templateId: recTpl,
+            suggestedTitle: `${data.siteLabel || "院区"} · ${assetLbl}`,
+          });
+        };
+      });
+    }
+
+    document.getElementById("btnPeerGroupNav")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const menu = document.getElementById("peerGroupMenu");
+      if (!menu) return;
+      const openNow = menu.classList.toggle("open");
+      if (openNow) refreshPeerGroupNavigation(state.peerNavCtx.groupKind);
+    });
+    document.addEventListener("click", (ev) => {
+      const wrap = document.getElementById("peerGroupNavWrap");
+      if (wrap && !wrap.contains(ev.target)) {
+        document.getElementById("peerGroupMenu")?.classList.remove("open");
+      }
+    });
+
+    document.getElementById("newDashCustomer").onchange = () => syncModalSites();
+    document.getElementById("newDashSite").onchange = () => syncModalRegions();
+    document.getElementById("newDashGroupKind")?.addEventListener("change", () => syncModalRegions());
     document.getElementById("newDashRegion").onchange = syncModalDefaultScene;
 
     document.getElementById("btnConfirmCreateDash").onclick = async () => {
@@ -6286,6 +6547,7 @@
       if (!title) { showToast("请输入大屏名称", true); return; }
       const siteSel = document.getElementById("newDashSite");
       const siteOpt = siteSel.options[siteSel.selectedIndex];
+      const gkVal = document.getElementById("newDashGroupKind")?.value || "area";
       const regSel = document.getElementById("newDashRegion");
       const regOpt = regSel.options[regSel.selectedIndex];
       const chosenSceneId = document.getElementById("newDashScene").value;
@@ -6299,6 +6561,8 @@
             name: title,
             siteId: siteSel.value,
             siteName: siteOpt?.dataset?.sname || siteSel.value,
+            groupKind: gkVal,
+            viewType: gkVal,
             roots: [regSel.value],
             regionLabel: regOpt?.dataset?.rlabel || "全区总览",
             activeSceneId: chosenSceneId,
@@ -6314,7 +6578,7 @@
         });
         document.getElementById("createDashModal").style.display = "none";
         const boundCnt = res.auto_bind_report?.boundDeviceCount ?? 0;
-        showToast(`已创建「${res.title || res.name}」${boundCnt ? `，自动匹配绑定区域内 ${boundCnt} 台真实设备` : ""}`);
+        showToast(`已创建「${res.title || res.name}」${boundCnt ? `，自动匹配绑定分组内 ${boundCnt} 台真实设备` : ""}`);
         await enterDesignDashboard(res.id);
         document.getElementById("studioRightCol").classList.add("open");
       } catch (err) {

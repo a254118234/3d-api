@@ -54,12 +54,14 @@ class DashboardMeta(BaseModel):
 
 
 class ScopeConfig(BaseModel):
-    """Dynamic Asset Topology Scope (Site -> Sub-region Asset)."""
+    """Dynamic Asset Topology Scope (Site -> Sub-region / Group Asset)."""
 
+    model_config = ConfigDict(extra="allow")
     siteId: Optional[str] = None
     siteName: Optional[str] = None
     rootAssetId: Optional[str] = None
     regionLabel: str = "全区总览"
+    groupKind: Optional[Literal["area", "space", "item", "physical"]] = None
 
 
 class RoleInterfaceSpec(BaseModel):
@@ -191,6 +193,7 @@ class WidgetConfig(BaseModel):
 class DashboardConfig(BaseModel):
     """Top-level pure declarative JSON Schema for 3d-ngx dashboards."""
 
+    model_config = ConfigDict(extra="allow")
     schemaVersion: str = "2.0.0"
     meta: DashboardMeta
     scope: ScopeConfig = Field(default_factory=ScopeConfig)

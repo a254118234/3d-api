@@ -482,6 +482,7 @@ def _resolve_instance_scope(conn: Any, row: Any, cfg: Dict[str, Any]) -> Dict[st
 def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     cfg = json.loads(row["configuration"] or "{}")
     extra = cfg.get("ngxTopologyMeta") or {}
+    scope_obj = cfg.get("scope") or {}
     sc = _resolve_instance_scope(conn, row, cfg)
     tid = row["tenant_id"]
     did = row["id"]
@@ -490,6 +491,10 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     pack_ver = extra.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0")
     roots = extra.get("roots") or [sc["rootId"]]
     root_names = extra.get("rootNames") or [sc["rootName"]]
+    eff_site_id = extra.get("siteId") or sc["siteId"]
+    eff_site_name = extra.get("siteName") or sc["siteName"]
+    eff_group_kind = str(extra.get("groupKind") or scope_obj.get("groupKind") or extra.get("viewType") or ("space" if "chiller" in did else "area"))
+    eff_view_type = str(extra.get("viewType") or eff_group_kind)
     default_glb_file = "shanxi_5th_hospital.glb" if "campus" in did else "tianjiao.glb"
     glb_obj = extra.get("glb") or {
         "objectKey": f"topology/{tid}/{did}/{default_glb_file}",
@@ -499,10 +504,21 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     return {
         "id": did,
         "name": row["title"],
-        "siteId": extra.get("siteId") or sc["siteId"],
-        "siteName": extra.get("siteName") or sc["siteName"],
-        "viewType": extra.get("viewType") or "area",
-        "description": cfg.get("meta", {}).get("description") or f"{sc['siteName']} · {sc['rootName']} 三维数字孪生场景",
+        "siteId": eff_site_id,
+        "siteName": eff_site_name,
+        "viewType": eff_view_type,
+        "groupKind": eff_group_kind,
+        "platform": {
+            "topologyId": did,
+            "siteId": eff_site_id,
+            "siteName": eff_site_name,
+            "roots": roots,
+            "rootNames": root_names,
+            "groupKind": eff_group_kind,
+            "viewType": eff_view_type,
+            "stylePack": style_pack,
+        },
+        "description": cfg.get("meta", {}).get("description") or f"{eff_site_name} · {sc['rootName']} 三维数字孪生场景",
         "customerId": row["customer_id"],
         "roots": roots,
         "rootNames": root_names,
@@ -1259,31 +1275,41 @@ def get_topology_scope_options(
     viewType: str = Query(default="area"),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
+    from app.services.topology_service import build_site_asset_scene_index
+
+    eff_gk = viewType if viewType in {"area", "space", "item", "physical"} else "area"
     with get_conn() as conn:
         site_row = conn.execute("SELECT * FROM asset WHERE id = ? AND tenant_id = ?", (siteId, auth.tenant_id)).fetchone()
         if not site_row:
-            return {"viewType": viewType, "scopeLabel": "具体分区", "allLabel": "覆盖整个场站", "options": []}
+            return {"viewType": eff_gk, "groupKind": eff_gk, "scopeLabel": "具体分区", "allLabel": "覆盖整个场站", "options": []}
         if auth.role == UserRole.CUSTOMER_USER and site_row["customer_id"] != auth.customer_id:
             raise HTTPException(status_code=403, detail="Forbidden")
-        site_name = display_name_of(site_row["label"], site_row["name"], siteId)
-        child_rows = conn.execute(
-            """
-            SELECT a.* FROM relation r
-            JOIN asset a ON a.id = r.to_id AND r.to_type = 'ASSET'
-            WHERE r.from_id = ? AND r.from_type = 'ASSET' AND r.relation_type = 'Contains'
-            ORDER BY a.id ASC
-            """,
-            (siteId,),
-        ).fetchall()
-    options: List[Dict[str, Any]] = [
-        {"id": siteId, "name": f"{site_name}（全站总览）", "path": site_name, "type": site_row["type"], "level": 0}
-    ]
-    for ch in child_rows:
-        if ch["type"] in INTERNAL_SYSTEM_ASSET_TYPES:
-            continue
-        cname = display_name_of(ch["label"], ch["name"], ch["id"])
-        options.append({"id": ch["id"], "name": cname, "path": f"{site_name} / {cname}", "type": ch["type"], "level": 1})
-    return {"viewType": viewType, "scopeLabel": "具体分区", "allLabel": "覆盖整个场站", "options": options}
+        idx_data = build_site_asset_scene_index(conn, auth.tenant_id, siteId)
+
+    site_name = idx_data["siteLabel"]
+    bucket = idx_data["groupsByKind"].get(eff_gk) or idx_data["groupsByKind"]["area"]
+    options: List[Dict[str, Any]] = []
+    for g in bucket["groups"]:
+        options.append({
+            "id": g["assetId"],
+            "name": f"{g['label']}（{g['deviceCount']} 台设备 · {g['statusLabel']}）",
+            "label": g["label"],
+            "path": f"{site_name} / {g['label']}",
+            "type": g["assetType"],
+            "level": 0 if g["assetId"] == siteId else 1,
+            "groupKind": eff_gk,
+            "deviceCount": g["deviceCount"],
+            "hasScene": g["hasScene"],
+            "statusLabel": g["statusLabel"],
+            "recommendedTemplateId": g["recommendedTemplateId"],
+        })
+    return {
+        "viewType": eff_gk,
+        "groupKind": eff_gk,
+        "scopeLabel": bucket["label"],
+        "allLabel": "覆盖整个场站",
+        "options": options,
+    }
 
 
 @router.get("/energy/topologies")
@@ -1374,14 +1400,19 @@ def create_energy_topology(
             region_label=root_name,
             active_scene_id=active_scene_id,
         )
-        style_pack = str(payload.get("stylePack") or "hvac-hud-v1@1.0.0")
+        eff_group_kind = str(payload.get("groupKind") or payload.get("viewType") or ("area" if root_id == site_id else "space"))
+        if eff_group_kind not in {"area", "space", "item", "physical"}:
+            eff_group_kind = "area"
+        bound_cfg.setdefault("scope", {})["groupKind"] = eff_group_kind
+        style_pack = str(payload.get("stylePack") or ("campus-daynight-v1@1.0.0" if "campus" in tpl_id else "hvac-hud-v1@1.0.0"))
         chosen_sc = ((bound_cfg.get("scene3d") or {}).get("scenes") or [{}])[0]
         resolved_murl = str(chosen_sc.get("modelUrl") or ("/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb"))
         resolved_fname = Path(resolved_murl).name or "tianjiao.glb"
         bound_cfg["ngxTopologyMeta"] = {
             "siteId": site_id,
             "siteName": site_name,
-            "viewType": payload.get("viewType") or "area",
+            "viewType": payload.get("viewType") or eff_group_kind,
+            "groupKind": eff_group_kind,
             "roots": [root_id],
             "rootNames": [root_name],
             "stylePack": style_pack,
@@ -1465,9 +1496,14 @@ def update_energy_topology(
         extra = cfg.setdefault("ngxTopologyMeta", {})
         new_title = str(payload["name"]).strip() if "name" in payload and payload["name"] is not None else row["title"]
         cfg.setdefault("meta", {})["name"] = new_title
-        for k in ("viewType", "roots", "packId", "packVersion", "stylePack", "publishState", "glb", "styleFiles"):
+        for k in ("viewType", "groupKind", "roots", "packId", "packVersion", "stylePack", "publishState", "glb", "styleFiles"):
             if k in payload and payload[k] is not None:
                 extra[k] = payload[k]
+        if "groupKind" in payload and payload["groupKind"]:
+            cfg.setdefault("scope", {})["groupKind"] = str(payload["groupKind"])
+        elif "viewType" in payload and payload["viewType"] in {"area", "space", "item", "physical"}:
+            extra.setdefault("groupKind", str(payload["viewType"]))
+            cfg.setdefault("scope", {})["groupKind"] = str(payload["viewType"])
         if "roots" in payload and isinstance(payload["roots"], list) and payload["roots"]:
             rid = str(payload["roots"][0])
             r_asset = conn.execute("SELECT name, label FROM asset WHERE id = ?", (rid,)).fetchone()
@@ -2294,5 +2330,115 @@ def save_topology_object_bindings(
         "topologyId": topology_id,
         "revision": next_rev,
         "bindings": cleaned,
+    }
+
+
+# =============================================================================
+# 5. Asset-Group Driven Reverse Scene Index & Peer Sibling Navigation
+#    (Implements PRODUCT-CHARTER §2.3: area / space / item / physical)
+# =============================================================================
+
+
+@router.get("/energy/sites/{site_id}/asset-scene-index")
+def get_site_asset_scene_reverse_index(
+    site_id: str,
+    currentTopologyId: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    from app.services.topology_service import build_site_asset_scene_index
+
+    with get_conn() as conn:
+        site_row = conn.execute("SELECT customer_id FROM asset WHERE id = ? AND tenant_id = ?", (site_id, auth.tenant_id)).fetchone()
+        if not site_row:
+            raise HTTPException(status_code=404, detail=f"场站 '{site_id}' 不存在")
+        if auth.role == UserRole.CUSTOMER_USER and site_row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        return build_site_asset_scene_index(conn, auth.tenant_id, site_id, current_topology_id=currentTopologyId)
+
+
+@router.get("/energy/assets/{asset_id}/scenes")
+def list_scenes_by_asset_reverse_lookup(
+    asset_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    from app.services.topology_service import build_site_asset_scene_index
+
+    with get_conn() as conn:
+        arow = conn.execute("SELECT * FROM asset WHERE id = ? AND tenant_id = ?", (asset_id, auth.tenant_id)).fetchone()
+        if not arow:
+            raise HTTPException(status_code=404, detail=f"资产 '{asset_id}' 不存在")
+        if auth.role == UserRole.CUSTOMER_USER and arow["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        site_row = (
+            arow
+            if arow["type"] == "综合能源园区"
+            else conn.execute(
+                "SELECT * FROM asset WHERE tenant_id = ? AND customer_id = ? AND type = '综合能源园区' ORDER BY id LIMIT 1",
+                (auth.tenant_id, arow["customer_id"]),
+            ).fetchone()
+        )
+        if not site_row:
+            return {
+                "assetId": asset_id,
+                "label": display_name_of(arow["label"], arow["name"], asset_id),
+                "hasScene": False,
+                "statusLabel": "未建场景",
+                "boundScenes": [],
+            }
+        idx_data = build_site_asset_scene_index(conn, auth.tenant_id, site_row["id"])
+        bound = idx_data["reverseMap"].get(asset_id, [])
+        return {
+            "assetId": asset_id,
+            "siteId": site_row["id"],
+            "label": display_name_of(arow["label"], arow["name"], asset_id),
+            "hasScene": len(bound) > 0,
+            "statusLabel": "已建场景" if bound else "未建场景",
+            "boundScenes": bound,
+        }
+
+
+@router.get("/energy/topologies/{topology_id}/peer-navigation")
+def get_topology_peer_group_navigation(
+    topology_id: str,
+    groupKind: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    from app.services.topology_service import build_site_asset_scene_index
+
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        card = _topology_card_from_dashboard_row(conn, row)
+        if row["kind"] == "template" or not card.get("siteId"):
+            site_fallback = conn.execute(
+                "SELECT id FROM asset WHERE tenant_id = ? AND type = '综合能源园区' ORDER BY id LIMIT 1",
+                (auth.tenant_id,),
+            ).fetchone()
+            eff_site_id = site_fallback["id"] if site_fallback else "asset-park-001"
+        else:
+            eff_site_id = card["siteId"]
+
+        idx_data = build_site_asset_scene_index(conn, auth.tenant_id, eff_site_id, current_topology_id=topology_id)
+
+    native_gk = card.get("groupKind") or "area"
+    active_gk = groupKind if groupKind in {"area", "space", "item", "physical"} else native_gk
+    active_bucket = idx_data["groupsByKind"].get(active_gk) or idx_data["groupsByKind"]["area"]
+
+    return {
+        "topologyId": topology_id,
+        "topologyTitle": row["title"],
+        "kind": row["kind"],
+        "platform": card["platform"],
+        "nativeGroupKind": native_gk,
+        "activeGroupKind": active_gk,
+        "siteId": idx_data["siteId"],
+        "siteLabel": idx_data["siteLabel"],
+        "activeBucket": active_bucket,
+        "groupsByKind": idx_data["groupsByKind"],
     }
 

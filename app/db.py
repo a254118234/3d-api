@@ -1443,6 +1443,7 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
             ("ap-pv", "tenant-001", "空调末端楼宇", "rc-pv", "门诊医技与住院病房空调末端区"),
             ("ap-dict", "tenant-001", "能源标准字典资产", "rc-root", "承载 ThingsBoard standardKeys 与工况判据"),
             ("ap-model", "tenant-001", "设备型号主数据资产", "rc-root", "承载型号级 faultCodes 与点位协议模板"),
+            ("ap-grp-lib", "tenant-001", "能源分组库", "rc-root", "ThingsBoard 用能区域/空间位置/配电分项三层分组库"),
         ],
     )
     conn.executemany(
@@ -1463,6 +1464,19 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
             ("asset-hvac-001", "tenant-001", "customer-001", "ap-hvac", "风冷热泵冷热机柜组", "风冷热泵机房", "风冷热泵冷热机柜组"),
             ("asset-ess-001", "tenant-001", "customer-001", "ap-ess", "板式换热与水力输配站", "水力模块站", "板式换热与水力输配站"),
             ("asset-pv-001", "tenant-001", "customer-001", "ap-pv", "门诊医技与住院空调区", "空调末端楼宇", "门诊医技与住院空调区"),
+            # ThingsBoard 3-Layer Asset Grouping Libraries (PRODUCT-CHARTER §2.3: area / space / item)
+            ("lib-area-001", "tenant-001", None, "ap-grp-lib", "用能区域·平台演示中心", "energy_area_library", "用能区域库"),
+            ("grp-site-area-001", "tenant-001", "customer-001", "ap-grp-lib", "用能区域·山西省第五人民医院", "energy_group_site", "用能区域·五院"),
+            ("asset-area-inpatient", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-住院医疗区·五院", "energy_group_node", "住院医疗用能区"),
+            ("asset-area-outpatient", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-门诊医技区·五院", "energy_group_node", "门诊医技用能区"),
+            ("asset-area-logistics", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-后勤动力区·五院", "energy_group_node", "冷热源与后勤保障区"),
+            ("lib-space-001", "tenant-001", None, "ap-grp-lib", "空间位置·平台演示中心", "energy_space_library", "空间位置库"),
+            ("grp-site-space-001", "tenant-001", "customer-001", "ap-grp-lib", "空间位置·山西省第五人民医院", "energy_group_site", "空间位置·五院"),
+            ("lib-item-001", "tenant-001", None, "ap-grp-lib", "用能分项·平台演示中心", "energy_item_library", "冷热与配电分项库"),
+            ("grp-site-item-001", "tenant-001", "customer-001", "ap-grp-lib", "用能分项·山西省第五人民医院", "energy_group_site", "冷热与配电分项·五院"),
+            ("asset-item-heatpump", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-冷热源主机动力·五院", "energy_group_node", "冷热源主机动力分项"),
+            ("asset-item-hydronic", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-二次水力输配·五院", "energy_group_node", "二次水力输配分项"),
+            ("asset-item-inlet", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-总进线配电计量·五院", "energy_group_node", "总进线配电计量分项"),
             ("asset-dict-energy", "tenant-001", None, "ap-dict", "冷热源标准点位与工况判据字典", "energy_dictionary", "冷热源标准点位字典"),
             ("asset-model-vhs-hp", "tenant-001", None, "ap-model", "30RBRQ065-750VHS变频涡旋风冷热泵", "device_model", "30RBRQ065-750VHS变频风冷热泵"),
         ],
@@ -1498,11 +1512,46 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
     ] + [
         ("asset-hvac-001", "ASSET", f"dev-chiller-00{idx}", "DEVICE")
         for idx in range(1, 10)
+    ] + [
+        ("lib-area-001", "ASSET", "grp-site-area-001", "ASSET"),
+        ("grp-site-area-001", "ASSET", "asset-park-001", "ASSET"),
+        ("grp-site-area-001", "ASSET", "asset-area-inpatient", "ASSET"),
+        ("grp-site-area-001", "ASSET", "asset-area-outpatient", "ASSET"),
+        ("grp-site-area-001", "ASSET", "asset-area-logistics", "ASSET"),
+        ("asset-area-inpatient", "ASSET", "dev-chiller-001", "DEVICE"),
+        ("asset-area-inpatient", "ASSET", "dev-chiller-002", "DEVICE"),
+        ("asset-area-inpatient", "ASSET", "dev-chiller-003", "DEVICE"),
+        ("asset-area-outpatient", "ASSET", "dev-chiller-004", "DEVICE"),
+        ("asset-area-outpatient", "ASSET", "dev-chiller-005", "DEVICE"),
+        ("asset-area-outpatient", "ASSET", "dev-chiller-006", "DEVICE"),
+        ("asset-area-logistics", "ASSET", "dev-meter-001", "DEVICE"),
+        ("asset-area-logistics", "ASSET", "dev-env-001", "DEVICE"),
+        ("asset-area-logistics", "ASSET", "dev-inv-001", "DEVICE"),
+        ("lib-space-001", "ASSET", "grp-site-space-001", "ASSET"),
+        ("grp-site-space-001", "ASSET", "asset-hvac-001", "ASSET"),
+        ("grp-site-space-001", "ASSET", "asset-ess-001", "ASSET"),
+        ("grp-site-space-001", "ASSET", "asset-pv-001", "ASSET"),
+        ("lib-item-001", "ASSET", "grp-site-item-001", "ASSET"),
+        ("grp-site-item-001", "ASSET", "asset-item-heatpump", "ASSET"),
+        ("grp-site-item-001", "ASSET", "asset-item-hydronic", "ASSET"),
+        ("grp-site-item-001", "ASSET", "asset-item-inlet", "ASSET"),
+        ("asset-item-hydronic", "ASSET", "dev-inv-001", "DEVICE"),
+        ("asset-item-hydronic", "ASSET", "dev-inv-002", "DEVICE"),
+        ("asset-item-hydronic", "ASSET", "dev-plc-001", "DEVICE"),
+        ("asset-item-hydronic", "ASSET", "dev-plc-002", "DEVICE"),
+        ("asset-item-inlet", "ASSET", "dev-meter-001", "DEVICE"),
+    ] + [
+        ("asset-item-heatpump", "ASSET", f"dev-chiller-00{idx}", "DEVICE")
+        for idx in range(1, 10)
     ]
     conn.executemany(
         "INSERT OR REPLACE INTO relation (from_id, from_type, to_id, to_type, relation_type_group, relation_type, additional_info) VALUES (?, ?, ?, ?, 'COMMON', 'Contains', '{}')",
         rel_rows,
     )
+
+    for gs_id, gk in (("grp-site-area-001", "area"), ("grp-site-space-001", "space"), ("grp-site-item-001", "item")):
+        _upsert_attr(conn, "ASSET", gs_id, "SERVER_SCOPE", "siteId", "asset-park-001", ts)
+        _upsert_attr(conn, "ASSET", gs_id, "SERVER_SCOPE", "groupKind", gk, ts)
 
     _upsert_attr(conn, "ASSET", "asset-dict-energy", "SERVER_SCOPE", "version", 17, ts)
     _upsert_attr(conn, "ASSET", "asset-dict-energy", "SERVER_SCOPE", "standardKeys", STANDARD_KEYS, ts)
@@ -1601,11 +1650,13 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
         "siteName": "山西省第五人民医院",
         "rootAssetId": "asset-park-001",
         "regionLabel": "山西省第五人民医院",
+        "groupKind": "area",
     }
     inst_campus["ngxTopologyMeta"] = {
         "siteId": "asset-park-001",
         "siteName": "山西省第五人民医院",
         "viewType": "area",
+        "groupKind": "area",
         "roots": ["asset-park-001"],
         "rootNames": ["山西省第五人民医院"],
         "packId": "campus-daynight-v1",
@@ -1637,11 +1688,13 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
         "siteName": "山西省第五人民医院",
         "rootAssetId": "asset-hvac-001",
         "regionLabel": "风冷热泵冷热机柜组",
+        "groupKind": "space",
     }
     inst_chiller["ngxTopologyMeta"] = {
         "siteId": "asset-park-001",
         "siteName": "山西省第五人民医院",
         "viewType": "space",
+        "groupKind": "space",
         "roots": ["asset-hvac-001"],
         "rootNames": ["风冷热泵冷热机柜组"],
         "packId": "hvac-hud-v1",

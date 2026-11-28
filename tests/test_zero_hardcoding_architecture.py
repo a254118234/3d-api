@@ -263,3 +263,97 @@ def test_thingsboard_native_telemetry_rpc_and_spa_routes(client: TestClient):
     )
     assert sp_ok.status_code == 200
     assert client.post("/api/rpc/oneway/dev-chiller-001", headers=h, json={"method": "start", "params": {}}).status_code == 200
+
+
+def test_asset_group_reverse_scene_index_and_peer_navigation(client: TestClient):
+    """
+    Validate PRODUCT-CHARTER §2.3:
+    - Reverse index (`assetId -> boundScenes[]`) across `area` (用能区域), `space` (空间位置), `item` (冷热与配电分项)
+    - Explicit `未建场景` status on unbound sibling groups (never hidden)
+    - `displayNameOf` Chinese `label` discipline (zero technical `name` fragments like `用能分项-` or `·五院`)
+    - Creating a sibling scene dynamically flips `未建场景` -> `已建场景` and auto-binds `Contains` devices
+    - Strict customer isolation (`403` for other customers)
+    """
+    h = _tenant_headers(client)
+    other_c_headers = {"X-TB-Role": "CUSTOMER_USER", "X-TB-Customer-Id": "customer-999"}
+
+    # 1. Customer isolation on site index & direct asset reverse lookup
+    assert client.get("/api/energy/sites/asset-park-001/asset-scene-index", headers=other_c_headers).status_code == 403
+    assert client.get("/api/energy/assets/asset-hvac-001/scenes", headers=other_c_headers).status_code == 403
+
+    # 2. Direct single-asset reverse lookup: bound vs unbound (`未建场景`)
+    hvac_rev = client.get("/api/energy/assets/asset-hvac-001/scenes", headers=h).json()
+    assert hvac_rev["hasScene"] is True
+    assert hvac_rev["statusLabel"] == "已建场景"
+    assert any(s["id"] == "inst-sx5h-chiller" for s in hvac_rev["boundScenes"])
+
+    ess_rev = client.get("/api/energy/assets/asset-ess-001/scenes", headers=h).json()
+    assert ess_rev["hasScene"] is False
+    assert ess_rev["statusLabel"] == "未建场景"
+    assert ess_rev["label"] == "板式换热与水力输配站"
+
+    # 3. Peer-navigation on `inst-sx5h-chiller` defaults to `groupKind == 'space'`
+    peer_space = client.get("/api/energy/topologies/inst-sx5h-chiller/peer-navigation", headers=h).json()
+    assert peer_space["platform"]["groupKind"] == "space"
+    assert peer_space["activeGroupKind"] == "space"
+    space_groups = {g["assetId"]: g for g in peer_space["activeBucket"]["groups"]}
+    assert space_groups["asset-hvac-001"]["isCurrent"] is True
+    assert space_groups["asset-ess-001"]["hasScene"] is False
+    assert space_groups["asset-ess-001"]["statusLabel"] == "未建场景"
+
+    # 4. Scope-options dynamically switches options by `viewType` (`area` / `space` / `item`)
+    item_opts = client.get("/api/energy/topologies/scope-options?siteId=asset-park-001&viewType=item", headers=h).json()
+    item_map = {o["id"]: o for o in item_opts["options"]}
+    assert {"asset-item-heatpump", "asset-item-hydronic", "asset-item-inlet"}.issubset(item_map.keys())
+    assert item_map["asset-item-heatpump"]["label"] == "冷热源主机动力分项"
+    assert item_map["asset-item-heatpump"]["deviceCount"] == 9
+    assert item_map["asset-item-heatpump"]["statusLabel"] == "未建场景"
+
+    # 5. Create a sibling scene on `asset-ess-001` (`space`) and on `asset-item-heatpump` (`item`)
+    created_ess = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": "tpl-chiller-unit",
+            "name": "山西省第五人民医院 · 板换与二次水力泵站",
+            "siteId": "asset-park-001",
+            "groupKind": "space",
+            "viewType": "space",
+            "roots": ["asset-ess-001"],
+            "sceneInstance": True,
+        },
+    ).json()
+    assert created_ess["groupKind"] == "space"
+    assert created_ess["platform"]["groupKind"] == "space"
+    assert created_ess["auto_bind_report"]["roleSummary"]["circulation_pumps"] == 2
+
+    created_item = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": "tpl-chiller-unit",
+            "name": "山西省第五人民医院 · 主机动力分项监控",
+            "siteId": "asset-park-001",
+            "groupKind": "item",
+            "viewType": "item",
+            "roots": ["asset-item-heatpump"],
+            "sceneInstance": True,
+        },
+    ).json()
+    assert created_item["groupKind"] == "item"
+    assert created_item["auto_bind_report"]["roleSummary"]["heat_pump_units"] == 9
+
+    # 6. Re-query peer navigation: `asset-ess-001` & `asset-item-heatpump` now resolve as `已建场景`!
+    peer_after = client.get("/api/energy/topologies/inst-sx5h-chiller/peer-navigation", headers=h).json()
+    space_after = {g["assetId"]: g for g in peer_after["groupsByKind"]["space"]["groups"]}
+    assert space_after["asset-ess-001"]["hasScene"] is True
+    assert space_after["asset-ess-001"]["primarySceneId"] == created_ess["id"]
+
+    item_after = {g["assetId"]: g for g in peer_after["groupsByKind"]["item"]["groups"]}
+    assert item_after["asset-item-heatpump"]["hasScene"] is True
+    assert item_after["asset-item-heatpump"]["primarySceneId"] == created_item["id"]
+    assert item_after["asset-item-hydronic"]["hasScene"] is False
+    assert item_after["asset-item-hydronic"]["statusLabel"] == "未建场景"
+

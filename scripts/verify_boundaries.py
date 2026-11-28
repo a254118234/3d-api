@@ -65,7 +65,7 @@ def verify_frontend_js_and_redlines() -> None:
     if "AudioContext" in html or "webkitAudioContext" in html or "startPortalSciFiAudio" in html:
         _fail("index.html must not contain AudioContext / transition sound synthesis (Zero Audio rule)")
 
-    # 2. Required v3.0+ 3D engine & visual mesh binder capabilities
+    # 2. Required v3.0+ 3D engine, visual mesh binder & peer-group navigation capabilities
     for token in (
         "city-cyan-rift",
         "city-crimson-arc",
@@ -77,6 +77,8 @@ def verify_frontend_js_and_redlines() -> None:
         "resolveEffectiveBuildingMeta",
         "inspectCatalogSceneModel",
         "refreshStudioObjectBinder",
+        "refreshPeerGroupNavigation",
+        "peerGroupNavWrap",
     ):
         if token not in html:
             _fail(f"index.html missing core 3D feature token: {token}")
@@ -177,6 +179,22 @@ def verify_db_and_api_boundaries() -> None:
         ).status_code
         == 403
     )
+
+    # 3b. Verify PRODUCT-CHARTER §2.3 Asset-Group Reverse Scene Index & Peer Navigation
+    rev_idx = client.get("/api/energy/sites/asset-park-001/asset-scene-index", headers=t_headers)
+    assert rev_idx.status_code == 200, rev_idx.text
+    g_by_kind = rev_idx.json().get("groupsByKind") or {}
+    for gk in ("area", "space", "item"):
+        if gk not in g_by_kind or not g_by_kind[gk].get("groups"):
+            _fail(f"asset-scene-index missing groupKind '{gk}'")
+        for g_item in g_by_kind[gk]["groups"]:
+            if "·" in g_item["label"] or "用能分项-" in g_item["label"]:
+                _fail(f"Technical asset name leaked into display label: {g_item['label']}")
+            if not g_item["hasScene"] and g_item["statusLabel"] != "未建场景":
+                _fail(f"Unbound group '{g_item['assetId']}' must explicitly show '未建场景'")
+
+    peer_nav = client.get("/api/energy/topologies/inst-sx5h-chiller/peer-navigation", headers=c_headers)
+    assert peer_nav.status_code == 200 and peer_nav.json()["platform"]["groupKind"] == "space"
 
     # 4. Verify VFS exposes skills/PROMPT-模板提示词.md & skills/GOVERNANCE-权限与开发边界.md
     for inst_id in ("inst-sx5h-campus", "inst-sx5h-chiller"):
