@@ -538,6 +538,53 @@
       min-height: 62px;
       overflow: hidden;
     }
+    .tpl-thumb-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      background: #06101f;
+      line-height: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .tpl-thumb-wrap svg { width: 100%; height: auto; display: block; }
+    .selected-tpl-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      cursor: pointer;
+      transition: border-color 0.16s, background 0.16s;
+    }
+    .selected-tpl-bar:hover {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.12);
+    }
+    .tpl-picker-card {
+      background: #0b1426;
+      border: 1.5px solid #1e293b;
+      border-radius: 12px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.16s, transform 0.16s, box-shadow 0.16s;
+    }
+    .tpl-picker-card:hover {
+      border-color: #38bdf8;
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(2, 132, 199, 0.18);
+    }
+    .tpl-picker-card.selected {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, rgba(22, 163, 74, 0.10) 0%, #0b1426 42%);
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35), 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
   </style>
 </head>
 <body>
@@ -595,10 +642,13 @@
         <div class="console-head">
           <div>
             <h2>声明式基线模板库</h2>
-            <p>所有模板仅定义「区域槽位 + 语义角色契约（Interfaces）」，不含任何具体设备 ID；支持从成熟客户实例脱敏升格沉淀。</p>
+            <p>所有模板仅定义「区域槽位 + 语义角色契约（Interfaces）」，不含任何具体设备 ID；支持高清三维缩略图预览与平台纯 GLB 模型上传入库。</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="btnTplViewUploadGlb" class="btn-primary" style="padding:8px 14px;font-weight:600;white-space:nowrap;">⬆ 上传 3D 模型 (.glb)</button>
           </div>
         </div>
-        <div id="templateGrid" class="card-grid"></div>
+        <div id="templateGrid" class="card-grid" style="grid-template-columns:repeat(auto-fill,minmax(350px,1fr));"></div>
       </section>
 
       <!-- View 2: Customer Cards -->
@@ -660,21 +710,59 @@
     </main>
   </div>
 
-  <!-- Create Dashboard Modal (100% Dynamic Topology: Template + Site + Dynamic Asset Region + Dynamic 3D Catalog) -->
+  <!-- Create Dashboard Modal (100% Dynamic Topology: Visual Template Picker + Site + Region + Direct GLB Upload) -->
   <div id="createDashModal" class="modal-mask" style="display:none;">
-    <div class="modal-box">
+    <div class="modal-box" style="width:560px;max-width:95vw;">
       <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:6px;">新建客户可视化大屏（自动语义绑定）</div>
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;">场站、分区域与 3D 资产均从平台实时读取，创建时自动匹配区域内真实设备角色。</div>
-      <div class="form-row"><label>大屏名称</label><input id="newDashTitle" placeholder="例如：科技园集中冷热站运行大屏" /></div>
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;">场站、分区域与 3D 资产均从平台实时读取，支持弹窗可视化挑选模板，并可直接上传客户专属 .glb 实景模型入库复用。</div>
+      <div class="form-row"><label>大屏名称</label><input id="newDashTitle" placeholder="例如：新建院区集中冷热站运行大屏" /></div>
       <div class="form-row"><label>所属客户</label><select id="newDashCustomer"></select></div>
-      <div class="form-row"><label>选择基线模板</label><select id="newDashTemplate"></select></div>
+      <div class="form-row">
+        <label>选择基线模板（点击弹出带高清缩略图的模板卡列表）</label>
+        <input type="hidden" id="newDashTemplate" />
+        <div id="selectedTplCardBtn" class="selected-tpl-bar" title="点击打开模板卡片选择窗">
+          <div id="selectedTplThumb" style="width:132px;flex-shrink:0;border-radius:7px;overflow:hidden;border:1px solid rgba(56,189,248,0.35);line-height:0;"></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
+            <div id="selectedTplTitle" style="font-size:13px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</div>
+            <div id="selectedTplMeta" style="font-size:11px;color:#7dd3fc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">--</div>
+            <div id="selectedTplDesc" style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">点击右侧按钮浏览全部模板缩略图卡片</div>
+          </div>
+          <button type="button" id="btnOpenTplPicker" class="btn-primary" style="white-space:nowrap;padding:6px 11px;font-weight:600;flex-shrink:0;">选择模板 ▸</button>
+        </div>
+      </div>
       <div class="form-row"><label>选择场站（来自平台根资产）</label><select id="newDashSite"></select></div>
       <div class="form-row"><label>选择分区域（来自场站 Contains 子资产树）</label><select id="newDashRegion"></select></div>
-      <div class="form-row"><label>初始 3D 实景模型（来自平台模型目录）</label><select id="newDashScene"></select></div>
-      <div style="display:flex;gap:8px;margin-top:14px;">
-        <button id="btnConfirmCreateDash" class="btn-purple" style="flex:1;padding:8px;font-weight:600;">创建并自动绑定进入设计</button>
-        <button id="btnCancelCreateDash" style="padding:8px 16px;">取消</button>
+      <div class="form-row">
+        <label>初始 3D 实景模型（来自平台模型目录 · 支持直接在此上传纯 .glb 模型）</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select id="newDashScene" style="flex:1;min-width:0;"></select>
+          <button type="button" id="btnUploadCatalogGlb" class="btn-primary" style="white-space:nowrap;padding:6px 12px;font-weight:600;">⬆ 上传 .glb</button>
+          <button type="button" id="btnDeleteCatalogGlb" class="btn-red" style="display:none;white-space:nowrap;padding:6px 10px;" title="从平台模型目录删除此上传模型">删除</button>
+          <input type="file" id="newDashGlbInput" accept=".glb" style="display:none;" />
+        </div>
+        <div id="newDashGlbHint" style="font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.45;">默认随所选模板自动匹配内置纯 GLB 模型；点击「⬆ 上传 .glb」可直接上传客户实景模型并自动注册进平台模型目录。</div>
       </div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button id="btnConfirmCreateDash" class="btn-purple" style="flex:1;padding:9px;font-weight:600;">创建并自动绑定进入设计</button>
+        <button id="btnCancelCreateDash" style="padding:9px 16px;">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup Template Card List Picker Modal (High-Definition Thumbnails) -->
+  <div id="tplPickerModal" class="modal-mask" style="display:none;z-index:95;">
+    <div class="modal-box" style="width:920px;max-width:95vw;max-height:86vh;display:flex;flex-direction:column;border-color:#38bdf8;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:16px;color:#f8fafc;">📦 选择可视化基线模板</strong>
+          <span style="font-size:11px;color:#94a3b8;margin-left:8px;">点击任意模板卡即可选用，自动匹配推荐 3D 实景模型与语义角色契约</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="tplPickerSearch" placeholder="搜索模板名称、模型或适用场景..." style="width:220px;" />
+          <button type="button" id="btnCloseTplPicker" style="background:#1e293b;">关闭 ✕</button>
+        </div>
+      </div>
+      <div id="tplPickerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(390px,1fr));gap:16px;overflow-y:auto;padding:2px 4px 6px;"></div>
     </div>
   </div>
 
@@ -769,7 +857,7 @@
   </div>
 
   <!-- Template Resource Package & SKILL Suite Explorer Modal -->
-  <div id="tplFilesModal" class="modal-mask" style="display:none;">
+  <div id="tplFilesModal" class="modal-mask" style="display:none;z-index:105;">
     <div class="modal-box" style="width:980px;max-width:95vw;height:82vh;display:flex;flex-direction:column;border-color:#38bdf8;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <div>
@@ -3713,16 +3801,23 @@
         const tplRes = (await safeApiOrNull("/api/energy/scene-templates")) || (await safeApiOrNull("/api/energy/scene-template-options"));
         const tplItems = Array.isArray(tplRes) ? tplRes : (tplRes?.items || tplRes?.data || []);
         tplItems.forEach((t) => {
+          const tid = t.id || t.templateId;
           pushRow({
-            id: t.id || t.templateId,
+            id: tid,
             tenant_id: state.tenantId,
             customer_id: null,
-            title: t.label || t.displayName || t.name || t.title || t.id,
+            title: t.label || t.displayName || t.name || t.title || tid,
+            description: t.description || "",
+            templateVersion: t.templateVersion || `1.${Number(t.revision || 1)}.0`,
+            stylePack: t.stylePack || "",
+            widgetCount: Number(t.widgetCount || 0),
+            interfaceCount: Array.isArray(t.interfaces) ? t.interfaces.length : 0,
+            glbFileName: t.glb?.fileName || t.glbFileName || (String(tid || "").includes("campus") ? "shanxi_5th_hospital.glb" : "tianjiao.glb"),
             kind: "template",
             readonly: true,
-            source_template_id: null,
+            source_template_id: t.sourceTemplateId || null,
             revision: Number(t.revision || 1),
-            updated_time: Date.now(),
+            updated_time: t.updatedTime || Date.now(),
           });
         });
       }
@@ -3802,13 +3897,14 @@
 
     async function refreshTenantData() {
       const dashes = await fetchDashboardsTbAligned();
-      const [custs, packRes] = await Promise.all([
+      const [custs, packRes, catRes] = await Promise.all([
         fetchTenantCustomersTbAligned(dashes),
         safeApiOrNull("/api/energy/topology-style-packs"),
+        safeApiOrNull("/api/energy/scene-catalog"),
       ]);
       tenantState.dashboards = dashes;
       tenantState.customers = custs;
-      tenantState.sceneCatalog = DEFAULT_SCENE_CATALOG;
+      tenantState.sceneCatalog = Array.isArray(catRes) && catRes.length ? catRes : DEFAULT_SCENE_CATALOG;
       if (packRes?.packs?.length) {
         tenantState.stylePacks = packRes.packs;
       }
@@ -3851,23 +3947,222 @@
       await animP;
     }
 
+    function resolveTemplateSceneKind(t) {
+      const txt = `${t?.id || ""} ${t?.title || ""} ${t?.source_template_id || ""} ${t?.glbFileName || ""}`.toLowerCase();
+      if (/campus|院区|医院|园区总览|shanxi_5th_hospital/.test(txt)) return "campus";
+      if (/chiller|机柜|热泵|机房|tianjiao/.test(txt)) return "chiller";
+      return "custom";
+    }
+
+    function buildTemplateThumbnailSvg(t, uid = "0") {
+      const kind = resolveTemplateSceneKind(t);
+      const gid = `tplg_${String(uid).replace(/[^a-zA-Z0-9_]/g, "_")}`;
+      const glbLabel = t?.glbFileName || (kind === "campus" ? "shanxi_5th_hospital.glb" : "tianjiao.glb");
+      if (kind === "campus") {
+        return `<svg viewBox="0 0 380 186" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="${gid}_bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0a1b36"/><stop offset="100%" stop-color="#040b18"/>
+            </linearGradient>
+            <linearGradient id="${gid}_roof" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#94a3b8"/>
+            </linearGradient>
+          </defs>
+          <rect width="380" height="186" fill="url(#${gid}_bg)"/>
+          <!-- Isometric Ground Grid -->
+          <g stroke="#1e3a5f" stroke-width="0.8" opacity="0.55">
+            <line x1="62" y1="138" x2="214" y2="58"/><line x1="96" y1="152" x2="254" y2="68"/>
+            <line x1="136" y1="166" x2="294" y2="82"/><line x1="182" y1="174" x2="322" y2="98"/>
+            <line x1="74" y1="84" x2="242" y2="168"/><line x1="112" y1="68" x2="282" y2="154"/>
+            <line x1="154" y1="56" x2="316" y2="136"/>
+          </g>
+          <!-- Left & Right HUD Glass Columns Preview -->
+          <rect x="8" y="10" width="62" height="138" rx="6" fill="rgba(12,25,48,0.86)" stroke="#38bdf8" stroke-opacity="0.42"/>
+          <rect x="13" y="17" width="52" height="22" rx="3" fill="rgba(56,189,248,0.14)"/>
+          <text x="17" y="26" fill="#94a3b8" font-size="6.5">全院冷热总功率</text>
+          <text x="17" y="35" fill="#38bdf8" font-size="8.5" font-weight="700">418.6 kW</text>
+          <rect x="13" y="44" width="52" height="32" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <polyline points="16,69 26,61 36,64 47,53 61,50" fill="none" stroke="#4ade80" stroke-width="1.6"/>
+          <text x="16" y="52" fill="#cbd5e1" font-size="6">YDPQ200 负荷趋势</text>
+          <rect x="13" y="81" width="52" height="58" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <rect x="17" y="91" width="38" height="5" rx="2" fill="#38bdf8"/><rect x="17" y="102" width="30" height="5" rx="2" fill="#4ade80"/><rect x="17" y="113" width="42" height="5" rx="2" fill="#fbbf24"/><rect x="17" y="124" width="24" height="5" rx="2" fill="#c084fc"/>
+          <rect x="310" y="10" width="62" height="138" rx="6" fill="rgba(12,25,48,0.86)" stroke="#38bdf8" stroke-opacity="0.42"/>
+          <rect x="315" y="17" width="52" height="24" rx="3" fill="rgba(34,197,94,0.14)"/>
+          <text x="319" y="26" fill="#94a3b8" font-size="6.5">干管供回温差</text>
+          <text x="319" y="36" fill="#4ade80" font-size="8.5" font-weight="700">ΔT 5.2 °C</text>
+          <circle cx="341" cy="68" r="15" fill="none" stroke="#1e293b" stroke-width="4"/>
+          <circle cx="341" cy="68" r="15" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="70 95" transform="rotate(-90 341 68)"/>
+          <text x="341" y="71" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="700">76%</text>
+          <rect x="315" y="92" width="52" height="47" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <text x="319" y="103" fill="#4ade80" font-size="6.5">● 住院楼 正常</text>
+          <text x="319" y="115" fill="#4ade80" font-size="6.5">● 门诊楼 正常</text>
+          <text x="319" y="127" fill="#38bdf8" font-size="6.5">● 冷热站 运行</text>
+          <!-- 3D Isometric Hospital Campus Buildings -->
+          <!-- North Inpatient High-Rise Tower -->
+          <g>
+            <polygon points="152,32 192,16 220,28 180,44" fill="url(#${gid}_roof)"/>
+            <polygon points="152,32 180,44 180,98 152,84" fill="#cbd5e1"/>
+            <polygon points="180,44 220,28 220,82 180,98" fill="#64748b"/>
+            <!-- Windows -->
+            <g fill="#0f294a" opacity="0.78">
+              <rect x="158" y="44" width="6" height="5" transform="skewY(24)"/><rect x="168" y="44" width="6" height="5" transform="skewY(24)"/>
+              <rect x="158" y="54" width="6" height="5" transform="skewY(24)"/><rect x="168" y="54" width="6" height="5" transform="skewY(24)"/>
+              <rect x="158" y="64" width="6" height="5" transform="skewY(24)"/><rect x="168" y="64" width="6" height="5" transform="skewY(24)"/>
+            </g>
+            <!-- Red Hospital Cross -->
+            <rect x="185" y="23" width="8" height="2.6" fill="#ef4444"/><rect x="187.7" y="20.3" width="2.6" height="8" fill="#ef4444"/>
+            <text x="186" y="13" text-anchor="middle" fill="#bae6fd" font-size="7.5" font-weight="700">住院部主楼</text>
+          </g>
+          <!-- Outpatient Complex (West-Center) -->
+          <g>
+            <polygon points="96,76 138,58 166,72 124,90" fill="#dce5f0"/>
+            <polygon points="96,76 124,90 124,122 96,108" fill="#94a3b8"/>
+            <polygon points="124,90 166,72 166,104 124,122" fill="#475569"/>
+            <text x="128" y="77" text-anchor="middle" fill="#0f172a" font-size="7" font-weight="700">门诊医技楼</text>
+          </g>
+          <!-- Infection & Logistics Building (South) -->
+          <g>
+            <polygon points="146,114 178,99 198,109 166,124" fill="#cbd5e1"/>
+            <polygon points="146,114 166,124 166,144 146,134" fill="#94a3b8"/>
+            <polygon points="166,124 198,109 198,129 166,144" fill="#475569"/>
+          </g>
+          <!-- Outdoor HVAC Chiller Station (East, Emerald Highlight) -->
+          <g>
+            <polygon points="230,74 274,56 296,67 252,85" fill="rgba(34,197,94,0.28)" stroke="#4ade80" stroke-width="1.5"/>
+            <polygon points="230,74 252,85 252,106 230,95" fill="rgba(22,163,74,0.45)" stroke="#4ade80" stroke-width="1"/>
+            <polygon points="252,85 296,67 296,88 252,106" fill="rgba(21,128,61,0.55)" stroke="#4ade80" stroke-width="1"/>
+            <circle cx="252" cy="71" r="4" fill="#0f172a" stroke="#86efac" stroke-width="1"/>
+            <circle cx="266" cy="66" r="4" fill="#0f172a" stroke="#86efac" stroke-width="1"/>
+            <circle cx="280" cy="61" r="4" fill="#0f172a" stroke="#86efac" stroke-width="1"/>
+            <rect x="226" y="39" width="74" height="14" rx="7" fill="rgba(6,78,59,0.92)" stroke="#4ade80"/>
+            <text x="263" y="49" text-anchor="middle" fill="#bbf7d0" font-size="7.5" font-weight="700">冷热机站 ↗ 下钻</text>
+          </g>
+          <!-- Outdoor Red Supply (#ef4444) & Blue Return (#38bdf8) Pipe Network -->
+          <polyline points="240,94 196,110 156,94 136,104" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round"/>
+          <polyline points="244,99 200,115 160,99 140,109" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+          <polyline points="196,110 196,86" fill="none" stroke="#ef4444" stroke-width="2.2"/>
+          <polyline points="201,114 201,88" fill="none" stroke="#38bdf8" stroke-width="2.0"/>
+          <circle cx="218" cy="102" r="2" fill="#ffffff"/><circle cx="176" cy="102" r="2" fill="#ffffff"/>
+          <!-- Bottom Caption Strip -->
+          <rect x="0" y="158" width="380" height="28" fill="rgba(2,6,23,0.88)"/>
+          <text x="12" y="176" fill="#7dd3fc" font-size="9.5" font-weight="700">🏥 院区建筑群鸟瞰 + 室外红蓝管网 + 3s 下钻</text>
+          <text x="368" y="176" text-anchor="end" fill="#94a3b8" font-size="8.5">${escapeHtml(glbLabel)}</text>
+        </svg>`;
+      }
+      if (kind === "chiller") {
+        const mods = [0, 1, 2, 3, 4].map((i) => {
+          const x = 94 + i * 35;
+          const y = 52 + (i % 2) * 2;
+          return `<g>
+            <polygon points="${x},${y} ${x+24},${y-8} ${x+34},${y-1} ${x+10},${y+7}" fill="#334155" stroke="#64748b" stroke-width="0.8"/>
+            <polygon points="${x},${y} ${x+10},${y+7} ${x+10},${y+42} ${x},${y+35}" fill="#1e293b" stroke="#475569" stroke-width="0.8"/>
+            <polygon points="${x+10},${y+7} ${x+34},${y-1} ${x+34},${y+34} ${x+10},${y+42}" fill="#0f172a" stroke="#334155" stroke-width="0.8"/>
+            <ellipse cx="${x+13}" cy="${y-1}" rx="5.2" ry="3.1" fill="#09101d" stroke="#38bdf8" stroke-width="0.9"/>
+            <ellipse cx="${x+24}" cy="${y-4.5}" rx="5.2" ry="3.1" fill="#09101d" stroke="#38bdf8" stroke-width="0.9"/>
+            <line x1="${x+10}" y1="${y-1}" x2="${x+16}" y2="${y-1}" stroke="#bae6fd" stroke-width="1"/>
+            <line x1="${x+21}" y1="${y-4.5}" x2="${x+27}" y2="${y-4.5}" stroke="#bae6fd" stroke-width="1"/>
+            <circle cx="${x+16}" cy="${y+15}" r="2.1" fill="#22c55e"/>
+            <text x="${x+22}" y="${y+28}" text-anchor="middle" fill="#94a3b8" font-size="6.5" font-weight="700">${i+1}#</text>
+          </g>`;
+        }).join("");
+        return `<svg viewBox="0 0 380 186" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="${gid}_cbg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#07152b"/><stop offset="100%" stop-color="#030914"/>
+            </linearGradient>
+          </defs>
+          <rect width="380" height="186" fill="url(#${gid}_cbg)"/>
+          <!-- Machine Room Isometric Deck Grid -->
+          <polygon points="76,118 268,62 308,96 116,152" fill="rgba(15,32,58,0.65)" stroke="#1e3a5f" stroke-width="1"/>
+          <!-- Left & Right HUD Diagnostic Columns -->
+          <rect x="8" y="10" width="62" height="138" rx="6" fill="rgba(12,25,48,0.88)" stroke="#38bdf8" stroke-opacity="0.42"/>
+          <rect x="13" y="17" width="52" height="22" rx="3" fill="rgba(56,189,248,0.14)"/>
+          <text x="17" y="26" fill="#94a3b8" font-size="6.5">群控平均 COP</text>
+          <text x="17" y="35" fill="#4ade80" font-size="8.5" font-weight="700">COP 3.46</text>
+          <rect x="13" y="44" width="52" height="26" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <text x="17" y="53" fill="#94a3b8" font-size="6">进/出水温度</text>
+          <text x="17" y="64" fill="#38bdf8" font-size="7.5" font-weight="700">12.2 / 7.0°C</text>
+          <rect x="13" y="75" width="52" height="64" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <text x="17" y="87" fill="#4ade80" font-size="6.2">● 1#模块 运行</text>
+          <text x="17" y="98" fill="#4ade80" font-size="6.2">● 2#模块 运行</text>
+          <text x="17" y="109" fill="#4ade80" font-size="6.2">● 3#模块 运行</text>
+          <text x="17" y="120" fill="#f87171" font-size="6.2">● 故障红灯停机</text>
+          <text x="17" y="131" fill="#22c55e" font-size="6.2">● 离心泵 48Hz</text>
+          <rect x="310" y="10" width="62" height="138" rx="6" fill="rgba(12,25,48,0.88)" stroke="#38bdf8" stroke-opacity="0.42"/>
+          <rect x="315" y="17" width="52" height="26" rx="3" fill="rgba(239,68,68,0.16)" stroke="#ef4444" stroke-opacity="0.5"/>
+          <text x="319" y="27" fill="#fca5a5" font-size="6.5" font-weight="700">手册 §18 故障</text>
+          <text x="319" y="37" fill="#e2e8f0" font-size="6.5">SW754 / RT823</text>
+          <rect x="315" y="48" width="52" height="26" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <text x="319" y="57" fill="#94a3b8" font-size="6">排气温度上限</text>
+          <text x="319" y="68" fill="#fb923c" font-size="7.5" font-weight="700">76.4°C ≤96</text>
+          <rect x="315" y="79" width="52" height="60" rx="3" fill="rgba(15,23,42,0.9)" stroke="#1e293b"/>
+          <text x="319" y="91" fill="#7dd3fc" font-size="6.2">防冻裕度 8.4K</text>
+          <text x="319" y="104" fill="#c084fc" font-size="6.2">母线电压 538V</text>
+          <text x="319" y="117" fill="#6ee7b7" font-size="6.2">板换压降 58kPa</text>
+          <text x="319" y="130" fill="#fbbf24" font-size="6.2">支持点击启停⚡</text>
+          <!-- 9-Module Chiller Array (Representative 5 Isometric Twin-Fan Cabinets + Badge) -->
+          <rect x="128" y="15" width="124" height="15" rx="7.5" fill="rgba(14,165,233,0.18)" stroke="#38bdf8" stroke-opacity="0.65"/>
+          <text x="190" y="25.5" text-anchor="middle" fill="#bae6fd" font-size="7.5" font-weight="700">1#~9# 模块化风冷涡旋热泵阵列</text>
+          ${mods}
+          <!-- Supply Red Pipe (#ef4444) & Return Blue Pipe (#38bdf8) with Flow Chevrons -->
+          <line x1="90" y1="112" x2="286" y2="112" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
+          <text x="132" y="114.5" fill="#ffffff" font-size="7" font-weight="700">❯❯❯       ❯❯❯       ❯❯❯</text>
+          <line x1="96" y1="124" x2="292" y2="124" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+          <text x="148" y="126.5" fill="#ffffff" font-size="7" font-weight="700">❮❮❮       ❮❮❮       ❮❮❮</text>
+          <!-- Vertical Centrifugal Pumps & PLC -->
+          <rect x="106" y="131" width="16" height="18" rx="3" fill="#059669" stroke="#6ee7b7" stroke-width="1"/>
+          <rect x="128" y="131" width="16" height="18" rx="3" fill="#059669" stroke="#6ee7b7" stroke-width="1"/>
+          <text x="150" y="143" fill="#a7f3d0" font-size="7" font-weight="600">1#/2# 立式离心泵</text>
+          <rect x="236" y="132" width="54" height="15" rx="4" fill="rgba(15,23,42,0.92)" stroke="#38bdf8" stroke-width="0.8"/>
+          <text x="263" y="142" text-anchor="middle" fill="#6ee7b7" font-size="6.8" font-weight="700">实体·透明·⇢水流</text>
+          <!-- Bottom Caption Strip -->
+          <rect x="0" y="158" width="380" height="28" fill="rgba(2,6,23,0.88)"/>
+          <text x="12" y="176" fill="#4ade80" font-size="9.5" font-weight="700">❄️ 9模块双风机热泵 + 轴向水流箭头 + 故障红灯</text>
+          <text x="368" y="176" text-anchor="end" fill="#94a3b8" font-size="8.5">${escapeHtml(glbLabel)}</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 380 186" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="${gid}_xbg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#040b18"/>
+          </linearGradient>
+        </defs>
+        <rect width="380" height="186" fill="url(#${gid}_xbg)"/>
+        <rect x="10" y="12" width="64" height="134" rx="6" fill="rgba(15,23,42,0.85)" stroke="#c084fc" stroke-opacity="0.45"/>
+        <rect x="306" y="12" width="64" height="134" rx="6" fill="rgba(15,23,42,0.85)" stroke="#38bdf8" stroke-opacity="0.45"/>
+        <polygon points="190,38 256,68 190,98 124,68" fill="rgba(139,92,246,0.28)" stroke="#c084fc" stroke-width="1.6"/>
+        <polygon points="124,68 190,98 190,136 124,106" fill="rgba(56,189,248,0.24)" stroke="#38bdf8" stroke-width="1.3"/>
+        <polygon points="190,98 256,68 256,106 190,136" fill="rgba(34,197,94,0.24)" stroke="#4ade80" stroke-width="1.3"/>
+        <rect x="0" y="158" width="380" height="28" fill="rgba(2,6,23,0.88)"/>
+        <text x="12" y="176" fill="#e9d5ff" font-size="9.5" font-weight="700">🌟 定制沉淀三维孪生模板 · 语义角色自动挂接</text>
+        <text x="368" y="176" text-anchor="end" fill="#94a3b8" font-size="8.5">${escapeHtml(glbLabel)}</text>
+      </svg>`;
+    }
+
     function renderTemplatesView() {
       const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
       const grid = document.getElementById("templateGrid");
-      grid.innerHTML = templates.map((t) => `
-        <div class="entity-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+      grid.innerHTML = templates.map((t, idx) => {
+        const ver = t.templateVersion || `1.${t.revision || 1}.0`;
+        const desc = t.description || "零设备 ID 耦合，声明式区域卡片 + 语义角色契约；派生客户实例时按所选场站分区自动完成拓扑挂接。";
+        return `
+        <div class="entity-card" style="padding:14px;">
+          <div class="tpl-thumb-wrap" style="margin-bottom:10px;cursor:pointer;" data-tpl-prev="${escapeHtml(t.id)}" title="点击预览三维模板">
+            ${buildTemplateThumbnailSvg(t, `lib_${idx}`)}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <span class="badge" style="color:#4ade80;border-color:#16a34a;">${t.source_template_id ? "🌟 实例沉淀模板 · 只读" : "基线模板 · 只读"}</span>
-            <span style="font-size:11px;color:#64748b;">v${t.revision}</span>
+            <span style="font-size:11px;color:#7dd3fc;">v${escapeHtml(ver)}${t.widgetCount ? ` · ${t.widgetCount} 卡片` : ""}</span>
           </div>
           <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${escapeHtml(t.title)}</div>
-          <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">零设备 ID 耦合，声明式区域卡片 + 语义角色契约；派生客户实例时按所选场站分区自动完成拓扑挂接。</div>
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">${escapeHtml(desc)}</div>
           <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:nowrap;">
             <button class="btn-primary" style="flex:1;white-space:nowrap;" data-tpl-use="${escapeHtml(t.id)}" title="基于此模板新建客户大屏">新建大屏</button>
             <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" title="查看模板文件资源与 SKILL 套件" style="flex:1;white-space:nowrap;border-color:rgba(56,189,248,0.55);color:#7dd3fc;">文件资源</button>
             <button data-tpl-prev="${escapeHtml(t.id)}" title="进入三维骨架预览" style="flex:1;white-space:nowrap;">预览模板</button>
           </div>
-        </div>`).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
+        </div>`;
+      }).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
 
       grid.querySelectorAll("[data-tpl-use]").forEach((b) => {
         b.onclick = () => openCreateDashModal(tenantState.customers[0]?.id || "customer-001", b.dataset.tplUse);
@@ -4093,20 +4388,182 @@
       });
     }
 
-    function openCreateDashModal(prefillCustomerId = null, prefillTemplateId = null) {
-      const custSel = document.getElementById("newDashCustomer");
-      const tplSel = document.getElementById("newDashTemplate");
+    let _modalUserPinnedScene = false;
+
+    function populateSceneCatalogSelect(selectedId = null) {
       const sceneSel = document.getElementById("newDashScene");
+      if (!sceneSel) return;
+      const cat = tenantState.sceneCatalog?.length ? tenantState.sceneCatalog : DEFAULT_SCENE_CATALOG;
+      sceneSel.innerHTML = cat.map((s) => `<option value="${escapeHtml(s.id)}" data-builtin="${s.builtin === false ? '0' : '1'}">${escapeHtml(s.name)}</option>`).join("");
+      if (selectedId && cat.some((s) => s.id === selectedId)) {
+        sceneSel.value = selectedId;
+      }
+      syncSceneCatalogDeleteBtn();
+    }
+
+    function syncSceneCatalogDeleteBtn() {
+      const sceneSel = document.getElementById("newDashScene");
+      const delBtn = document.getElementById("btnDeleteCatalogGlb");
+      if (!sceneSel || !delBtn) return;
+      const item = (tenantState.sceneCatalog || []).find((s) => s.id === sceneSel.value);
+      delBtn.style.display = item && item.builtin === false ? "inline-block" : "none";
+    }
+
+    function applySelectedTemplateInModal(tplId, syncSceneFromTpl = true) {
+      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
+      const tpl = templates.find((t) => t.id === tplId) || templates[0];
+      if (!tpl) return;
+      document.getElementById("newDashTemplate").value = tpl.id;
+      const thumbEl = document.getElementById("selectedTplThumb");
+      if (thumbEl) thumbEl.innerHTML = buildTemplateThumbnailSvg(tpl, "sel_bar");
+      const titleEl = document.getElementById("selectedTplTitle");
+      if (titleEl) titleEl.textContent = tpl.title;
+      const ver = tpl.templateVersion || `1.${tpl.revision || 1}.0`;
+      const kind = resolveTemplateSceneKind(tpl);
+      const glbName = tpl.glbFileName || (kind === "campus" ? "shanxi_5th_hospital.glb" : "tianjiao.glb");
+      const metaEl = document.getElementById("selectedTplMeta");
+      if (metaEl) metaEl.textContent = `v${ver} · 默认模型 ${glbName}${tpl.widgetCount ? ` · ${tpl.widgetCount} 张声明式卡` : ""}`;
+      const descEl = document.getElementById("selectedTplDesc");
+      if (descEl) descEl.textContent = tpl.description || "点击更换其他可视化基线模板";
+
+      if (syncSceneFromTpl && !_modalUserPinnedScene) {
+        const targetSceneId = kind === "campus" ? "scene-sx5h-campus" : "scene-chiller-unit";
+        const sceneSel = document.getElementById("newDashScene");
+        if (sceneSel && Array.from(sceneSel.options).some((o) => o.value === targetSceneId)) {
+          sceneSel.value = targetSceneId;
+          syncSceneCatalogDeleteBtn();
+        }
+      }
+    }
+
+    function openTemplatePickerModal() {
+      const modal = document.getElementById("tplPickerModal");
+      const searchInput = document.getElementById("tplPickerSearch");
+      if (searchInput) searchInput.value = "";
+      renderTemplatePickerCards();
+      modal.style.display = "flex";
+    }
+
+    function renderTemplatePickerCards() {
+      const grid = document.getElementById("tplPickerGrid");
+      if (!grid) return;
+      const q = (document.getElementById("tplPickerSearch")?.value || "").trim().toLowerCase();
+      const curId = document.getElementById("newDashTemplate")?.value || "";
+      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
+      const filtered = templates.filter((t) => {
+        if (!q) return true;
+        return `${t.title || ""} ${t.description || ""} ${t.glbFileName || ""} ${t.id || ""}`.toLowerCase().includes(q);
+      });
+      grid.innerHTML = filtered.map((t, idx) => {
+        const isSel = t.id === curId;
+        const ver = t.templateVersion || `1.${t.revision || 1}.0`;
+        const kind = resolveTemplateSceneKind(t);
+        const glbName = t.glbFileName || (kind === "campus" ? "shanxi_5th_hospital.glb" : "tianjiao.glb");
+        const desc = t.description || "零设备 ID 耦合，声明式区域卡片 + 语义角色契约；自动匹配场站分区设备。";
+        return `
+          <div class="tpl-picker-card ${isSel ? "selected" : ""}" data-pick-card="${escapeHtml(t.id)}">
+            <div class="tpl-thumb-wrap">
+              ${buildTemplateThumbnailSvg(t, `pick_${idx}`)}
+              ${isSel ? `<span class="badge" style="position:absolute;right:8px;top:8px;background:rgba(21,128,61,0.92);border-color:#4ade80;color:#ffffff;font-weight:700;">✓ 当前已选</span>` : ""}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:2px;">
+              <span class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,0.45);">🧊 ${escapeHtml(glbName)}</span>
+              <span style="font-size:11px;color:#94a3b8;">v${escapeHtml(ver)}${t.widgetCount ? ` · ${t.widgetCount} 卡片` : ""}</span>
+            </div>
+            <div style="font-size:15px;font-weight:700;color:#f8fafc;">${escapeHtml(t.title)}</div>
+            <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">${escapeHtml(desc)}</div>
+            <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:nowrap;">
+              <button type="button" class="${isSel ? "btn-green" : "btn-primary"}" style="flex:1;white-space:nowrap;font-weight:600;" data-pick-confirm="${escapeHtml(t.id)}">${isSel ? "✓ 已选用" : "选用模板"}</button>
+              <button type="button" data-pick-files="${escapeHtml(t.id)}" data-pick-title="${escapeHtml(t.title)}" style="white-space:nowrap;border-color:rgba(56,189,248,0.5);color:#7dd3fc;">文件资源</button>
+            </div>
+          </div>`;
+      }).join("") || `<div style="color:#94a3b8;padding:18px;">未找到匹配的基线模板</div>`;
+
+      grid.querySelectorAll("[data-pick-card]").forEach((card) => {
+        card.onclick = (ev) => {
+          const filesBtn = ev.target.closest("[data-pick-files]");
+          if (filesBtn) {
+            ev.stopPropagation();
+            openTemplateFilesModal(filesBtn.dataset.pickFiles, filesBtn.dataset.pickTitle);
+            return;
+          }
+          applySelectedTemplateInModal(card.dataset.pickCard, true);
+          document.getElementById("tplPickerModal").style.display = "none";
+          showToast("已切换基线模板并同步对应默认 3D 模型");
+        };
+      });
+    }
+
+    async function handleUploadCatalogGlbFile(file, openModalContext = true) {
+      if (!file) return;
+      const fname = file.name || "";
+      if (/\.(splat|ply|sog|ksplat)$/i.test(fname)) {
+        showToast("平台已禁用高斯泼溅 (.splat/.ply)，请上传标准二进制 .glb 三维模型", true);
+        return;
+      }
+      if (!/\.glb$/i.test(fname)) {
+        showToast("请选择 .glb 格式的三维模型文件", true);
+        return;
+      }
+      const upBtn = document.getElementById("btnUploadCatalogGlb");
+      const tplUpBtn = document.getElementById("btnTplViewUploadGlb");
+      const hintEl = document.getElementById("newDashGlbHint");
+      if (upBtn) { upBtn.disabled = true; upBtn.textContent = "上传中..."; }
+      if (tplUpBtn) { tplUpBtn.disabled = true; tplUpBtn.textContent = "正在上传 .glb..."; }
+      if (hintEl && openModalContext) { hintEl.style.color = "#38bdf8"; hintEl.textContent = `正在上传 ${fname} 至平台模型目录...`; }
+      try {
+        const fd = new FormData();
+        fd.append("file", file, fname);
+        const headers = { ...authHeaders() };
+        delete headers["Content-Type"];
+        const resp = await fetch("/api/energy/scene-catalog/upload", { method: "POST", headers, body: fd });
+        if (!resp.ok) {
+          let detail = `HTTP ${resp.status}`;
+          try { const j = await resp.json(); detail = j.detail || detail; } catch {}
+          throw new Error(detail);
+        }
+        const data = await resp.json();
+        if (Array.isArray(data.catalog) && data.catalog.length) {
+          tenantState.sceneCatalog = data.catalog;
+        }
+        _modalUserPinnedScene = true;
+        populateSceneCatalogSelect(data.scene?.id);
+        if (hintEl) {
+          hintEl.style.color = "#4ade80";
+          hintEl.textContent = `✓ 已上传并选用：${data.scene?.name || fname}（挂载地址 ${data.scene?.modelUrl || ""}，后续新建大屏可直接复用）`;
+        }
+        showToast(`3D 模型「${fname}」已上传至平台模型目录`);
+      } catch (err) {
+        if (hintEl && openModalContext) {
+          hintEl.style.color = "#f87171";
+          hintEl.textContent = `上传失败：${err.message}`;
+        }
+        showToast(`模型上传失败：${err.message}`, true);
+      } finally {
+        if (upBtn) { upBtn.disabled = false; upBtn.textContent = "⬆ 上传 .glb"; }
+        if (tplUpBtn) { tplUpBtn.disabled = false; tplUpBtn.textContent = "⬆ 上传 3D 模型 (.glb)"; }
+      }
+    }
+
+    async function openCreateDashModal(prefillCustomerId = null, prefillTemplateId = null) {
+      _modalUserPinnedScene = false;
+      const custSel = document.getElementById("newDashCustomer");
+      const hintEl = document.getElementById("newDashGlbHint");
+      if (hintEl) {
+        hintEl.style.color = "#94a3b8";
+        hintEl.textContent = "默认随所选模板自动匹配内置纯 GLB 模型；点击「⬆ 上传 .glb」可直接上传客户实景模型并自动注册进平台模型目录。";
+      }
+      const freshCat = await safeApiOrNull("/api/energy/scene-catalog");
+      if (Array.isArray(freshCat) && freshCat.length) tenantState.sceneCatalog = freshCat;
 
       custSel.innerHTML = tenantState.customers.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)}</option>`).join("");
       if (prefillCustomerId) custSel.value = prefillCustomerId;
 
-      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
-      tplSel.innerHTML = templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`).join("");
-      if (prefillTemplateId) tplSel.value = prefillTemplateId;
-
-      sceneSel.innerHTML = (tenantState.sceneCatalog || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
+      populateSceneCatalogSelect();
       syncModalSites();
+      const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
+      const chosenTplId = prefillTemplateId || templates[0]?.id || "tpl-sx5h-campus";
+      applySelectedTemplateInModal(chosenTplId, true);
       document.getElementById("newDashTitle").value = "";
       document.getElementById("createDashModal").style.display = "flex";
     }
@@ -4116,7 +4573,7 @@
       const cust = tenantState.customers.find((c) => c.id === cid);
       const siteSel = document.getElementById("newDashSite");
       const sites = cust?.sites || [];
-      siteSel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s.id)}" data-sname="${escapeHtml(s.name)}">${escapeHtml(s.name)}（${escapeHtml(s.type)}）</option>`).join("");
+      siteSel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s.id)}" data-sname="${escapeHtml(s.name)}">${escapeHtml(s.name)}（${escapeHtml(s.type || "综合能源园区")}）</option>`).join("");
       syncModalRegions();
     }
 
@@ -4127,16 +4584,18 @@
       const site = (cust?.sites || []).find((s) => s.id === sid);
       const regSel = document.getElementById("newDashRegion");
       const regions = site?.regions || [];
-      regSel.innerHTML = regions.map((r) => `<option value="${escapeHtml(r.id)}" data-rlabel="${escapeHtml(r.regionLabel)}" data-scene="${escapeHtml(r.defaultSceneId || "")}">${escapeHtml(r.name)}</option>`).join("");
+      regSel.innerHTML = regions.map((r) => `<option value="${escapeHtml(r.id)}" data-rlabel="${escapeHtml(r.regionLabel || r.name)}" data-scene="${escapeHtml(r.defaultSceneId || "")}">${escapeHtml(r.name)}</option>`).join("");
       syncModalDefaultScene();
     }
 
     function syncModalDefaultScene() {
+      if (_modalUserPinnedScene) return;
       const regSel = document.getElementById("newDashRegion");
       const opt = regSel.options[regSel.selectedIndex];
       const sceneSel = document.getElementById("newDashScene");
       if (opt?.dataset?.scene && Array.from(sceneSel.options).some((o) => o.value === opt.dataset.scene)) {
         sceneSel.value = opt.dataset.scene;
+        syncSceneCatalogDeleteBtn();
       }
     }
 
@@ -4352,6 +4811,50 @@
     document.getElementById("btnConsoleBackCusts").onclick = () => openTenantConsole("customers");
     document.getElementById("btnOpenCreateDash").onclick = () => openCreateDashModal(tenantState.selectedCustomerId);
     document.getElementById("btnCancelCreateDash").onclick = () => { document.getElementById("createDashModal").style.display = "none"; };
+    document.getElementById("createDashModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "createDashModal") document.getElementById("createDashModal").style.display = "none";
+    });
+    document.getElementById("selectedTplCardBtn")?.addEventListener("click", () => openTemplatePickerModal());
+    document.getElementById("btnCloseTplPicker")?.addEventListener("click", () => { document.getElementById("tplPickerModal").style.display = "none"; });
+    document.getElementById("tplPickerModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "tplPickerModal") document.getElementById("tplPickerModal").style.display = "none";
+    });
+    document.getElementById("tplPickerSearch")?.addEventListener("input", () => renderTemplatePickerCards());
+    document.getElementById("newDashScene")?.addEventListener("change", () => {
+      _modalUserPinnedScene = true;
+      syncSceneCatalogDeleteBtn();
+    });
+    let _glbUploadFromModal = true;
+    document.getElementById("btnUploadCatalogGlb")?.addEventListener("click", () => {
+      _glbUploadFromModal = true;
+      const inp = document.getElementById("newDashGlbInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    document.getElementById("btnTplViewUploadGlb")?.addEventListener("click", () => {
+      _glbUploadFromModal = false;
+      const inp = document.getElementById("newDashGlbInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    document.getElementById("newDashGlbInput")?.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (f) handleUploadCatalogGlbFile(f, _glbUploadFromModal);
+    });
+    document.getElementById("btnDeleteCatalogGlb")?.addEventListener("click", async () => {
+      const sceneId = document.getElementById("newDashScene")?.value;
+      if (!sceneId) return;
+      try {
+        const res = await api(`/api/energy/scene-catalog/${encodeURIComponent(sceneId)}`, { method: "DELETE" });
+        tenantState.sceneCatalog = Array.isArray(res.catalog) && res.catalog.length ? res.catalog : DEFAULT_SCENE_CATALOG;
+        _modalUserPinnedScene = false;
+        populateSceneCatalogSelect();
+        applySelectedTemplateInModal(document.getElementById("newDashTemplate").value, true);
+        const hintEl = document.getElementById("newDashGlbHint");
+        if (hintEl) { hintEl.style.color = "#94a3b8"; hintEl.textContent = "已从平台模型目录移除该自定义模型，并切回模板默认模型。"; }
+        showToast("已从平台模型目录删除该自定义 GLB 模型");
+      } catch (err) {
+        showToast(`删除失败：${err.message}`, true);
+      }
+    });
     document.getElementById("newDashCustomer").onchange = syncModalSites;
     document.getElementById("newDashSite").onchange = syncModalRegions;
     document.getElementById("newDashRegion").onchange = syncModalDefaultScene;
@@ -4363,6 +4866,8 @@
       const siteOpt = siteSel.options[siteSel.selectedIndex];
       const regSel = document.getElementById("newDashRegion");
       const regOpt = regSel.options[regSel.selectedIndex];
+      const chosenSceneId = document.getElementById("newDashScene").value;
+      const chosenSceneObj = (tenantState.sceneCatalog || []).find((s) => s.id === chosenSceneId);
       try {
         const res = await api("/api/energy/topologies", {
           method: "POST",
@@ -4374,7 +4879,14 @@
             siteName: siteOpt?.dataset?.sname || siteSel.value,
             roots: [regSel.value],
             regionLabel: regOpt?.dataset?.rlabel || "全区总览",
-            activeSceneId: document.getElementById("newDashScene").value,
+            activeSceneId: chosenSceneId,
+            ...(chosenSceneObj?.modelUrl ? {
+              glb: {
+                objectKey: `catalog/${chosenSceneObj.id}/${chosenSceneObj.fileName || "model.glb"}`,
+                fileName: chosenSceneObj.fileName || "model.glb",
+                url: chosenSceneObj.modelUrl,
+              },
+            } : {}),
             sceneInstance: true,
           }),
         });

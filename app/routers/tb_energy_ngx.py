@@ -118,6 +118,7 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
     pack_ver = extra.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0")
     ver = extra.get("templateVersion") or f"1.{int(row['revision'] or 1)}.0"
     glb_key = extra.get("glbObjectKey") or f"scene-template/{tenant_id}/{tpl_id}/model.glb"
+    glb_fname = extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in tpl_id else "tianjiao.glb")
     has_model = bool(extra.get("hasModel", True))
     card: Dict[str, Any] = {
         "id": tpl_id,
@@ -130,6 +131,8 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
         "packId": pack_id,
         "packVersion": pack_ver,
         "hasModel": has_model,
+        "glbFileName": glb_fname,
+        "sourceTemplateId": row["source_template_id"],
         "revision": row["revision"],
         "interfaces": cfg.get("interfaces", []),
         "widgetCount": len(cfg.get("widgets", [])),
@@ -137,7 +140,7 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
     }
     if include_keys and has_model:
         card["glbObjectKey"] = glb_key
-        card["glb"] = {"objectKey": glb_key, "fileName": extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in tpl_id else "tianjiao.glb")}
+        card["glb"] = {"objectKey": glb_key, "fileName": glb_fname}
         if extra.get("styleFiles"):
             card["styleFiles"] = extra["styleFiles"]
     return card
@@ -1189,6 +1192,9 @@ def create_energy_topology(
             active_scene_id=active_scene_id,
         )
         style_pack = str(payload.get("stylePack") or "hvac-hud-v1@1.0.0")
+        chosen_sc = ((bound_cfg.get("scene3d") or {}).get("scenes") or [{}])[0]
+        resolved_murl = str(chosen_sc.get("modelUrl") or ("/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb"))
+        resolved_fname = Path(resolved_murl).name or "tianjiao.glb"
         bound_cfg["ngxTopologyMeta"] = {
             "siteId": site_id,
             "siteName": site_name,
@@ -1201,9 +1207,9 @@ def create_energy_topology(
             "publishState": payload.get("publishState") or "published",
             "templateVersion": payload.get("templateVersion") or "1.0.0",
             "glb": payload.get("glb") or {
-                "objectKey": f"topology/{auth.tenant_id}/{new_id}/{'shanxi_5th_hospital.glb' if active_scene_id == 'scene-sx5h-campus' else 'tianjiao.glb'}",
-                "fileName": "shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "tianjiao.glb",
-                "url": "/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb",
+                "objectKey": f"topology/{auth.tenant_id}/{new_id}/{resolved_fname}",
+                "fileName": resolved_fname,
+                "url": resolved_murl,
             },
         }
         conn.execute(
@@ -1560,6 +1566,85 @@ def get_energy_scene_catalog(auth: AuthContext = Depends(get_auth_context)) -> L
     from app.services.topology_service import get_scene_catalog
     _ = auth
     return get_scene_catalog()
+
+
+@router.post("/energy/scene-catalog/upload")
+async def upload_scene_catalog_glb(
+    request: Request,
+    label: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.topology_service import get_scene_catalog, register_custom_scene_model
+
+    raw, orig_fname = await _extract_uploaded_bytes(request, "custom_scene.glb")
+    clean_orig = Path(orig_fname or "custom_scene.glb").name
+    lower_name = clean_orig.lower()
+    if lower_name.endswith((".splat", ".ply", ".sog", ".ksplat")):
+        raise HTTPException(status_code=400, detail="已禁用高斯泼溅 (.splat/.ply) 格式，平台仅支持标准二进制 .glb 三维模型")
+    if not lower_name.endswith(".glb"):
+        raise HTTPException(status_code=400, detail="请上传 .glb 格式的标准二进制三维模型文件")
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        raise HTTPException(status_code=400, detail="无效的 .glb 二进制文件头（缺少 glTF 2.0 魔数标识）")
+    max_bytes = int(STYLE_PACKS_CATALOG.get("maxBytes") or (48 * 1024 * 1024))
+    if len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"模型体积超出上限 ({max_bytes // (1024 * 1024)} MB)")
+
+    sha = hashlib.sha256(raw).hexdigest()[:10]
+    disk_name = f"custom-{sha}.glb"
+    disk_path = _object_store_dir() / disk_name
+    disk_path.write_bytes(raw)
+
+    stem = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", Path(clean_orig).stem).strip("_") or "custom_model"
+    safe_fname = f"{stem}.glb"
+    size_mb = len(raw) / (1024 * 1024)
+    size_str = f"{size_mb:.2f} MB" if size_mb >= 1.0 else f"{max(1, len(raw) // 1024)} KB"
+    disp_title = (label or "").strip() or stem
+    entry: Dict[str, Any] = {
+        "id": f"scene-custom-{sha}",
+        "name": f"{disp_title} (上传 GLB · {size_str})",
+        "fileName": safe_fname,
+        "diskFile": disk_name,
+        "size": len(raw),
+        "builtin": False,
+        "modelType": "glb",
+        "splatUrl": "",
+        "modelUrl": f"/api/energy/custom-models/{sha}/{safe_fname}",
+        "camera": {"position": [0.0, 18.0, 36.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
+        "uploadedTime": now_ms(),
+    }
+    register_custom_scene_model(entry)
+    return {"ok": True, "scene": entry, "catalog": get_scene_catalog()}
+
+
+@router.get("/energy/custom-models/{model_hash}/{filename}")
+def serve_custom_catalog_glb(model_hash: str, filename: str) -> Response:
+    _ = filename
+    if not re.fullmatch(r"[0-9a-f]{8,24}", model_hash):
+        raise HTTPException(status_code=400, detail="Invalid model hash")
+    fp = _object_store_dir() / f"custom-{model_hash}.glb"
+    if not fp.is_file():
+        raise HTTPException(status_code=404, detail="Custom GLB model not found")
+    return FileResponse(fp, media_type="model/gltf-binary")
+
+
+@router.delete("/energy/scene-catalog/{scene_id}")
+def delete_custom_catalog_glb(
+    scene_id: str,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.topology_service import get_scene_catalog, remove_custom_scene_model
+    _ = auth
+    if scene_id in {"scene-sx5h-campus", "scene-chiller-unit"}:
+        raise HTTPException(status_code=400, detail="平台内置基线模型不可删除")
+    removed = remove_custom_scene_model(scene_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail=f"未找到自定义模型 '{scene_id}'")
+    disk_name = removed.get("diskFile")
+    if disk_name:
+        fp = _object_store_dir() / str(disk_name)
+        if fp.is_file():
+            fp.unlink()
+    return {"ok": True, "deleted": scene_id, "catalog": get_scene_catalog()}
 
 
 @router.get("/energy/topologies/{topology_id}/config")

@@ -368,12 +368,60 @@ def query_tb_fault_codes(
     }
 
 
+def _custom_models_sidecar_path() -> Path:
+    from app.db import get_db_path
+    d = get_db_path().parent / "object_store"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "custom_models.json"
+
+
+def load_custom_scene_models() -> List[Dict[str, Any]]:
+    fp = _custom_models_sidecar_path()
+    if not fp.is_file():
+        return []
+    try:
+        items = json.loads(fp.read_text(encoding="utf-8"))
+        if not isinstance(items, list):
+            return []
+        return [
+            it
+            for it in items
+            if isinstance(it, dict)
+            and it.get("id")
+            and it.get("modelType") == "glb"
+            and it.get("modelUrl")
+        ]
+    except Exception:
+        return []
+
+
+def register_custom_scene_model(entry: Dict[str, Any]) -> Dict[str, Any]:
+    fp = _custom_models_sidecar_path()
+    items = [it for it in load_custom_scene_models() if it.get("id") != entry.get("id")]
+    items.append(entry)
+    fp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    return entry
+
+
+def remove_custom_scene_model(scene_id: str) -> Optional[Dict[str, Any]]:
+    fp = _custom_models_sidecar_path()
+    items = load_custom_scene_models()
+    removed = next((it for it in items if it.get("id") == scene_id), None)
+    if not removed:
+        return None
+    kept = [it for it in items if it.get("id") != scene_id]
+    fp.write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
+    return removed
+
+
 def get_scene_catalog() -> List[Dict[str, Any]]:
-    """Return ONLY the 2 focused pure GLB scenes (Fifth People's Hospital Campus & Chiller Cabinet Group)."""
-    return [
+    """Return the 2 built-in pure GLB scenes plus any tenant-uploaded pure GLB models."""
+    builtin = [
         {
             "id": "scene-sx5h-campus",
-            "name": "山西省第五人民医院 · 院区冷热源总览 (GLB)",
+            "name": "山西省第五人民医院 · 院区冷热源总览 (shanxi_5th_hospital.glb)",
+            "fileName": "shanxi_5th_hospital.glb",
+            "builtin": True,
             "modelType": "glb",
             "splatUrl": "",
             "modelUrl": "/models/shanxi_5th_hospital.glb",
@@ -381,13 +429,16 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         },
         {
             "id": "scene-chiller-unit",
-            "name": "风冷热泵冷热机柜组 (GLB · HMI Schema)",
+            "name": "风冷热泵冷热机柜组 · 9模块机房 (tianjiao.glb)",
+            "fileName": "tianjiao.glb",
+            "builtin": True,
             "modelType": "glb",
             "splatUrl": "",
             "modelUrl": "/models/tianjiao.glb",
             "camera": {"position": [0.0, 12.0, 24.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
         },
     ]
+    return builtin + load_custom_scene_models()
 
 
 def _load_entity_attrs(conn: sqlite3.Connection) -> Dict[Tuple[str, str], Dict[str, Any]]:
