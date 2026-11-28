@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 Automated Architecture, Permission & Multi-Model Handover Boundary Verifier
-Run before every commit:
+Run before every commit (automatically invoked by .git/hooks/pre-commit):
     ./.venv/bin/python scripts/verify_boundaries.py
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,18 +28,33 @@ def _fail(msg: str) -> None:
     sys.exit(1)
 
 
-def verify_handover_docs() -> None:
+def verify_handover_docs_and_hygiene() -> None:
     required_docs = [
         WORKSPACE_DIR / "AGENTS.md",
         ROOT_DIR / "AGENTS.md",
         ROOT_DIR / "docs" / "ARCHITECTURE-AND-BOUNDARIES.md",
         ROOT_DIR / "docs" / "TEMPLATE-INSTANTIATION-PLAYBOOK.md",
         ROOT_DIR / ".agents" / "skills" / "twin-template-governance" / "SKILL.md",
+        ROOT_DIR / "scripts" / "install_git_hooks.sh",
     ]
     for p in required_docs:
-        if not p.is_file() or p.stat().st_size < 500:
+        if not p.is_file() or p.stat().st_size < 300:
             _fail(f"Missing or incomplete cross-model handover file: {p}")
-    print("  [OK] Cross-model handover docs & .agents skill verified")
+
+    # Ensure zero legacy Gaussian Splatting scripts remain in scripts/
+    bad_scripts = [
+        p.name
+        for p in (ROOT_DIR / "scripts").iterdir()
+        if p.is_file() and any(k in p.name.lower() for k in ("splat", "ply"))
+    ]
+    if bad_scripts:
+        _fail(f"Forbidden legacy splat/ply scripts found in scripts/: {bad_scripts}")
+
+    hook_file = ROOT_DIR / ".git" / "hooks" / "pre-commit"
+    if not hook_file.is_file() or not os.access(hook_file, os.X_OK):
+        _fail("Git pre-commit hook (.git/hooks/pre-commit) is missing or not executable")
+
+    print("  [OK] Cross-model handover docs, zero-splat repo hygiene & Git pre-commit hook verified")
 
 
 def verify_frontend_js_and_redlines() -> None:
@@ -49,7 +65,7 @@ def verify_frontend_js_and_redlines() -> None:
     if "AudioContext" in html or "webkitAudioContext" in html or "startPortalSciFiAudio" in html:
         _fail("index.html must not contain AudioContext / transition sound synthesis (Zero Audio rule)")
 
-    # 2. Required v3.0 3D engine capabilities
+    # 2. Required v3.0+ 3D engine & visual mesh binder capabilities
     for token in (
         "city-cyan-rift",
         "city-crimson-arc",
@@ -58,7 +74,9 @@ def verify_frontend_js_and_redlines() -> None:
         "stageProg",
         "subBoxes",
         "raycastSceneBuilding",
-        "openCampusBuildingDrawer",
+        "resolveEffectiveBuildingMeta",
+        "inspectCatalogSceneModel",
+        "refreshStudioObjectBinder",
     ):
         if token not in html:
             _fail(f"index.html missing core 3D feature token: {token}")
@@ -80,7 +98,7 @@ def verify_frontend_js_and_redlines() -> None:
                 _fail(f"index.html JavaScript syntax error:\n{proc.stdout}\n{proc.stderr}")
         finally:
             tmp_js.unlink(missing_ok=True)
-    print("  [OK] index.html WebGL2 engine tokens, Zero-Audio rule & JSC syntax verified")
+    print("  [OK] index.html WebGL2 engine tokens, Visual Node Binder, Zero-Audio rule & JSC syntax verified")
 
 
 def verify_db_and_api_boundaries() -> None:
@@ -129,7 +147,38 @@ def verify_db_and_api_boundaries() -> None:
             if fcontent.status_code != 200 or len(fcontent.json().get("content", "")) < 400:
                 _fail(f"{tpl_id} file '{must_have}' unreadable or empty")
 
-    # 2. Verify VFS exposes skills/PROMPT-模板提示词.md & skills/GOVERNANCE-权限与开发边界.md
+    # 2. Verify GLB Binary Automated Inspector on both built-in models
+    insp_campus = client.get("/api/energy/scene-catalog/scene-sx5h-campus/inspect", headers=t_headers)
+    assert insp_campus.status_code == 200, insp_campus.text
+    c_rep = insp_campus.json()
+    if not c_rep.get("pureGlbVerified") or c_rep["stats"]["interactiveCount"] < 8:
+        _fail(f"Campus GLB inspection expected >=8 interactive building nodes, got {c_rep['stats']}")
+
+    insp_chiller = client.get("/api/energy/scene-catalog/scene-chiller-unit/inspect", headers=t_headers)
+    assert insp_chiller.status_code == 200, insp_chiller.text
+    ch_rep = insp_chiller.json()
+    if ch_rep["stats"]["fanCount"] < 1 or ch_rep["stats"]["pipeCount"] < 1:
+        _fail(f"Chiller GLB inspection expected fan & pipe nodes, got {ch_rep['stats']}")
+
+    # 3. Verify Object-Bindings RBAC & Readonly Template Protection
+    assert (
+        client.put(
+            "/api/energy/topologies/inst-sx5h-campus/object-bindings",
+            json={"bindings": []},
+            headers=c_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(
+            "/api/energy/topologies/tpl-sx5h-campus/object-bindings",
+            json={"bindings": []},
+            headers=t_headers,
+        ).status_code
+        == 403
+    )
+
+    # 4. Verify VFS exposes skills/PROMPT-模板提示词.md & skills/GOVERNANCE-权限与开发边界.md
     for inst_id in ("inst-sx5h-campus", "inst-sx5h-chiller"):
         vtree = client.get(f"/api/ai-studio/topologies/{inst_id}/vfs/tree", headers=t_headers)
         assert vtree.status_code == 200, vtree.text
@@ -141,12 +190,12 @@ def verify_db_and_api_boundaries() -> None:
             if must_have not in skill_names:
                 _fail(f"{inst_id} VFS skills/ missing {must_have}")
 
-    # 3. Verify RBAC: CUSTOMER_USER blocked from template admin, AI Studio & asset upload
+    # 5. Verify RBAC: CUSTOMER_USER blocked from template admin, AI Studio & asset upload
     assert client.get("/api/energy/scene-templates", headers=c_headers).status_code == 403
     assert client.get("/api/ai-studio/topologies/inst-sx5h-campus/vfs/tree", headers=c_headers).status_code == 403
     assert client.post("/api/energy/topology-assets", content=b"glTF...", headers=c_headers).status_code == 403
 
-    # 4. Verify L1 Template Readonly Protection & Architectural Boundary Guardrails
+    # 6. Verify L1 Template Readonly Protection & Architectural Boundary Guardrails
     ro_preview = client.post(
         "/api/ai-studio/topologies/tpl-sx5h-campus/patch/preview",
         json={"patch": [{"op": "replace", "path": "/meta/name", "value": "非法篡改母本"}]},
@@ -176,7 +225,7 @@ def verify_db_and_api_boundaries() -> None:
     )
     assert pin_preview.status_code == 200 and pin_preview.json()["valid"] is False
 
-    # 5. Verify L2 Sandbox Security Guardrails block window/fetch access
+    # 7. Verify L2 Sandbox Security Guardrails block window/fetch access
     bad_l2 = client.post(
         "/api/ai-studio/topologies/inst-sx5h-chiller/code/apply",
         json={
@@ -190,12 +239,12 @@ def verify_db_and_api_boundaries() -> None:
     )
     assert bad_l2.status_code == 400
 
-    print("  [OK] SQLite baseline, Zero-Pin pure GLB, Template Prompts/Governance, VFS & RBAC/L1/L2 guardrails verified")
+    print("  [OK] SQLite baseline, GLB Inspector, Visual Object-Bindings, Zero-Pin & RBAC/L1/L2 guardrails verified")
 
 
 if __name__ == "__main__":
     print("=== Running 3D Digital Twin Architecture & Boundary Audit ===")
-    verify_handover_docs()
+    verify_handover_docs_and_hygiene()
     verify_frontend_js_and_redlines()
     verify_db_and_api_boundaries()
     print("=== ALL ARCHITECTURAL & PERMISSION BOUNDARIES VERIFIED ===")

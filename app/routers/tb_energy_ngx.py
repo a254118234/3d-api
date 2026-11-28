@@ -1903,3 +1903,396 @@ def clone_energy_scene_template(
         auth=auth,
     )
     return get_energy_topology_config(created["id"], auth)
+
+
+# =============================================================================
+# 4. Pure GLB Binary Automated Inspector & Visual Mesh-to-Role Object Bindings
+# =============================================================================
+
+
+def _mat4_mul_py(a: List[float], b: List[float]) -> List[float]:
+    out = [0.0] * 16
+    for col in range(4):
+        c4 = col * 4
+        b0, b1, b2, b3 = b[c4], b[c4 + 1], b[c4 + 2], b[c4 + 3]
+        out[c4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
+        out[c4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
+        out[c4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+        out[c4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+    return out
+
+
+def _mat4_from_trs_py(
+    t: Optional[List[float]],
+    q: Optional[List[float]],
+    s: Optional[List[float]],
+) -> List[float]:
+    tx, ty, tz = (t or [0.0, 0.0, 0.0])[:3]
+    qx, qy, qz, qw = (q or [0.0, 0.0, 0.0, 1.0])[:4]
+    sx, sy, sz = (s or [1.0, 1.0, 1.0])[:3]
+    x2, y2, z2 = qx + qx, qy + qy, qz + qz
+    xx, xy, xz = qx * x2, qx * y2, qx * z2
+    yy, yz, zz = qy * y2, qy * z2, qz * z2
+    wx, wy, wz = qw * x2, qw * y2, qw * z2
+    return [
+        (1.0 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0.0,
+        (xy - wz) * sy, (1.0 - (xx + zz)) * sy, (yz + wx) * sy, 0.0,
+        (xz + wy) * sz, (yz - wx) * sz, (1.0 - (xx + yy)) * sz, 0.0,
+        tx, ty, tz, 1.0,
+    ]
+
+
+def _infer_node_suggestion(nm: str, order_idx: int) -> Dict[str, Any]:
+    if nm.startswith("Bldg_") or re.search(r"(Building|Tower|住院|门诊|医技|综合楼|康复|感染)", nm, re.I):
+        clean_lbl = re.sub(r"^Bldg_[^_]+_", "", nm)
+        if re.search(r"(热泵|冷热源|Chiller)", clean_lbl, re.I):
+            return {"category": "building_hvac", "label": clean_lbl, "action": "scene_jump", "hmiRole": None, "hmiIndex": 0, "hex": "#4ade80"}
+        if re.search(r"(换热|水力|泵站|Hydronic)", clean_lbl, re.I):
+            return {"category": "building_hydronic", "label": clean_lbl, "action": "role_drawer", "hmiRole": "circulation_pumps", "hmiIndex": 0, "hex": "#22c55e"}
+        return {"category": "building", "label": clean_lbl, "action": "campus_bldg", "hmiRole": None, "hmiIndex": 0, "hex": "#38bdf8"}
+    if re.fullmatch(r"[1-9]", nm) or re.search(r"(模块机|热泵|冷水机|主机|Chiller|HeatPump)", nm, re.I):
+        m_num = re.search(r"([1-9])", nm)
+        idx = (int(m_num.group(1)) - 1) if m_num else max(0, order_idx)
+        lbl = f"{nm}# 涡旋风冷热泵机组" if re.fullmatch(r"[1-9]", nm) else nm
+        return {"category": "heat_pump", "label": lbl, "action": "role_drawer", "hmiRole": "heat_pump_units", "hmiIndex": idx, "hex": "#38bdf8"}
+    if re.search(r"(离心泵|水泵|循环泵|补水|Pump)", nm, re.I):
+        m_num = re.search(r"_(\d+)$", nm)
+        idx = (int(m_num.group(1)) - 1) if m_num else 0
+        return {"category": "pump", "label": nm, "action": "role_drawer", "hmiRole": "circulation_pumps", "hmiIndex": max(0, idx), "hex": "#22c55e"}
+    if re.search(r"(PLC|控制柜|配电柜|电表|Meter)", nm, re.I):
+        role = "inlet_meter" if re.search(r"(电表|进线|Meter)", nm, re.I) else "plc_controllers"
+        return {"category": "plc", "label": nm, "action": "role_drawer", "hmiRole": role, "hmiIndex": 0, "hex": "#f59e0b"}
+    return {"category": "equipment", "label": nm, "action": "role_drawer", "hmiRole": "heat_pump_units", "hmiIndex": 0, "hex": "#38bdf8"}
+
+
+def _inspect_glb_binary_file(fp: Path, scene_entry: Dict[str, Any]) -> Dict[str, Any]:
+    import struct
+
+    if not fp.is_file():
+        raise HTTPException(status_code=404, detail=f"GLB 模型文件不存在: {fp.name}")
+    raw = fp.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        raise HTTPException(status_code=400, detail="无效的 .glb 二进制头（缺少 glTF 魔数）")
+    version, _total_len = struct.unpack_from("<II", raw, 4)
+    offset = 12
+    gltf: Optional[Dict[str, Any]] = None
+    while offset + 8 <= len(raw):
+        chunk_len, chunk_type = struct.unpack_from("<II", raw, offset)
+        offset += 8
+        if chunk_type == 0x4E4F534A:  # JSON
+            gltf = json.loads(raw[offset : offset + chunk_len].decode("utf-8"))
+            break
+        offset += chunk_len
+    if not isinstance(gltf, dict):
+        raise HTTPException(status_code=400, detail="GLB 文件缺少 JSON 结构块")
+
+    nodes = gltf.get("nodes") or []
+    meshes = gltf.get("meshes") or []
+    accessors = gltf.get("accessors") or []
+    materials = gltf.get("materials") or []
+    animations = gltf.get("animations") or []
+
+    min_xyz = [float("inf"), float("inf"), float("inf")]
+    max_xyz = [float("-inf"), float("-inf"), float("-inf")]
+    total_prims = 0
+    fans: List[str] = []
+    pipes: List[str] = []
+    hidden_flows: List[str] = []
+    env_nodes: List[str] = []
+    interactive_map: Dict[str, Dict[str, Any]] = {}
+
+    ident = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+    def walk_node(n_idx: int, parent_mat: List[float], depth: int, group_key: Optional[str]) -> None:
+        nonlocal total_prims
+        if n_idx < 0 or n_idx >= len(nodes):
+            return
+        nd = nodes[n_idx]
+        nm = str(nd.get("name") or f"Node_{n_idx}").strip()
+        if re.search(r"_flow(_\d+)?$", nm, re.I):
+            hidden_flows.append(nm)
+            return
+
+        local_m = list(nd["matrix"]) if isinstance(nd.get("matrix"), list) and len(nd["matrix"]) == 16 else _mat4_from_trs_py(nd.get("translation"), nd.get("rotation"), nd.get("scale"))
+        world_m = _mat4_mul_py(parent_mat, local_m)
+
+        is_fan = bool(re.search(r"(_spin_fan|^fan_|_fan$|风机叶轮|扇叶)", nm, re.I)) and not bool(re.search(r"fan-(rim|recess|hub)", nm, re.I))
+        is_pipe = bool(re.search(r"^(Pipe_|L-\d+)|_pipe(_\d+)?$|管网|供水管|回水管|弯头|三通|法兰|变径", nm, re.I))
+        is_env = bool(re.search(r"^(Env_|Ground|Road|Terrain|Floor|Site_Ground)|地面|道路|绿化|围墙", nm, re.I))
+        is_minor_fitting = bool(re.search(r"^(XV-|V-|PI-|TI-|bolt|nut|screw)", nm, re.I))
+
+        if is_fan and nm not in fans:
+            fans.append(nm)
+        if is_pipe and nm not in pipes:
+            pipes.append(nm)
+        if is_env and nm not in env_nodes:
+            env_nodes.append(nm)
+
+        curr_group = group_key
+        if not curr_group and not is_pipe and not is_env and not is_fan and not is_minor_fitting:
+            if (
+                re.fullmatch(r"[1-9]", nm)
+                or nm.startswith(("Bldg_", "立式管道离心泵", "PLC控制柜"))
+                or (depth <= 1 and not nm.lower().startswith(("scene", "root", "world", "sketchfab", "gltf")))
+                or re.search(r"(Building|Tower|Chiller|Pump|模块机|热泵|水泵|住院|门诊|医技|机房)", nm, re.I)
+            ):
+                curr_group = nm
+
+        m_idx = nd.get("mesh")
+        if isinstance(m_idx, int) and 0 <= m_idx < len(meshes):
+            prims = meshes[m_idx].get("primitives") or []
+            total_prims += len(prims)
+            pick_key = curr_group or (nm if (not is_pipe and not is_env and not is_fan and not is_minor_fitting) else None)
+            if pick_key:
+                entry = interactive_map.get(pick_key)
+                if not entry:
+                    sug = _infer_node_suggestion(pick_key, len(interactive_map))
+                    entry = {
+                        "nodeName": pick_key,
+                        "meshCount": 0,
+                        **sug,
+                    }
+                    interactive_map[pick_key] = entry
+                entry["meshCount"] += max(1, len(prims))
+
+            for pr in prims:
+                pos_acc_idx = (pr.get("attributes") or {}).get("POSITION")
+                if isinstance(pos_acc_idx, int) and 0 <= pos_acc_idx < len(accessors):
+                    acc = accessors[pos_acc_idx]
+                    amin, amax = acc.get("min"), acc.get("max")
+                    if isinstance(amin, list) and isinstance(amax, list) and len(amin) >= 3 and len(amax) >= 3:
+                        for x0 in (amin[0], amax[0]):
+                            for y0 in (amin[1], amax[1]):
+                                for z0 in (amin[2], amax[2]):
+                                    wx = world_m[0] * x0 + world_m[4] * y0 + world_m[8] * z0 + world_m[12]
+                                    wy = world_m[1] * x0 + world_m[5] * y0 + world_m[9] * z0 + world_m[13]
+                                    wz = world_m[2] * x0 + world_m[6] * y0 + world_m[10] * z0 + world_m[14]
+                                    if wx < min_xyz[0]:
+                                        min_xyz[0] = wx
+                                    if wx > max_xyz[0]:
+                                        max_xyz[0] = wx
+                                    if wy < min_xyz[1]:
+                                        min_xyz[1] = wy
+                                    if wy > max_xyz[1]:
+                                        max_xyz[1] = wy
+                                    if wz < min_xyz[2]:
+                                        min_xyz[2] = wz
+                                    if wz > max_xyz[2]:
+                                        max_xyz[2] = wz
+
+        for ch_idx in nd.get("children") or []:
+            walk_node(ch_idx, world_m, depth + 1, curr_group)
+
+    sc_idx = int(gltf.get("scene") or 0)
+    scenes = gltf.get("scenes") or []
+    root_nodes = scenes[sc_idx].get("nodes", []) if 0 <= sc_idx < len(scenes) else list(range(len(nodes)))
+    for r_idx in root_nodes:
+        walk_node(r_idx, ident, 0, None)
+
+    has_bounds = math.isfinite(min_xyz[0]) and math.isfinite(max_xyz[0])
+    if has_bounds:
+        center = [round((min_xyz[i] + max_xyz[i]) * 0.5, 3) for i in range(3)]
+        span = [round(max_xyz[i] - min_xyz[i], 3) for i in range(3)]
+        b_min = [round(v, 3) for v in min_xyz]
+        b_max = [round(v, 3) for v in max_xyz]
+        offset_m = round(math.hypot(center[0], center[2]), 2)
+    else:
+        center, span, b_min, b_max, offset_m = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 0.0
+
+    origin_ok = offset_m < 250.0
+    warnings: List[str] = []
+    if not origin_ok:
+        warnings.append(f"检测到模型水平几何中心偏离原点 {offset_m}m（常见于未归零的大地坐标 CAD 导出），建议归零以防深度缓冲闪烁")
+    if not interactive_map:
+        warnings.append("未识别到独立命名的楼体或设备子节点，整个模型将作为单一网格渲染")
+
+    return {
+        "sceneId": scene_entry.get("id"),
+        "sceneName": scene_entry.get("name"),
+        "fileName": scene_entry.get("fileName") or fp.name,
+        "fileSizeBytes": len(raw),
+        "gltfVersion": f"{version}.0",
+        "pureGlbVerified": True,
+        "stats": {
+            "nodeCount": len(nodes),
+            "meshCount": len(meshes),
+            "primitiveCount": total_prims,
+            "materialCount": len(materials),
+            "animationCount": len(animations),
+            "interactiveCount": len(interactive_map),
+            "fanCount": len(fans),
+            "pipeCount": len(pipes),
+            "hiddenFlowConeCount": len(hidden_flows),
+        },
+        "bounds": {"min": b_min, "max": b_max, "center": center, "size": span},
+        "originHealth": {
+            "status": "ok" if origin_ok else "warn_cad_drift",
+            "offsetMeters": offset_m,
+            "message": "几何中心靠近原点，深度缓冲精度良好" if origin_ok else f"几何中心偏移 {offset_m}m，渲染器已自动归一化居中",
+        },
+        "interactiveNodes": list(interactive_map.values()),
+        "fans": fans[:32],
+        "pipes": pipes[:48],
+        "environmentNodes": env_nodes[:20],
+        "warnings": warnings,
+    }
+
+
+def _resolve_catalog_scene_glb_path(scene_id_or_url: str) -> Tuple[Path, Dict[str, Any]]:
+    from app.services.topology_service import get_scene_catalog
+
+    catalog = get_scene_catalog()
+    matched = next(
+        (
+            c
+            for c in catalog
+            if c.get("id") == scene_id_or_url
+            or c.get("modelUrl") == scene_id_or_url
+            or c.get("fileName") == scene_id_or_url
+        ),
+        None,
+    )
+    if matched:
+        if matched.get("diskFile"):
+            return _object_store_dir() / str(matched["diskFile"]), matched
+        return _resolve_builtin_glb_path(f"{matched.get('id')} {matched.get('fileName')}"), matched
+
+    m_custom = re.search(r"/api/energy/custom-models/([0-9a-f]{8,24})/([^/?#]+)", scene_id_or_url or "")
+    if m_custom:
+        sha, fn = m_custom.group(1), m_custom.group(2)
+        return _object_store_dir() / f"custom-{sha}.glb", {"id": f"scene-custom-{sha}", "name": fn, "fileName": fn}
+
+    p = _resolve_builtin_glb_path(scene_id_or_url)
+    return p, {"id": scene_id_or_url, "name": p.name, "fileName": p.name}
+
+
+@router.get("/energy/scene-catalog/{scene_id}/inspect")
+def inspect_catalog_glb_model(
+    scene_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    _ = auth
+    fp, entry = _resolve_catalog_scene_glb_path(scene_id)
+    return _inspect_glb_binary_file(fp, entry)
+
+
+@router.get("/energy/topologies/{topology_id}/object-bindings")
+def get_topology_object_bindings(
+    topology_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        peer_rows = conn.execute(
+            "SELECT id, title FROM dashboard WHERE tenant_id = ? AND kind = 'instance' AND (? IS NULL OR customer_id = ?) ORDER BY updated_time DESC",
+            (auth.tenant_id, row["customer_id"], row["customer_id"]),
+        ).fetchall()
+
+    cfg = json.loads(row["configuration"] or "{}")
+    scenes = (cfg.get("scene3d") or {}).get("scenes") or []
+    active_sc_id = (cfg.get("runtime") or {}).get("activeSceneId") or (cfg.get("scene3d") or {}).get("activeSceneId")
+    active_sc = next((s for s in scenes if s.get("id") == active_sc_id), scenes[0] if scenes else {})
+    model_url = str(active_sc.get("modelUrl") or "/models/tianjiao.glb")
+    fp, sc_entry = _resolve_catalog_scene_glb_path(active_sc.get("id") or model_url)
+    if not fp.is_file():
+        fp, sc_entry = _resolve_catalog_scene_glb_path(model_url)
+    inspection = _inspect_glb_binary_file(fp, sc_entry) if fp.is_file() else None
+
+    return {
+        "topologyId": topology_id,
+        "readonly": bool(row["readonly"]),
+        "revision": int(row["revision"] or 1),
+        "modelUrl": model_url,
+        "bindings": list(cfg.get("objectBindings") or []),
+        "availableTargets": [{"id": r["id"], "title": r["title"]} for r in peer_rows if r["id"] != topology_id],
+        "availableRoles": [
+            {"role": "heat_pump_units", "label": "风冷热泵主机群 (heat_pump_units)"},
+            {"role": "circulation_pumps", "label": "冷冻/采暖循环水泵 (circulation_pumps)"},
+            {"role": "inlet_meter", "label": "总进线电能表 (inlet_meter)"},
+            {"role": "plc_controllers", "label": "群控 PLC 控制柜 (plc_controllers)"},
+        ],
+        "inspection": inspection,
+    }
+
+
+@router.put("/energy/topologies/{topology_id}/object-bindings")
+def save_topology_object_bindings(
+    topology_id: str,
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    raw_bindings = payload.get("bindings")
+    if not isinstance(raw_bindings, list):
+        raise HTTPException(status_code=422, detail="bindings 必须为数组")
+
+    allowed_actions = {"role_drawer", "campus_bldg", "scene_jump"}
+    cleaned: List[Dict[str, Any]] = []
+    seen_nodes: set[str] = set()
+    for item in raw_bindings:
+        if not isinstance(item, dict):
+            continue
+        node_name = str(item.get("nodeName") or "").strip()
+        if not node_name or node_name in seen_nodes:
+            continue
+        action = str(item.get("action") or "role_drawer").strip()
+        if action not in allowed_actions:
+            raise HTTPException(status_code=422, detail=f"不支持的节点绑定动作: {action}")
+        seen_nodes.add(node_name)
+        cleaned.append(
+            {
+                "nodeName": node_name,
+                "label": str(item.get("label") or node_name).strip()[:64],
+                "action": action,
+                "hmiRole": str(item.get("hmiRole") or "").strip() or None,
+                "hmiIndex": max(0, int(item.get("hmiIndex") or 0)),
+                "targetDashboardId": str(item.get("targetDashboardId") or "").strip() or None,
+                "hex": str(item.get("hex") or "#38bdf8").strip()[:16],
+            }
+        )
+
+    ts = now_ms()
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if bool(row["readonly"]) or row["kind"] == "template":
+            raise HTTPException(status_code=403, detail="只读基线模板禁止直接修改构件绑定，请在派生的客户实例上配置")
+
+        before_str = row["configuration"] or "{}"
+        cfg = json.loads(before_str)
+        cfg["objectBindings"] = cleaned
+        next_rev = int(row["revision"] or 1) + 1
+        cfg.setdefault("meta", {})["revision"] = next_rev
+
+        conn.execute(
+            "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
+            (next_rev, json.dumps(cfg, ensure_ascii=False), ts, topology_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO dashboard_revision (id, dashboard_id, revision, patch_json, snapshot_before, actor, summary, created_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"rev-{uuid.uuid4().hex[:12]}",
+                topology_id,
+                next_rev,
+                json.dumps([{"op": "replace", "path": "/objectBindings", "value": cleaned}], ensure_ascii=False),
+                before_str,
+                auth.actor,
+                f"更新三维模型构件语义绑定（共 {len(cleaned)} 项）",
+                ts,
+            ),
+        )
+
+    return {
+        "ok": True,
+        "topologyId": topology_id,
+        "revision": next_rev,
+        "bindings": cleaned,
+    }
+

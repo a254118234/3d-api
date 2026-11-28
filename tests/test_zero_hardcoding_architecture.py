@@ -117,6 +117,42 @@ def test_template_prompt_governance_suite_and_custom_glb_upload(client: TestClie
     assert sc_entry["modelType"] == "glb"
     dl = client.get(sc_entry["modelUrl"])
     assert dl.status_code == 200
+
+    # 3. Automated binary GLB inspection & instance-level visual mesh-to-role binding
+    insp_custom = client.get(f"/api/energy/scene-catalog/{sc_entry['id']}/inspect", headers=h)
+    assert insp_custom.status_code == 200
+    assert insp_custom.json()["pureGlbVerified"] is True
+    assert insp_custom.json()["originHealth"]["status"] == "ok"
+
+    insp_campus = client.get("/api/energy/scene-catalog/scene-sx5h-campus/inspect", headers=h).json()
+    assert insp_campus["stats"]["interactiveCount"] == 8
+    assert insp_campus["stats"]["pipeCount"] >= 1
+
+    bind_put = client.put(
+        "/api/energy/topologies/inst-sx5h-campus/object-bindings",
+        headers=h,
+        json={
+            "bindings": [
+                {
+                    "nodeName": "Bldg_MidW_综合业务楼",
+                    "label": "综合业务与能源监管楼",
+                    "action": "role_drawer",
+                    "hmiRole": "inlet_meter",
+                    "hmiIndex": 0,
+                }
+            ]
+        },
+    )
+    assert bind_put.status_code == 200
+    assert bind_put.json()["bindings"][0]["label"] == "综合业务与能源监管楼"
+
+    bind_get = client.get("/api/energy/topologies/inst-sx5h-campus/object-bindings", headers=h).json()
+    assert len(bind_get["bindings"]) == 1
+    assert bind_get["inspection"]["stats"]["interactiveCount"] == 8
+
+    # Reset inst-sx5h-campus custom bindings back to clean empty default
+    assert client.put("/api/energy/topologies/inst-sx5h-campus/object-bindings", headers=h, json={"bindings": []}).status_code == 200
+
     # Clean up uploaded test catalog entry
     assert client.delete(f"/api/energy/scene-catalog/{sc_entry['id']}", headers=h).status_code == 200
 
