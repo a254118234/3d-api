@@ -138,9 +138,83 @@
     .viewport-wrap {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at 50% 45%, #0f1d36 0%, #040812 100%);
+      background:
+        radial-gradient(120% 75% at 50% 58%, rgba(16, 55, 101, 0.72) 0%, rgba(7, 19, 40, 0.88) 52%, #030814 100%);
       overflow: hidden;
       user-select: none;
+    }
+    .canvas-theme-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .canvas-theme-btn {
+      background: rgba(11, 23, 42, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #e0f2fe;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+    .canvas-theme-btn:hover {
+      border-color: #38bdf8;
+      background: rgba(14, 34, 62, 0.94);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .canvas-theme-menu {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      right: 0;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 168px;
+      padding: 6px;
+      border-radius: 10px;
+      background: rgba(8, 17, 34, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(14px);
+      z-index: 60;
+    }
+    .canvas-theme-menu.open { display: flex; }
+    .canvas-theme-opt {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .canvas-theme-opt:hover {
+      background: rgba(30, 58, 95, 0.45);
+      color: #f8fafc;
+    }
+    .canvas-theme-opt.active {
+      background: rgba(2, 132, 199, 0.24);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #7dd3fc;
+      font-weight: 600;
+    }
+    .canvas-theme-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      flex-shrink: 0;
     }
     #glCanvas, #hudCanvas {
       position: absolute;
@@ -954,6 +1028,27 @@
           </div>
           <button id="btnExitIsolate" style="display:none;background:rgba(242,140,40,0.24);border:1px solid #f28c28;color:#fdba74;font-weight:600;">✕ 退出隔离</button>
           <button id="btnTogglePipes" style="display:none;background:rgba(15,23,42,0.86);border:1px solid rgba(56,189,248,0.55);color:#e0f2fe;padding:4px 10px;border-radius:999px;font-size:11px;cursor:pointer;backdrop-filter:blur(8px);">🔵🟠 室外管网：显示</button>
+          <div class="canvas-theme-wrap" id="canvasThemeWrap">
+            <button type="button" class="canvas-theme-btn" id="btnCanvasTheme" title="切换 3D 空间大气与全息底座主题">🌌 画布：星穹蓝图</button>
+            <div class="canvas-theme-menu" id="canvasThemeMenu">
+              <button type="button" class="canvas-theme-opt" data-canvas-theme="blueprint">
+                <span class="canvas-theme-swatch" style="background:linear-gradient(135deg,#040a18 15%,#103765 60%,#38bdf8 100%);"></span>
+                <span>🌌 星穹蓝图（默认）</span>
+              </button>
+              <button type="button" class="canvas-theme-opt" data-canvas-theme="dawn">
+                <span class="canvas-theme-swatch" style="background:linear-gradient(135deg,#0c203e 15%,#2f5b81 55%,#f59e0b 100%);"></span>
+                <span>🌅 晨曦天际（暖金）</span>
+              </button>
+              <button type="button" class="canvas-theme-opt" data-canvas-theme="aurora">
+                <span class="canvas-theme-swatch" style="background:linear-gradient(135deg,#030711 15%,#0d9488 58%,#6366f1 100%);"></span>
+                <span>✨ 极光深空（翡翠）</span>
+              </button>
+              <button type="button" class="canvas-theme-opt" data-canvas-theme="studio">
+                <span class="canvas-theme-swatch" style="background:linear-gradient(135deg,#1d2d44 15%,#3c5574 60%,#bae6fd 100%);"></span>
+                <span>🏛 冰川展厅（明亮）</span>
+              </button>
+            </div>
+          </div>
           <span class="badge" id="splatInfoBadge">3D: --</span>
         </div>
       </div>
@@ -1072,6 +1167,77 @@
       return { sx: (cx / cw * 0.5 + 0.5) * w, sy: (1.0 - (cy / cw * 0.5 + 0.5)) * h, depth: cz / cw, w: cw };
     }
 
+    const CANVAS_ENV_THEMES = {
+      blueprint: {
+        label: "🌌 画布：星穹蓝图",
+        shortName: "星穹蓝图",
+        zenith: [0.014, 0.038, 0.095],
+        horizon: [0.065, 0.215, 0.395],
+        nadir: [0.012, 0.028, 0.062],
+        glow: [0.22, 0.72, 0.98],
+        nebula: [0.16, 0.38, 0.86],
+        gridMinor: [0.15, 0.54, 0.86],
+        gridMajor: [0.26, 0.78, 0.99],
+        ring: [0.24, 0.76, 0.99],
+        shadowTint: [0.006, 0.015, 0.036],
+        hemiSky: [0.58, 0.70, 0.85],
+        hemiGround: [0.23, 0.28, 0.37],
+        sunDir: [0.52, 0.30, -0.80],
+        starAmt: 0.85,
+      },
+      dawn: {
+        label: "🌅 画布：晨曦天际",
+        shortName: "晨曦天际",
+        zenith: [0.048, 0.125, 0.245],
+        horizon: [0.185, 0.355, 0.505],
+        nadir: [0.032, 0.068, 0.125],
+        glow: [0.98, 0.64, 0.24],
+        nebula: [0.88, 0.42, 0.36],
+        gridMinor: [0.24, 0.54, 0.72],
+        gridMajor: [0.96, 0.69, 0.29],
+        ring: [0.96, 0.72, 0.32],
+        shadowTint: [0.016, 0.028, 0.052],
+        hemiSky: [0.73, 0.75, 0.82],
+        hemiGround: [0.31, 0.30, 0.34],
+        sunDir: [0.64, 0.21, -0.74],
+        starAmt: 0.28,
+      },
+      aurora: {
+        label: "✨ 画布：极光深空",
+        shortName: "极光深空",
+        zenith: [0.012, 0.026, 0.068],
+        horizon: [0.045, 0.235, 0.255],
+        nadir: [0.010, 0.020, 0.045],
+        glow: [0.12, 0.86, 0.68],
+        nebula: [0.44, 0.28, 0.92],
+        gridMinor: [0.08, 0.55, 0.52],
+        gridMajor: [0.18, 0.88, 0.72],
+        ring: [0.24, 0.92, 0.76],
+        shadowTint: [0.005, 0.014, 0.026],
+        hemiSky: [0.50, 0.75, 0.76],
+        hemiGround: [0.20, 0.27, 0.34],
+        sunDir: [-0.48, 0.36, -0.80],
+        starAmt: 1.0,
+      },
+      studio: {
+        label: "🏛 画布：冰川展厅",
+        shortName: "冰川展厅",
+        zenith: [0.115, 0.175, 0.265],
+        horizon: [0.235, 0.335, 0.455],
+        nadir: [0.078, 0.122, 0.190],
+        glow: [0.62, 0.82, 0.98],
+        nebula: [0.38, 0.52, 0.68],
+        gridMinor: [0.38, 0.54, 0.70],
+        gridMajor: [0.70, 0.85, 0.98],
+        ring: [0.68, 0.84, 0.98],
+        shadowTint: [0.036, 0.058, 0.098],
+        hemiSky: [0.75, 0.81, 0.89],
+        hemiGround: [0.36, 0.41, 0.48],
+        sunDir: [0.42, 0.48, -0.77],
+        starAmt: 0.0,
+      },
+    };
+
     class WebGLGlbRenderer {
       constructor(gl, canvas) {
         this.gl = gl; this.canvas = canvas;
@@ -1080,6 +1246,12 @@
       }
       _initShaders() {
         const gl = this.gl; if (!gl) return;
+        const compile = (t, s) => {
+          const sh = gl.createShader(t);
+          gl.shaderSource(sh, s);
+          gl.compileShader(sh);
+          return sh;
+        };
         const vs = `#version 300 es
           precision highp float;
           in vec3 aPos; in vec3 aNorm; in vec2 aUv;
@@ -1100,6 +1272,7 @@
           uniform vec3 uEyePos; uniform float uRoughness;
           uniform float uTime; uniform float uFlowMode;
           uniform float uPipeLen; uniform float uFlowPhase;
+          uniform vec3 uHemiSky; uniform vec3 uHemiGround;
           out vec4 outColor;
           void main() {
             vec3 n = normalize(vNorm);
@@ -1109,7 +1282,7 @@
             vec3 fillDir = normalize(vec3(-0.62, 0.38, -0.52));
             float dSun = max(dot(n, sunDir), 0.0);
             float dFill = max(dot(n, fillDir), 0.0);
-            vec3 hemi = mix(vec3(0.24, 0.27, 0.34), vec3(0.58, 0.68, 0.80), n.y * 0.5 + 0.5);
+            vec3 hemi = mix(uHemiGround, uHemiSky, n.y * 0.5 + 0.5);
             float ao = mix(0.76, 1.0, smoothstep(-0.35, 0.45, vWorldPos.y));
             vec3 V = normalize(uEyePos - vWorldPos);
             vec3 H = normalize(sunDir + V);
@@ -1133,7 +1306,6 @@
             }
             outColor = vec4(lit + emis, outAlpha);
           }`;
-        const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
         gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
         gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
@@ -1151,9 +1323,194 @@
         this.uFlowMode = gl.getUniformLocation(prog, "uFlowMode");
         this.uPipeLen = gl.getUniformLocation(prog, "uPipeLen");
         this.uFlowPhase = gl.getUniformLocation(prog, "uFlowPhase");
+        this.uHemiSky = gl.getUniformLocation(prog, "uHemiSky");
+        this.uHemiGround = gl.getUniformLocation(prog, "uHemiGround");
         this.aPos = gl.getAttribLocation(prog, "aPos");
         this.aNorm = gl.getAttribLocation(prog, "aNorm");
         this.aUv = gl.getAttribLocation(prog, "aUv");
+
+        const skyVs = `#version 300 es
+          precision highp float;
+          out vec2 vClip;
+          void main() {
+            vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+            vClip = p;
+            gl_Position = vec4(p, 0.9999, 1.0);
+          }`;
+        const skyFs = `#version 300 es
+          precision highp float;
+          in vec2 vClip;
+          uniform mat4 uInvVP;
+          uniform vec3 uEyePos;
+          uniform float uTime;
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uNadir;
+          uniform vec3 uGlow;
+          uniform vec3 uNebula;
+          uniform vec3 uSunDir;
+          uniform float uStarAmt;
+          out vec4 outColor;
+          float hash31(vec3 p) {
+            p = fract(p * vec3(443.897, 441.423, 437.195));
+            p += dot(p, p.yzx + 19.19);
+            return fract((p.x + p.y) * p.z);
+          }
+          void main() {
+            vec4 farH = uInvVP * vec4(vClip, 1.0, 1.0);
+            vec3 farW = farH.xyz / max(abs(farH.w), 1e-5);
+            vec3 rd = normalize(farW - uEyePos);
+            float up = max(rd.y, 0.0);
+            float dn = max(-rd.y, 0.0);
+            vec3 col = rd.y >= 0.0
+              ? mix(uHorizon, uZenith, pow(up, 0.52))
+              : mix(uHorizon, uNadir, pow(dn, 0.58));
+            float horzRibbon = exp(-abs(rd.y) * 10.5);
+            float horzHaze = exp(-abs(rd.y) * 3.1);
+            col += uGlow * (horzRibbon * 0.24 + horzHaze * 0.09);
+            vec3 sDir = normalize(uSunDir);
+            float mu = max(dot(rd, sDir), 0.0);
+            col += uGlow * (pow(mu, 4.5) * 0.19 + pow(mu, 26.0) * 0.18) * (0.45 + 0.55 * exp(-abs(rd.y) * 2.2));
+            if (rd.y > -0.05) {
+              vec2 skyUv = rd.xz / (abs(rd.y) + 0.36);
+              float w1 = sin(skyUv.x * 1.65 + uTime * 0.05 + sin(skyUv.y * 1.3 - uTime * 0.035));
+              float w2 = cos(skyUv.y * 2.1 - uTime * 0.04 + sin(skyUv.x * 1.9));
+              float veil = smoothstep(-0.2, 0.85, w1 * 0.55 + w2 * 0.45);
+              float domeMask = smoothstep(-0.02, 0.36, rd.y) * (1.0 - smoothstep(0.62, 0.98, rd.y));
+              col += mix(uNebula, uGlow, 0.38) * veil * domeMask * 0.13;
+            }
+            if (uStarAmt > 0.01 && rd.y > 0.04) {
+              vec3 cell = floor(rd * 210.0);
+              vec3 f = fract(rd * 210.0) - 0.5;
+              float h = hash31(cell);
+              if (h > 0.9915) {
+                float d = length(f);
+                float spark = smoothstep(0.38, 0.04, d);
+                float tw = 0.65 + 0.35 * sin(uTime * 1.9 + h * 97.0);
+                float starVis = smoothstep(0.05, 0.38, rd.y) * uStarAmt;
+                col += mix(vec3(0.85, 0.93, 1.0), uGlow, 0.32) * spark * tw * starVis * 0.72;
+              }
+            }
+            float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            col += (ign - 0.5) / 255.0;
+            outColor = vec4(max(col, vec3(0.0)), 1.0);
+          }`;
+        const skyProg = gl.createProgram();
+        gl.attachShader(skyProg, compile(gl.VERTEX_SHADER, skyVs));
+        gl.attachShader(skyProg, compile(gl.FRAGMENT_SHADER, skyFs));
+        gl.linkProgram(skyProg);
+        this.skyProg = skyProg;
+        this.skyVao = gl.createVertexArray();
+        this.uSkyInvVP = gl.getUniformLocation(skyProg, "uInvVP");
+        this.uSkyEyePos = gl.getUniformLocation(skyProg, "uEyePos");
+        this.uSkyTime = gl.getUniformLocation(skyProg, "uTime");
+        this.uSkyZenith = gl.getUniformLocation(skyProg, "uZenith");
+        this.uSkyHorizon = gl.getUniformLocation(skyProg, "uHorizon");
+        this.uSkyNadir = gl.getUniformLocation(skyProg, "uNadir");
+        this.uSkyGlow = gl.getUniformLocation(skyProg, "uGlow");
+        this.uSkyNebula = gl.getUniformLocation(skyProg, "uNebula");
+        this.uSkySunDir = gl.getUniformLocation(skyProg, "uSunDir");
+        this.uSkyStarAmt = gl.getUniformLocation(skyProg, "uStarAmt");
+
+        const stageVs = `#version 300 es
+          precision highp float;
+          uniform mat4 uVp;
+          uniform float uGroundY;
+          uniform float uExtent;
+          out vec2 vXZ;
+          void main() {
+            vec2 corner = vec2(
+              (gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4) ? 1.0 : -1.0,
+              (gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5) ? 1.0 : -1.0
+            );
+            vXZ = corner * uExtent;
+            gl_Position = uVp * vec4(vXZ.x, uGroundY, vXZ.y, 1.0);
+          }`;
+        const stageFs = `#version 300 es
+          precision highp float;
+          in vec2 vXZ;
+          uniform vec3 uEyePos;
+          uniform float uGroundY;
+          uniform float uStageRad;
+          uniform float uTime;
+          uniform vec3 uGridMinor;
+          uniform vec3 uGridMajor;
+          uniform vec3 uRing;
+          uniform vec3 uShadowTint;
+          out vec4 outColor;
+          void main() {
+            float r = length(vXZ);
+            float maxR = max(uStageRad * 4.2, 15.0);
+            if (r > maxR) discard;
+            vec3 worldP = vec3(vXZ.x, uGroundY, vXZ.y);
+            vec3 V = normalize(uEyePos - worldP);
+            float grazeFade = smoothstep(0.025, 0.22, abs(V.y));
+            float distFade = exp(-(r * r) / (maxR * maxR * 0.34)) * (1.0 - smoothstep(maxR * 0.68, maxR, r));
+            float footR = max(uStageRad, 1.8);
+            float contactShadow = exp(-(r * r) / (footR * footR * 0.72)) * 0.50;
+            vec2 uvMin = vXZ / 0.55;
+            vec2 fwMin = max(fwidth(uvMin), vec2(1e-4));
+            vec2 gMin = abs(fract(uvMin - 0.5) - 0.5) / fwMin;
+            float lineMin = 1.0 - clamp(min(gMin.x, gMin.y), 0.0, 1.0);
+            vec2 uvMaj = vXZ / 2.75;
+            vec2 fwMaj = max(fwidth(uvMaj), vec2(1e-4));
+            vec2 gMaj = abs(fract(uvMaj - 0.5) - 0.5) / fwMaj;
+            float lineMaj = 1.0 - clamp(min(gMaj.x, gMaj.y), 0.0, 1.0);
+            vec2 cellMaj = (fract(uvMaj + 0.5) - 0.5) * 2.75;
+            float armMask = 1.0 - smoothstep(0.08, 0.13, max(abs(cellMaj.x), abs(cellMaj.y)));
+            float crossHair = lineMaj * armMask;
+            float fwR = max(fwidth(r), 1e-4);
+            float r1 = footR * 1.14;
+            float r2 = footR * 1.56;
+            float ring1 = 1.0 - smoothstep(0.65, 1.85, abs(r - r1) / fwR);
+            float ang = atan(vXZ.y, vXZ.x);
+            float dash2 = smoothstep(-0.15, 0.35, sin(ang * 8.0 - uTime * 0.32));
+            float ring2 = (1.0 - smoothstep(0.55, 1.75, abs(r - r2) / fwR)) * (0.35 + 0.65 * dash2);
+            float tickBand = smoothstep(r1 * 1.01, r1 * 1.022, r) * (1.0 - smoothstep(r1 * 1.062, r1 * 1.08, r));
+            float tickBandMaj = smoothstep(r1 * 1.008, r1 * 1.02, r) * (1.0 - smoothstep(r1 * 1.095, r1 * 1.115, r));
+            float t72 = abs(fract(ang * 72.0 / 6.2831853 + 0.5) - 0.5) / max(fwidth(ang * 72.0 / 6.2831853), 1e-4);
+            float t12 = abs(fract(ang * 12.0 / 6.2831853 + 0.5) - 0.5) / max(fwidth(ang * 12.0 / 6.2831853), 1e-4);
+            float ticks = (1.0 - clamp(t72, 0.0, 1.0)) * tickBand * 0.48 + (1.0 - clamp(t12, 0.0, 1.0)) * tickBandMaj * 0.85;
+            float axisOut = smoothstep(footR * 0.85, footR * 1.18, r) * (1.0 - smoothstep(r2 * 1.02, r2 * 1.38, r));
+            float axLine = (1.0 - clamp(min(abs(vXZ.x) / max(fwidth(vXZ.x), 1e-4), abs(vXZ.y) / max(fwidth(vXZ.y), 1e-4)), 0.0, 1.0)) * axisOut;
+            float wavePh = fract(r / (footR * 1.55) - uTime * 0.075);
+            float pulse = (1.0 - smoothstep(0.0, 0.14, abs(wavePh - 0.5))) * smoothstep(footR * 0.45, footR * 1.05, r) * (1.0 - smoothstep(r2 * 0.9, r2 * 1.35, r)) * 0.12;
+            float gridFade = distFade * grazeFade;
+            float holoAlpha = clamp(
+              lineMin * 0.13 * gridFade +
+              lineMaj * 0.28 * gridFade +
+              crossHair * 0.42 * gridFade +
+              (ring1 * 0.58 + ring2 * 0.34 + ticks * 0.62 + axLine * 0.36 + pulse) * grazeFade,
+              0.0,
+              0.88
+            );
+            vec3 holoCol =
+              uGridMinor * (lineMin * 0.28) +
+              uGridMajor * (lineMaj * 0.55 + crossHair * 0.85 + axLine * 0.55) +
+              uRing * (ring1 * 0.95 + ring2 * 0.62 + ticks * 0.92 + pulse * 1.6);
+            float holoWeight = max(lineMin * 0.28 + lineMaj * 0.55 + crossHair * 0.85 + axLine * 0.55 + ring1 * 0.95 + ring2 * 0.62 + ticks * 0.92 + pulse * 1.6, 1e-4);
+            holoCol /= holoWeight;
+            float totalAlpha = clamp(contactShadow + holoAlpha * (1.0 - contactShadow * 0.35), 0.0, 0.90);
+            if (totalAlpha < 0.003) discard;
+            vec3 finalRgb = mix(uShadowTint, holoCol, clamp(holoAlpha / max(totalAlpha, 1e-4), 0.0, 1.0));
+            outColor = vec4(finalRgb, totalAlpha);
+          }`;
+        const stageProg = gl.createProgram();
+        gl.attachShader(stageProg, compile(gl.VERTEX_SHADER, stageVs));
+        gl.attachShader(stageProg, compile(gl.FRAGMENT_SHADER, stageFs));
+        gl.linkProgram(stageProg);
+        this.stageProg = stageProg;
+        this.stageVao = gl.createVertexArray();
+        this.uStageVp = gl.getUniformLocation(stageProg, "uVp");
+        this.uStageGroundY = gl.getUniformLocation(stageProg, "uGroundY");
+        this.uStageExtent = gl.getUniformLocation(stageProg, "uExtent");
+        this.uStageEyePos = gl.getUniformLocation(stageProg, "uEyePos");
+        this.uStageRad = gl.getUniformLocation(stageProg, "uStageRad");
+        this.uStageTime = gl.getUniformLocation(stageProg, "uTime");
+        this.uStageGridMinor = gl.getUniformLocation(stageProg, "uGridMinor");
+        this.uStageGridMajor = gl.getUniformLocation(stageProg, "uGridMajor");
+        this.uStageRing = gl.getUniformLocation(stageProg, "uRing");
+        this.uStageShadowTint = gl.getUniformLocation(stageProg, "uShadowTint");
       }
       setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
       _mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
@@ -1443,7 +1800,11 @@
           }
         }
         const hasPipes = draws.some((d) => d.isPipeBranch);
-        return { draws, buildings: Array.from(bldgMap.values()), hasPipes, meshCount: draws.length, totalTris, url };
+        const normMinY = Number.isFinite(minY) ? (minY - cy) * s : -1.2;
+        const normRadius = (Number.isFinite(maxX) && Number.isFinite(maxZ))
+          ? Math.max((maxX - minX) * s, (maxZ - minZ) * s) * 0.5
+          : 3.0;
+        return { draws, buildings: Array.from(bldgMap.values()), hasPipes, meshCount: draws.length, totalTris, url, normMinY, normRadius: Math.max(normRadius || 2.8, 1.8) };
       }
       getActiveBuildings() {
         const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
@@ -1453,16 +1814,64 @@
         const entry = this.activeKey ? this.lruCache.get(this.activeKey) : null;
         return Boolean(entry?.hasPipes);
       }
-      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true, pipeLook = "solid", isolatedKey = null, pipeFlowEnabled = true) {
+      render(proj, view, w, h, hoveredNodeName = null, eyePos = [0, 3, 6], showPipes = true, pipeLook = "solid", isolatedKey = null, pipeFlowEnabled = true, invVP = null, envThemeKey = "blueprint") {
         const gl = this.gl; if (!gl || !this.activeKey) return;
         const entry = this.lruCache.get(this.activeKey); if (!entry) return;
         if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-        gl.viewport(0, 0, w, h); gl.clearColor(0.043, 0.090, 0.157, 1.0);
+        const theme = CANVAS_ENV_THEMES[envThemeKey] || CANVAS_ENV_THEMES.blueprint;
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(theme.zenith[0], theme.zenith[1], theme.zenith[2], 1.0);
+        gl.depthMask(true);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+
         const nowSec = performance.now() * 0.001;
         const dt = Math.min(0.08, Math.max(0.001, nowSec - (this._lastSec || nowSec)));
         this._lastSec = nowSec;
+        const vp = mat4Mul(proj, view);
+        const effInvVP = invVP || mat4Invert(vp);
+
+        if (this.skyProg && effInvVP) {
+          gl.disable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.disable(gl.BLEND);
+          gl.useProgram(this.skyProg);
+          gl.bindVertexArray(this.skyVao);
+          gl.uniformMatrix4fv(this.uSkyInvVP, false, effInvVP);
+          gl.uniform3f(this.uSkyEyePos, eyePos[0], eyePos[1], eyePos[2]);
+          gl.uniform1f(this.uSkyTime, nowSec);
+          gl.uniform3fv(this.uSkyZenith, theme.zenith);
+          gl.uniform3fv(this.uSkyHorizon, theme.horizon);
+          gl.uniform3fv(this.uSkyNadir, theme.nadir);
+          gl.uniform3fv(this.uSkyGlow, theme.glow);
+          gl.uniform3fv(this.uSkyNebula, theme.nebula);
+          gl.uniform3fv(this.uSkySunDir, theme.sunDir);
+          gl.uniform1f(this.uSkyStarAmt, theme.starAmt);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
+        const groundY = (entry.normMinY ?? -1.2) - 0.032;
+        if (this.stageProg && eyePos[1] > groundY + 0.02) {
+          const stageRad = isolatedKey ? Math.min(entry.normRadius || 3.0, 2.2) : (entry.normRadius || 3.0);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.useProgram(this.stageProg);
+          gl.bindVertexArray(this.stageVao);
+          gl.uniformMatrix4fv(this.uStageVp, false, vp);
+          gl.uniform1f(this.uStageGroundY, groundY);
+          gl.uniform1f(this.uStageExtent, Math.max(stageRad * 4.5, 18.0));
+          gl.uniform3f(this.uStageEyePos, eyePos[0], eyePos[1], eyePos[2]);
+          gl.uniform1f(this.uStageRad, stageRad);
+          gl.uniform1f(this.uStageTime, nowSec);
+          gl.uniform3fv(this.uStageGridMinor, theme.gridMinor);
+          gl.uniform3fv(this.uStageGridMajor, theme.gridMajor);
+          gl.uniform3fv(this.uStageRing, theme.ring);
+          gl.uniform3fv(this.uStageShadowTint, theme.shadowTint);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
         if (!this._fanAngles) this._fanAngles = new Float32Array(12);
         if (this._flowPhase === undefined) this._flowPhase = 0;
         const hpDevs = typeof roleDevices === "function" ? roleDevices("heat_pump_units") : [];
@@ -1479,10 +1888,12 @@
         if (pipeFlowEnabled && anyUnitRunning) {
           this._flowPhase = (this._flowPhase + dt * 1.15) % 520.0;
         }
-        const vp = mat4Mul(proj, view); gl.useProgram(this.prog);
+        gl.useProgram(this.prog);
         gl.uniform3f(this.uEyePos, eyePos[0], eyePos[1], eyePos[2]);
         gl.uniform1f(this.uTime, nowSec);
         gl.uniform1f(this.uFlowPhase, this._flowPhase);
+        gl.uniform3fv(this.uHemiSky, theme.hemiSky);
+        gl.uniform3fv(this.uHemiGround, theme.hemiGround);
         gl.uniform1i(this.uTex, 0);
         gl.activeTexture(gl.TEXTURE0);
         for (const d of entry.draws) {
@@ -1604,13 +2015,53 @@
       pipeLookMode: "solid",
       pipeFlowEnabled: true,
       isolatedEquipKey: null,
+      canvasTheme: localStorage.getItem("ngx_canvas_theme") || "blueprint",
     };
 
     const glCanvasEl = document.getElementById("glCanvas");
-    const glCtx = glCanvasEl.getContext("webgl2", { antialias: true, alpha: true });
+    const glCtx = glCanvasEl.getContext("webgl2", { antialias: true, alpha: false });
     const glbRenderer = new WebGLGlbRenderer(glCtx, glCanvasEl);
     const sandboxFrames = new Map(); // frameKey -> { iframe, sig }
     let _toastTimer = null;
+
+    function syncCanvasThemeUi() {
+      if (!CANVAS_ENV_THEMES[state.canvasTheme]) state.canvasTheme = "blueprint";
+      const th = CANVAS_ENV_THEMES[state.canvasTheme];
+      const btn = document.getElementById("btnCanvasTheme");
+      if (btn) btn.textContent = th.label;
+      document.querySelectorAll("#canvasThemeMenu [data-canvas-theme]").forEach((opt) => {
+        opt.classList.toggle("active", opt.dataset.canvasTheme === state.canvasTheme);
+      });
+    }
+
+    (function initCanvasThemeControls() {
+      const btn = document.getElementById("btnCanvasTheme");
+      const menu = document.getElementById("canvasThemeMenu");
+      const wrap = document.getElementById("canvasThemeWrap");
+      syncCanvasThemeUi();
+      if (btn && menu) {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          menu.classList.toggle("open");
+        });
+        menu.querySelectorAll("[data-canvas-theme]").forEach((opt) => {
+          opt.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const k = opt.dataset.canvasTheme;
+            if (CANVAS_ENV_THEMES[k]) {
+              state.canvasTheme = k;
+              try { localStorage.setItem("ngx_canvas_theme", k); } catch (_) {}
+              syncCanvasThemeUi();
+              showToast(`已切换 3D 画布空间氛围：${CANVAS_ENV_THEMES[k].shortName}`);
+            }
+            menu.classList.remove("open");
+          });
+        });
+        document.addEventListener("click", (ev) => {
+          if (wrap && !wrap.contains(ev.target)) menu.classList.remove("open");
+        });
+      }
+    })();
 
     function showToast(msg, isErr = false) {
       const el = document.getElementById("toast");
@@ -3579,7 +4030,7 @@
       const hbldg = state.hoveredBuilding;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glW = Math.max(1, Math.floor(w * dpr)), glH = Math.max(1, Math.floor(h * dpr));
-      glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes, state.pipeLookMode, state.isolatedEquipKey, state.pipeFlowEnabled);
+      glbRenderer.render(proj, view, glW, glH, hbldg?.nodeName || null, eye, state.showPipes, state.pipeLookMode, state.isolatedEquipKey, state.pipeFlowEnabled, state.lastCam.invVP, state.canvasTheme);
 
       const ctx = hud.getContext("2d");
       ctx.clearRect(0, 0, w, h);
