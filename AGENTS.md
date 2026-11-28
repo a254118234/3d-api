@@ -10,28 +10,32 @@
 | --- | --- | --- | --- | --- |
 | **L0** | **平台引擎与后端内核层** | `app/static/index.html`、`app/routers/*.py`、`app/services/*.py`、`app/models/*.py`、`app/db.py` | 仅在升级**全平台通用能力**（如新增全局着色器、新增通用 API、加固安全护栏）时受控修改；改后必跑 `scripts/verify_boundaries.py` 与 `pytest` | **严禁为了单个客户或单个项目硬编码业务分支、设备 ID 或固定坐标到 L0 内核** |
 | **L1** | **标准场景模板母本层** | `tpl-sx5h-campus`、`tpl-chiller-unit` 及其模板文件包（`PROMPT-模板提示词.md`、`GOVERNANCE-权限与开发边界.md`、`SKILL.md`、`object-binding.json`、`scene-jumps.json`、`style-pack.json`） | `TENANT_ADMIN` 通过 `/api/energy/scene-templates/{id}/files/content` 更新母本文档，或由验证成熟的实例通过 `promote-template` 脱敏升版生成新母本 | 数据库中母本 `readonly=1`，**禁止跳过实例直接把客户私有数据写进母本** |
-| **L2** | **客户三维实例与沙箱微件层** | `inst-*` 实例配置、`dashboard_revision`（L1 声明式 JSON Patch）、`dashboard_code_override`（L2 沙箱 ESM 微件 `overrides/*.js`） | 日常交付新医院/园区/机房项目的**默认工作区**：上传或选用 `.glb` → 弹窗选模板派生 → 拓扑角色自动挂接 → L1 调布局 / L2 写沙箱微件 | 禁止写入 `.splat/.ply`、禁止添加 `spatialProxies` 悬浮扎点、禁止在微件中访问 `window`/`document`/`fetch` |
+| **L2** | **客户三维实例与沙箱微件层** | `inst-*` 实例配置、`dashboard_revision`（L1 声明式 JSON Patch）、`dashboard_code_override`（L2 沙箱 ESM 微件 `overrides/*.js`）、`hitVolumes[]`（透明空间碰撞盒） | 日常交付新医院/园区/机房项目的**默认工作区**：本地 `scripts/twin_asset_cli.py` 预处理 `.glb`/`.splat` → 按模板 `assetPolicy` 上传或注册 → 弹窗选模板派生 → 拓扑角色自动挂接 → L1 调布局 / L2 写沙箱微件 | `pure-glb` 实例严禁写入 `.splat/.ply`；全策略严禁添加 `spatialProxies` 悬浮气泡扎点；微件严禁访问 `window`/`document`/`fetch` |
 
 详细细则见：
 - 权限矩阵与 8 项产品硬标准：[`docs/ARCHITECTURE-AND-BOUNDARIES.md`](./docs/ARCHITECTURE-AND-BOUNDARIES.md)
 - 核心结构调整 SOP 与模板实例化 6 步开发指南：[`docs/TEMPLATE-INSTANTIATION-PLAYBOOK.md`](./docs/TEMPLATE-INSTANTIATION-PLAYBOOK.md)
+- 本地确定性 3DGS / GLB 资产预处理与清单生成 CLI：[`scripts/twin_asset_cli.py`](./scripts/twin_asset_cli.py)
 
 ## 2. 当前纯净数据基线（未经用户明确要求不得增删）
 
-- **1 个标准示范客户**：`customer-001`（山西省第五人民医院，场站 `asset-park-001`）
-- **2 个纯 GLB 标准母本**（`kind='template'`, `readonly=1`, `spatialProxies=[]`）：
+- **1 个标准示范客户**：`customer-001`（山西省第五人民医院，场站 `asset-park-001`，含 `area` / `space` / `item` 三层资产分组库与反向场景索引）
+- **2 个纯 GLB 标准母本**（`kind='template'`, `assetPolicy='pure-glb'`, `readonly=1`, `spatialProxies=[]`）：
   1. `tpl-sx5h-campus`：医院院区冷热源总览标准模板（`/models/shanxi_5th_hospital.glb`）
   2. `tpl-chiller-unit`：风冷热泵冷热机柜组标准模板（`/models/tianjiao.glb`）
-- **2 个纯 GLB 客户实例**（`kind='instance'`, `readonly=0`, `spatialProxies=[]`）：
+- **2 个纯 GLB 客户实例**（`kind='instance'`, `assetPolicy='pure-glb'`, `readonly=0`, `spatialProxies=[]`）：
   1. `inst-sx5h-campus`：山西省第五人民医院（院区 8 栋 `Bldg_*` 楼体指向高亮 + 直接点击展开抽屉或下钻机房）
   2. `inst-sx5h-chiller`：风冷热泵冷热机柜组（设备网格直接点击检视 + 风机水平中心旋转与故障红光停转 + 管道轴向水流）
 - **测试账号**：
   - 租户管理员（`TENANT_ADMIN`）：`tenant@126.com` / `12345678`（简写别名 `zh` / `123456`）
   - 医院客户只读账号（`CUSTOMER_USER`）：`customer@126.com` / `12345678`（简写别名 `kh` / `123456`）
 
-## 3. 已定型的视觉与交互硬标准（不得回退）
+## 3. 已定型的视觉、资产治理与交互硬标准（不得回退）
 
-1. **双场景零 3D 扎点**：院区与冷热机柜组均不渲染悬浮气泡标牌（`spatialProxies: []`），全部采用子网格 `subBoxes` 窄相射线拾取 + 悬停脉冲高亮 + 地面虚线底座框 + 直接点击三维楼体/设备交互。
+1. **双模态 `assetPolicy` 受控治理 + 全策略零悬浮气泡扎点**：
+   - `pure-glb`（五院双场景默认基线）：100% 纯二进制 `.glb`，子网格 `subBoxes` 窄相射线拾取 + 悬停脉冲高亮 + 地面虚线底座框 + 直接点击交互。
+   - `hybrid-3dgs-glb`（面向无人机/激光扫描园区与复杂机房实景）：先通过本地 `python scripts/twin_asset_cli.py process-splat` 将原始 `.ply`/`.splat` 归零裁切为标准 32B `.splat` 并生成 `<5KB` `.asset-manifest.json` 清单，前端由 WebGL2 实例化高斯泼溅管线（`splatProg`）共享大气天穹与罗盘舞台渲染，并通过 `hitVolumes[]` 透明空间碰撞盒实现常态 100% 隐形、悬停 12 棱发光线框、点击联动抽屉或 3s 过场。
+   - 所有策略下 `spatialProxies` 固定为 `[]`，顶栏 `🧭 同组场景` 支持按用能区域/空间位置/配电分项平级跳转。
 2. **风机动画与故障联动**：轴流风机绕自身几何中心水平 Y 轴旋转；运行态旋转、停止态停转、故障态停转并叠加 `#EF4444` 红色发光高亮。
 3. **管道水流与独立开关**：隐藏 `_flow` 白锥网格，采用沿管轴 `uv.u` V 型流动着色器，由视口 `[⇢ 水流]` 独立控制水流相位，支持 `[实体 | 透明 | 剖面]` 与 `[⌖ 单体隔离]`。
 4. **三维大气天穹与全息罗盘画布**：WebGL2 `skyProg` 天穹 + `stageProg` 72 刻度全息罗盘底座，内置 `blueprint`、`dawn`、`aurora`、`studio` 四套主题一键切换。

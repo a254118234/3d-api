@@ -120,6 +120,7 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
     glb_key = extra.get("glbObjectKey") or f"scene-template/{tenant_id}/{tpl_id}/model.glb"
     glb_fname = extra.get("glbFileName") or ("shanxi_5th_hospital.glb" if "campus" in tpl_id else "tianjiao.glb")
     has_model = bool(extra.get("hasModel", True))
+    asset_policy = str(extra.get("assetPolicy") or meta.get("assetPolicy") or "pure-glb")
     card: Dict[str, Any] = {
         "id": tpl_id,
         "label": row["title"],
@@ -127,6 +128,7 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
         "name": row["title"],
         "description": meta.get("description") or "基于风冷热泵手册标准点位与语义角色构建的可复用三维场景模板",
         "templateVersion": ver,
+        "assetPolicy": asset_policy,
         "stylePack": style_pack,
         "packId": pack_id,
         "packVersion": pack_ver,
@@ -495,6 +497,7 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     eff_site_name = extra.get("siteName") or sc["siteName"]
     eff_group_kind = str(extra.get("groupKind") or scope_obj.get("groupKind") or extra.get("viewType") or ("space" if "chiller" in did else "area"))
     eff_view_type = str(extra.get("viewType") or eff_group_kind)
+    eff_asset_policy = str(extra.get("assetPolicy") or (cfg.get("meta") or {}).get("assetPolicy") or "pure-glb")
     default_glb_file = "shanxi_5th_hospital.glb" if "campus" in did else "tianjiao.glb"
     glb_obj = extra.get("glb") or {
         "objectKey": f"topology/{tid}/{did}/{default_glb_file}",
@@ -508,6 +511,7 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
         "siteName": eff_site_name,
         "viewType": eff_view_type,
         "groupKind": eff_group_kind,
+        "assetPolicy": eff_asset_policy,
         "platform": {
             "topologyId": did,
             "siteId": eff_site_id,
@@ -516,6 +520,7 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
             "rootNames": root_names,
             "groupKind": eff_group_kind,
             "viewType": eff_view_type,
+            "assetPolicy": eff_asset_policy,
             "stylePack": style_pack,
         },
         "description": cfg.get("meta", {}).get("description") or f"{eff_site_name} · {sc['rootName']} 三维数字孪生场景",
@@ -745,6 +750,9 @@ def create_scene_template(
     desc = str(payload.get("description") or "").strip()
     tpl_ver = str(payload.get("templateVersion") or "1.0.0").strip()
     style_pack = str(payload.get("stylePack") or "hvac-hud-v1@1.0.0").strip()
+    asset_policy = str(payload.get("assetPolicy") or "pure-glb").strip()
+    if asset_policy not in {"pure-glb", "hybrid-3dgs-glb"}:
+        asset_policy = "pure-glb"
     tpl_id = f"dash-tpl-{uuid.uuid4().hex[:8]}"
     ts = now_ms()
 
@@ -763,15 +771,16 @@ def create_scene_template(
     )
     cfg = {
         "schemaVersion": "2.0.0",
-        "meta": {"id": tpl_id, "name": name, "kind": "template", "readonly": True, "revision": 1, "description": desc},
+        "meta": {"id": tpl_id, "name": name, "kind": "template", "assetPolicy": asset_policy, "readonly": True, "revision": 1, "description": desc},
         "scope": {"siteId": None, "siteName": None, "rootAssetId": None, "regionLabel": "全区总览"},
         "interfaces": [],
         "runtime": {"layout": {"mode": "grid", "cols": 24, "rowHeight": 30, "width": 1920, "height": 1080}, "dataMode": "real", "activeSceneId": "scene-chiller-unit"},
         "dataSources": {"realBindings": [], "roleBindings": {}, "demoSnapshotRef": "snap-hospital-baseline", "historyWindowMs": 3600000, "timeOffsetMs": 0},
-        "scene3d": {"activeSceneId": "scene-chiller-unit", "lruMaxScenes": 2, "scenes": [{"id": "scene-chiller-unit", "assetId": "template-root", "name": name, "modelType": "glb", "modelUrl": "/models/tianjiao.glb", "camera": {"position": [18, 12, 22], "target": [0, 1.8, 0], "fov": 42}, "spatialProxies": [], "overlays": []}]},
+        "scene3d": {"activeSceneId": "scene-chiller-unit", "lruMaxScenes": 2, "scenes": [{"id": "scene-chiller-unit", "assetId": "template-root", "name": name, "modelType": "glb", "modelUrl": "/models/tianjiao.glb", "camera": {"position": [18, 12, 22], "target": [0, 1.8, 0], "fov": 42}, "spatialProxies": [], "hitVolumes": [], "overlays": []}]},
         "widgets": widgets,
         "ngxTemplateMeta": {
             "templateVersion": tpl_ver,
+            "assetPolicy": asset_policy,
             "stylePack": style_pack,
             "packId": payload.get("packId") or style_pack.split("@")[0],
             "packVersion": payload.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0"),
@@ -818,6 +827,9 @@ def update_scene_template(
         for k in ("templateVersion", "stylePack", "packId", "packVersion", "styleFiles"):
             if k in payload and payload[k] is not None:
                 extra[k] = payload[k]
+        if payload.get("assetPolicy") in {"pure-glb", "hybrid-3dgs-glb"}:
+            meta["assetPolicy"] = payload["assetPolicy"]
+            extra["assetPolicy"] = payload["assetPolicy"]
         if isinstance(payload.get("glb"), dict) and payload["glb"].get("objectKey"):
             extra["glbObjectKey"] = payload["glb"]["objectKey"]
             extra["glbFileName"] = payload["glb"].get("fileName") or "model.glb"
@@ -1404,15 +1416,26 @@ def create_energy_topology(
         if eff_group_kind not in {"area", "space", "item", "physical"}:
             eff_group_kind = "area"
         bound_cfg.setdefault("scope", {})["groupKind"] = eff_group_kind
-        style_pack = str(payload.get("stylePack") or ("campus-daynight-v1@1.0.0" if "campus" in tpl_id else "hvac-hud-v1@1.0.0"))
         chosen_sc = ((bound_cfg.get("scene3d") or {}).get("scenes") or [{}])[0]
-        resolved_murl = str(chosen_sc.get("modelUrl") or ("/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb"))
+        inferred_policy = "hybrid-3dgs-glb" if chosen_sc.get("modelType") == "splat" else "pure-glb"
+        eff_asset_policy = str(
+            payload.get("assetPolicy")
+            or (base_cfg.get("ngxTemplateMeta") or {}).get("assetPolicy")
+            or (base_cfg.get("meta") or {}).get("assetPolicy")
+            or inferred_policy
+        )
+        if eff_asset_policy not in {"pure-glb", "hybrid-3dgs-glb"}:
+            eff_asset_policy = inferred_policy
+        bound_cfg.setdefault("meta", {})["assetPolicy"] = eff_asset_policy
+        style_pack = str(payload.get("stylePack") or ("campus-daynight-v1@1.0.0" if "campus" in tpl_id else "hvac-hud-v1@1.0.0"))
+        resolved_murl = str(chosen_sc.get("modelUrl") or chosen_sc.get("splatUrl") or ("/models/shanxi_5th_hospital.glb" if active_scene_id == "scene-sx5h-campus" else "/models/tianjiao.glb"))
         resolved_fname = Path(resolved_murl).name or "tianjiao.glb"
         bound_cfg["ngxTopologyMeta"] = {
             "siteId": site_id,
             "siteName": site_name,
             "viewType": payload.get("viewType") or eff_group_kind,
             "groupKind": eff_group_kind,
+            "assetPolicy": eff_asset_policy,
             "roots": [root_id],
             "rootNames": [root_name],
             "stylePack": style_pack,
@@ -1499,6 +1522,9 @@ def update_energy_topology(
         for k in ("viewType", "groupKind", "roots", "packId", "packVersion", "stylePack", "publishState", "glb", "styleFiles"):
             if k in payload and payload[k] is not None:
                 extra[k] = payload[k]
+        if payload.get("assetPolicy") in {"pure-glb", "hybrid-3dgs-glb"}:
+            extra["assetPolicy"] = payload["assetPolicy"]
+            cfg.setdefault("meta", {})["assetPolicy"] = payload["assetPolicy"]
         if "groupKind" in payload and payload["groupKind"]:
             cfg.setdefault("scope", {})["groupKind"] = str(payload["groupKind"])
         elif "viewType" in payload and payload["viewType"] in {"area", "space", "item", "physical"}:
@@ -1793,59 +1819,128 @@ def get_energy_scene_catalog(auth: AuthContext = Depends(get_auth_context)) -> L
 async def upload_scene_catalog_glb(
     request: Request,
     label: Optional[str] = Query(default=None),
+    policy: str = Query(default="pure-glb", description="pure-glb | hybrid-3dgs-glb"),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
     from app.services.topology_service import get_scene_catalog, register_custom_scene_model
+    from scripts.twin_asset_cli import inspect_any_asset
 
     raw, orig_fname = await _extract_uploaded_bytes(request, "custom_scene.glb")
     clean_orig = Path(orig_fname or "custom_scene.glb").name
     lower_name = clean_orig.lower()
-    if lower_name.endswith((".splat", ".ply", ".sog", ".ksplat")):
-        raise HTTPException(status_code=400, detail="已禁用高斯泼溅 (.splat/.ply) 格式，平台仅支持标准二进制 .glb 三维模型")
-    if not lower_name.endswith(".glb"):
-        raise HTTPException(status_code=400, detail="请上传 .glb 格式的标准二进制三维模型文件")
-    if len(raw) < 20 or raw[:4] != b"glTF":
-        raise HTTPException(status_code=400, detail="无效的 .glb 二进制文件头（缺少 glTF 2.0 魔数标识）")
-    max_bytes = int(STYLE_PACKS_CATALOG.get("maxBytes") or (48 * 1024 * 1024))
+    eff_policy = policy if policy in {"pure-glb", "hybrid-3dgs-glb"} else "pure-glb"
+
+    if eff_policy == "pure-glb":
+        if lower_name.endswith((".splat", ".ply", ".sog", ".ksplat")):
+            raise HTTPException(
+                status_code=400,
+                detail="当前资产策略为 pure-glb，仅允许标准 .glb 模型；如需挂载 3DGS 高斯泼溅实景，请切换策略为 hybrid-3dgs-glb 或使用 scripts/twin_asset_cli.py",
+            )
+        if not lower_name.endswith(".glb"):
+            raise HTTPException(status_code=400, detail="请上传 .glb 格式的标准二进制三维模型文件")
+        if len(raw) < 20 or raw[:4] != b"glTF":
+            raise HTTPException(status_code=400, detail="无效的 .glb 二进制文件头（缺少 glTF 2.0 魔数标识）")
+        ext = ".glb"
+        mtype = "glb"
+    else:
+        if lower_name.endswith(".ply"):
+            raise HTTPException(
+                status_code=400,
+                detail="大体量原始 .ply 点云请先通过本地 CLI（python scripts/twin_asset_cli.py process-splat）裁切压缩为 32 字节 .splat 后注册",
+            )
+        if lower_name.endswith(".splat"):
+            if len(raw) < 32 or (len(raw) % 32) != 0:
+                raise HTTPException(status_code=400, detail="无效的 .splat 文件长度（标准 3DGS 记录须为 32 字节整数倍）")
+            ext = ".splat"
+            mtype = "splat"
+        elif lower_name.endswith(".glb"):
+            if len(raw) < 20 or raw[:4] != b"glTF":
+                raise HTTPException(status_code=400, detail="无效的 .glb 二进制文件头")
+            ext = ".glb"
+            mtype = "glb"
+        else:
+            raise HTTPException(status_code=400, detail="hybrid-3dgs-glb 策略仅支持预处理后的 .splat 或 .glb 资产")
+
+    max_bytes = 256 * 1024 * 1024 if eff_policy == "hybrid-3dgs-glb" else int(STYLE_PACKS_CATALOG.get("maxBytes") or (48 * 1024 * 1024))
     if len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"模型体积超出上限 ({max_bytes // (1024 * 1024)} MB)")
 
-    sha = hashlib.sha256(raw).hexdigest()[:10]
-    disk_name = f"custom-{sha}.glb"
+    sha_full = hashlib.sha256(raw).hexdigest()
+    sha = sha_full[:10]
+    disk_name = f"custom-{sha}{ext}"
     disk_path = _object_store_dir() / disk_name
     disk_path.write_bytes(raw)
 
+    manifest_name = f"custom-{sha}.asset-manifest.json"
+    manifest_path = _object_store_dir() / manifest_name
+    manifest_data = inspect_any_asset(disk_path, manifest_path)
+
     stem = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", Path(clean_orig).stem).strip("_") or "custom_model"
-    safe_fname = f"{stem}.glb"
+    safe_fname = f"{stem}{ext}"
     size_mb = len(raw) / (1024 * 1024)
     size_str = f"{size_mb:.2f} MB" if size_mb >= 1.0 else f"{max(1, len(raw) // 1024)} KB"
     disp_title = (label or "").strip() or stem
+    url = f"/api/energy/custom-models/{sha}/{safe_fname}"
     entry: Dict[str, Any] = {
         "id": f"scene-custom-{sha}",
-        "name": f"{disp_title} (上传 GLB · {size_str})",
+        "name": f"{disp_title} ({'3DGS' if mtype == 'splat' else '上传 GLB'} · {size_str})",
         "fileName": safe_fname,
         "diskFile": disk_name,
+        "manifestFile": manifest_name,
         "size": len(raw),
+        "sha256": sha_full,
         "builtin": False,
-        "modelType": "glb",
-        "splatUrl": "",
-        "modelUrl": f"/api/energy/custom-models/{sha}/{safe_fname}",
-        "camera": {"position": [0.0, 18.0, 36.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
+        "modelType": mtype,
+        "assetPolicy": eff_policy,
+        "splatUrl": url if mtype == "splat" else "",
+        "modelUrl": url,
+        "camera": manifest_data.get("recommendedCamera") or {"position": [0.0, 18.0, 36.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
         "uploadedTime": now_ms(),
     }
     register_custom_scene_model(entry)
-    return {"ok": True, "scene": entry, "catalog": get_scene_catalog()}
+    return {"ok": True, "scene": entry, "manifest": manifest_data, "catalog": get_scene_catalog()}
+
+
+def _serve_file_with_http_range(fp: Path, request: Request, media_type: str) -> Response:
+    file_size = fp.stat().st_size
+    range_hdr = request.headers.get("range") or request.headers.get("Range")
+    if range_hdr and range_hdr.startswith("bytes="):
+        m = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
+        if m:
+            start_s, end_s = m.group(1), m.group(2)
+            start = int(start_s) if start_s else 0
+            end = int(end_s) if end_s else (file_size - 1)
+            end = min(end, file_size - 1)
+            if 0 <= start <= end < file_size:
+                with fp.open("rb") as f:
+                    f.seek(start)
+                    chunk = f.read(end - start + 1)
+                return Response(
+                    content=chunk,
+                    status_code=206,
+                    media_type=media_type,
+                    headers={
+                        "Accept-Ranges": "bytes",
+                        "Content-Range": f"bytes {start}-{end}/{file_size}",
+                        "Content-Length": str(len(chunk)),
+                    },
+                )
+    return FileResponse(fp, media_type=media_type, headers={"Accept-Ranges": "bytes"})
 
 
 @router.get("/energy/custom-models/{model_hash}/{filename}")
-def serve_custom_catalog_glb(model_hash: str, filename: str) -> Response:
-    _ = filename
+def serve_custom_catalog_glb(model_hash: str, filename: str, request: Request) -> Response:
     if not re.fullmatch(r"[0-9a-f]{8,24}", model_hash):
         raise HTTPException(status_code=400, detail="Invalid model hash")
-    fp = _object_store_dir() / f"custom-{model_hash}.glb"
+    ext = ".splat" if str(filename).lower().endswith(".splat") else ".glb"
+    fp = _object_store_dir() / f"custom-{model_hash}{ext}"
     if not fp.is_file():
-        raise HTTPException(status_code=404, detail="Custom GLB model not found")
-    return FileResponse(fp, media_type="model/gltf-binary")
+        alt_fp = _object_store_dir() / f"custom-{model_hash}{'.glb' if ext == '.splat' else '.splat'}"
+        fp = alt_fp if alt_fp.is_file() else fp
+    if not fp.is_file():
+        raise HTTPException(status_code=404, detail="Custom 3D model not found")
+    mtype = "application/octet-stream" if fp.suffix.lower() == ".splat" else "model/gltf-binary"
+    return _serve_file_with_http_range(fp, request, mtype)
 
 
 @router.delete("/energy/scene-catalog/{scene_id}")
@@ -1860,11 +1955,12 @@ def delete_custom_catalog_glb(
     removed = remove_custom_scene_model(scene_id)
     if not removed:
         raise HTTPException(status_code=404, detail=f"未找到自定义模型 '{scene_id}'")
-    disk_name = removed.get("diskFile")
-    if disk_name:
-        fp = _object_store_dir() / str(disk_name)
-        if fp.is_file():
-            fp.unlink()
+    for fkey in ("diskFile", "manifestFile"):
+        fname = removed.get(fkey)
+        if fname:
+            fp = _object_store_dir() / str(fname)
+            if fp.is_file():
+                fp.unlink()
     return {"ok": True, "deleted": scene_id, "catalog": get_scene_catalog()}
 
 
@@ -2196,7 +2292,8 @@ def _resolve_catalog_scene_glb_path(scene_id_or_url: str) -> Tuple[Path, Dict[st
     m_custom = re.search(r"/api/energy/custom-models/([0-9a-f]{8,24})/([^/?#]+)", scene_id_or_url or "")
     if m_custom:
         sha, fn = m_custom.group(1), m_custom.group(2)
-        return _object_store_dir() / f"custom-{sha}.glb", {"id": f"scene-custom-{sha}", "name": fn, "fileName": fn}
+        ext = ".splat" if fn.lower().endswith(".splat") else ".glb"
+        return _object_store_dir() / f"custom-{sha}{ext}", {"id": f"scene-custom-{sha}", "name": fn, "fileName": fn}
 
     p = _resolve_builtin_glb_path(scene_id_or_url)
     return p, {"id": scene_id_or_url, "name": p.name, "fileName": p.name}
@@ -2207,8 +2304,22 @@ def inspect_catalog_glb_model(
     scene_id: str,
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
+    from scripts.twin_asset_cli import inspect_3dgs
+
     _ = auth
     fp, entry = _resolve_catalog_scene_glb_path(scene_id)
+    if fp.suffix.lower() == ".splat":
+        sidecar = _object_store_dir() / str(entry.get("manifestFile") or f"{fp.stem}.asset-manifest.json")
+        data = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else inspect_3dgs(fp)
+        return {
+            **data,
+            "sceneId": entry.get("id"),
+            "sceneName": entry.get("name"),
+            "pureGlbVerified": False,
+            "modelType": "splat",
+            "assetPolicy": entry.get("assetPolicy") or "hybrid-3dgs-glb",
+            "interactiveNodes": [],
+        }
     return _inspect_glb_binary_file(fp, entry)
 
 
@@ -2441,4 +2552,116 @@ def get_topology_peer_group_navigation(
         "activeBucket": active_bucket,
         "groupsByKind": idx_data["groupsByKind"],
     }
+
+
+# =============================================================================
+# 6. Invisible 3D Hit-Volumes API for 3DGS / Hybrid Scenes (`hitVolumes[]`)
+# =============================================================================
+
+
+@router.get("/energy/topologies/{topology_id}/hit-volumes")
+def get_topology_hit_volumes(
+    topology_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+    cfg = json.loads(row["configuration"] or "{}")
+    extra = cfg.get("ngxTopologyMeta") or {}
+    scenes = (cfg.get("scene3d") or {}).get("scenes") or []
+    act_id = (cfg.get("runtime") or {}).get("activeSceneId") or (cfg.get("scene3d") or {}).get("activeSceneId")
+    act_sc = next((s for s in scenes if s.get("id") == act_id), scenes[0] if scenes else {})
+    return {
+        "topologyId": topology_id,
+        "readonly": bool(row["readonly"]),
+        "assetPolicy": extra.get("assetPolicy") or (cfg.get("meta") or {}).get("assetPolicy") or "pure-glb",
+        "activeSceneId": act_sc.get("id"),
+        "modelType": act_sc.get("modelType") or "glb",
+        "hitVolumes": list(act_sc.get("hitVolumes") or []),
+    }
+
+
+@router.put("/energy/topologies/{topology_id}/hit-volumes")
+def save_topology_hit_volumes(
+    topology_id: str,
+    payload: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    raw_vols = payload.get("hitVolumes")
+    if not isinstance(raw_vols, list):
+        raise HTTPException(status_code=422, detail="hitVolumes 必须为数组")
+
+    allowed_actions = {"role_drawer", "campus_bldg", "scene_jump"}
+    cleaned: List[Dict[str, Any]] = []
+    for idx, v in enumerate(raw_vols):
+        if not isinstance(v, dict):
+            continue
+        vid = str(v.get("id") or f"hv-{idx + 1}").strip()
+        lbl = str(v.get("label") or vid).strip()[:64]
+        bmin = v.get("min") or [-0.8, -0.5, -0.8]
+        bmax = v.get("max") or [0.8, 0.8, 0.8]
+        if not (isinstance(bmin, list) and isinstance(bmax, list) and len(bmin) == 3 and len(bmax) == 3):
+            raise HTTPException(status_code=422, detail=f"hitVolume '{vid}' min/max 须为三维坐标数组")
+        vmin = [round(min(float(bmin[i]), float(bmax[i])), 3) for i in range(3)]
+        vmax = [round(max(float(bmin[i]), float(bmax[i])), 3) for i in range(3)]
+        act = str(v.get("action") or "role_drawer").strip()
+        if act not in allowed_actions:
+            raise HTTPException(status_code=422, detail=f"不支持的碰撞盒动作: {act}")
+        cleaned.append({
+            "id": vid,
+            "label": lbl,
+            "min": vmin,
+            "max": vmax,
+            "action": act,
+            "hmiRole": str(v.get("hmiRole") or "").strip() or None,
+            "hmiIndex": max(0, int(v.get("hmiIndex") or 0)),
+            "targetDashboardId": str(v.get("targetDashboardId") or "").strip() or None,
+            "hex": str(v.get("hex") or ("#4ade80" if act == "scene_jump" else "#38bdf8")).strip()[:16],
+        })
+
+    ts = now_ms()
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if bool(row["readonly"]) or row["kind"] == "template":
+            raise HTTPException(status_code=403, detail="只读基线模板禁止直接修改碰撞盒，请在派生的客户实例上标定")
+
+        before_str = row["configuration"] or "{}"
+        cfg = json.loads(before_str)
+        scenes = (cfg.get("scene3d") or {}).get("scenes") or []
+        act_id = (cfg.get("runtime") or {}).get("activeSceneId") or (cfg.get("scene3d") or {}).get("activeSceneId")
+        sc_idx = next((i for i, s in enumerate(scenes) if s.get("id") == act_id), 0)
+        if scenes:
+            scenes[sc_idx]["hitVolumes"] = cleaned
+        next_rev = int(row["revision"] or 1) + 1
+        cfg.setdefault("meta", {})["revision"] = next_rev
+
+        conn.execute(
+            "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
+            (next_rev, json.dumps(cfg, ensure_ascii=False), ts, topology_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO dashboard_revision (id, dashboard_id, revision, patch_json, snapshot_before, actor, summary, created_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"rev-{uuid.uuid4().hex[:12]}",
+                topology_id,
+                next_rev,
+                json.dumps([{"op": "replace", "path": f"/scene3d/scenes/{sc_idx}/hitVolumes", "value": cleaned}], ensure_ascii=False),
+                before_str,
+                auth.actor,
+                f"标定 3DGS 透明空间碰撞盒（共 {len(cleaned)} 个）",
+                ts,
+            ),
+        )
+
+    return {"ok": True, "topologyId": topology_id, "revision": next_rev, "hitVolumes": cleaned}
 

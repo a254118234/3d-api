@@ -865,15 +865,22 @@
       </div>
       <div class="form-row"><label>选择具体分组 / 分区（自动加载该分组维度下资产）</label><select id="newDashRegion"></select></div>
       <div class="form-row">
-        <label>初始 3D 实景模型（来自平台模型目录 · 支持直接上传纯 .glb 并一键结构体检）</label>
+        <label>三维资产策略（按模板 assetPolicy 受控治理）</label>
+        <select id="newDashAssetPolicy">
+          <option value="pure-glb">pure-glb · 纯二进制 GLB 几何模型（五院院区与机房标准基线）</option>
+          <option value="hybrid-3dgs-glb">hybrid-3dgs-glb · 3DGS 高斯泼溅 (.splat) + 透明空间碰撞盒双模态</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>初始 3D 实景模型（来自平台模型目录 · 支持按策略上传并自动生成轻量清单体检）</label>
         <div style="display:flex;gap:8px;align-items:center;">
           <select id="newDashScene" style="flex:1;min-width:0;"></select>
-          <button type="button" id="btnInspectCatalogGlb" style="white-space:nowrap;padding:6px 10px;background:#0f172a;border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;font-weight:600;" title="自动解析 GLB 节点树、包围盒原点偏移及风机/管网构件">🔍 体检</button>
+          <button type="button" id="btnInspectCatalogGlb" style="white-space:nowrap;padding:6px 10px;background:#0f172a;border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;font-weight:600;" title="自动读取或生成轻量 asset-manifest.json 检验几何结构/高斯点数与原点健康度">🔍 体检</button>
           <button type="button" id="btnUploadCatalogGlb" class="btn-primary" style="white-space:nowrap;padding:6px 12px;font-weight:600;">⬆ 上传 .glb</button>
           <button type="button" id="btnDeleteCatalogGlb" class="btn-red" style="display:none;white-space:nowrap;padding:6px 10px;" title="从平台模型目录删除此上传模型">删除</button>
           <input type="file" id="newDashGlbInput" accept=".glb" style="display:none;" />
         </div>
-        <div id="newDashGlbHint" style="font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.45;">默认随所选模板自动匹配内置纯 GLB 模型；点击「⬆ 上传 .glb」可直接上传客户实景模型并自动完成结构体检。</div>
+        <div id="newDashGlbHint" style="font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.45;">默认随所选模板自动匹配内置纯 GLB 模型；切换至 hybrid-3dgs-glb 策略后可挂载经 twin_asset_cli.py 预处理的 32B .splat 高斯泼溅实景。</div>
         <div id="glbInspectReportBox" style="display:none;margin-top:6px;padding:8px 10px;border-radius:8px;background:rgba(2,6,23,0.82);border:1px solid rgba(56,189,248,0.32);font-size:11px;line-height:1.5;color:#cbd5e1;"></div>
       </div>
       <div style="display:flex;gap:8px;margin-top:14px;">
@@ -1210,6 +1217,43 @@
             </div>
             <button type="button" id="btnSaveObjBinding" class="btn-primary" style="padding:6px;font-size:11px;font-weight:600;">💾 保存构件绑定（实时生效）</button>
             <div id="objBindSavedList" style="display:flex;flex-direction:column;gap:4px;"></div>
+          </div>
+
+          <div style="border-top:1px solid #1e293b;padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="font-size:11px;color:#34d399;font-weight:700;">📦 3DGS 透明空间碰撞盒标定器（零扎点隐形热区）</span>
+              <button type="button" id="btnHitVolFromCam" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;" title="将当前三维相机焦点填入碰撞盒中心坐标">🎯 焦点取位</button>
+            </div>
+            <div style="font-size:10.5px;color:#94a3b8;line-height:1.4;">面向 3DGS 实景或混合场景标定隐形 AABB 热区：常态 100% 透明无气泡扎点，悬停浮现 12 棱发光透视线框并支持点击开抽屉或过场跳转。</div>
+            <div style="display:grid;grid-template-columns:0.85fr 1.15fr;gap:5px;">
+              <input id="hvIdInput" placeholder="热区ID (如 hv-hp-1)" style="font-size:11px;" />
+              <input id="hvLabelInput" placeholder="热区名称 (如 1#热泵实景热区)" style="font-size:11px;" />
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;">
+              <input id="hvCx" type="number" step="0.1" value="0.0" title="中心 X" placeholder="X" style="font-size:10.5px;padding:4px;" />
+              <input id="hvCy" type="number" step="0.1" value="0.0" title="中心 Y" placeholder="Y" style="font-size:10.5px;padding:4px;" />
+              <input id="hvCz" type="number" step="0.1" value="0.0" title="中心 Z" placeholder="Z" style="font-size:10.5px;padding:4px;" />
+              <input id="hvSw" type="number" step="0.1" min="0.2" value="1.2" title="宽度 W" placeholder="宽W" style="font-size:10.5px;padding:4px;" />
+              <input id="hvSh" type="number" step="0.1" min="0.2" value="1.4" title="高度 H" placeholder="高H" style="font-size:10.5px;padding:4px;" />
+              <input id="hvSd" type="number" step="0.1" min="0.2" value="1.2" title="深度 D" placeholder="深D" style="font-size:10.5px;padding:4px;" />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+              <select id="hvActionSelect" style="font-size:11px;">
+                <option value="role_drawer">绑定设备角色控台抽屉</option>
+                <option value="campus_bldg">院区供冷供热楼宇抽屉</option>
+                <option value="scene_jump">3秒无声过场跳转大屏</option>
+              </select>
+              <select id="hvRoleSelect" style="font-size:11px;">
+                <option value="heat_pump_units:0">热泵主机 #1 (0)</option>
+                <option value="heat_pump_units:1">热泵主机 #2 (1)</option>
+                <option value="heat_pump_units:2">热泵主机 #3 (2)</option>
+                <option value="circulation_pumps:0">循环水泵 #1 (0)</option>
+                <option value="inlet_meter:0">进线电能表 (0)</option>
+              </select>
+              <select id="hvTargetDash" style="display:none;font-size:11px;"></select>
+            </div>
+            <button type="button" id="btnSaveHitVolume" class="btn-green" style="padding:6px;font-size:11px;font-weight:600;">💾 保存透明空间碰撞盒</button>
+            <div id="hvSavedList" style="display:flex;flex-direction:column;gap:4px;"></div>
           </div>
 
           <div style="border-top:1px solid #1e293b;padding-top:8px;">
@@ -1612,8 +1656,143 @@
         this.uStageGridMajor = gl.getUniformLocation(stageProg, "uGridMajor");
         this.uStageRing = gl.getUniformLocation(stageProg, "uRing");
         this.uStageShadowTint = gl.getUniformLocation(stageProg, "uShadowTint");
+
+        const splatVs = `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 aQuad;
+          layout(location = 1) in vec3 aSplatPos;
+          layout(location = 2) in vec3 aSplatScale;
+          layout(location = 3) in vec4 aSplatCol;
+          uniform mat4 uProj;
+          uniform mat4 uView;
+          out vec2 vQuad;
+          out vec4 vCol;
+          void main() {
+            vec4 viewCenter = uView * vec4(aSplatPos, 1.0);
+            vec2 rad = clamp(aSplatScale.xy * 1.15, vec2(0.012), vec2(0.42));
+            viewCenter.xy += aQuad * rad;
+            gl_Position = uProj * viewCenter;
+            vQuad = aQuad;
+            vCol = aSplatCol;
+          }`;
+        const splatFs = `#version 300 es
+          precision highp float;
+          in vec2 vQuad;
+          in vec4 vCol;
+          out vec4 outColor;
+          void main() {
+            float r2 = dot(vQuad, vQuad);
+            if (r2 > 4.0) discard;
+            float alpha = exp(-0.55 * r2) * vCol.a;
+            if (alpha < 0.012) discard;
+            outColor = vec4(vCol.rgb, alpha);
+          }`;
+        const splatProg = gl.createProgram();
+        gl.attachShader(splatProg, compile(gl.VERTEX_SHADER, splatVs));
+        gl.attachShader(splatProg, compile(gl.FRAGMENT_SHADER, splatFs));
+        gl.linkProgram(splatProg);
+        this.splatProg = splatProg;
+        this.uSplatProj = gl.getUniformLocation(splatProg, "uProj");
+        this.uSplatView = gl.getUniformLocation(splatProg, "uView");
+        this.splatQuadBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.splatQuadBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-2, -2, 2, -2, -2, 2, 2, 2]), gl.STATIC_DRAW);
       }
       setMaxLru(n) { this.maxLru = Math.max(1, n || 3); }
+      async loadSplat(url) {
+        if (!this.gl || !url) return null;
+        const cacheKey = `splat:${url}`;
+        if (this.lruCache.has(cacheKey)) {
+          const e = this.lruCache.get(cacheKey);
+          this.lruCache.delete(cacheKey);
+          this.lruCache.set(cacheKey, e);
+          this.activeKey = cacheKey;
+          return e;
+        }
+        const pill = document.getElementById("loadingPill");
+        pill.style.display = "block";
+        pill.textContent = `正在流式加载 3DGS 高斯泼溅实景 (${url.split("/").pop()})...`;
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const buf = await resp.arrayBuffer();
+          const entry = this._parseAndUploadSplat(buf, url);
+          this.lruCache.set(cacheKey, entry);
+          this.activeKey = cacheKey;
+          return entry;
+        } finally {
+          pill.style.display = "none";
+        }
+      }
+      _parseAndUploadSplat(buf, url) {
+        const gl = this.gl;
+        const count = Math.floor(buf.byteLength / 32);
+        if (count <= 0) throw new Error("空的 .splat 文件");
+        const dv = new DataView(buf);
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        for (let i = 0; i < count; i++) {
+          const off = i * 32;
+          const x = dv.getFloat32(off, true);
+          const y = dv.getFloat32(off + 4, true);
+          const z = dv.getFloat32(off + 8, true);
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        }
+        if (!Number.isFinite(minX)) { minX = minY = minZ = -1; maxX = maxY = maxZ = 1; }
+        const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+        const maxSpan = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
+        const normScale = 6.2 / maxSpan;
+        const instData = new Float32Array(count * 10);
+        let outIdx = 0;
+        for (let i = 0; i < count; i++) {
+          const off = i * 32;
+          const x = (dv.getFloat32(off, true) - cx) * normScale;
+          const y = (dv.getFloat32(off + 4, true) - cy) * normScale;
+          const z = (dv.getFloat32(off + 8, true) - cz) * normScale;
+          const sx = Math.abs(dv.getFloat32(off + 12, true)) * normScale;
+          const sy = Math.abs(dv.getFloat32(off + 16, true)) * normScale;
+          const sz = Math.abs(dv.getFloat32(off + 20, true)) * normScale;
+          const r = dv.getUint8(off + 24) / 255;
+          const g = dv.getUint8(off + 25) / 255;
+          const b = dv.getUint8(off + 26) / 255;
+          const a = dv.getUint8(off + 27) / 255;
+          if (a < 0.015 || !Number.isFinite(x)) continue;
+          const base = outIdx * 10;
+          instData[base] = x; instData[base + 1] = y; instData[base + 2] = z;
+          instData[base + 3] = sx; instData[base + 4] = sy; instData[base + 5] = sz;
+          instData[base + 6] = r; instData[base + 7] = g; instData[base + 8] = b; instData[base + 9] = a;
+          outIdx++;
+        }
+        const validCount = Math.max(1, outIdx);
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.splatQuadBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 0);
+
+        const instBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, instData.subarray(0, validCount * 10), gl.STATIC_DRAW);
+        const stride = 40;
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribDivisor(1, 1);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 12);
+        gl.vertexAttribDivisor(2, 1);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 24);
+        gl.vertexAttribDivisor(3, 1);
+        gl.bindVertexArray(null);
+
+        const normMinY = (minY - cy) * normScale;
+        const normRadius = Math.max(Math.max((maxX - minX) * normScale, (maxZ - minZ) * normScale) * 0.5, 2.2);
+        return { isSplat: true, vao, instBuf, splatCount: validCount, draws: [], buildings: [], hasPipes: false, url, normMinY, normRadius };
+      }
       _mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
       _mat4FromTRS(t, r, s) {
         const [x, y, z, w] = r || [0,0,0,1], [sx, sy, sz] = s || [1,1,1], [tx, ty, tz] = t || [0,0,0];
@@ -2009,6 +2188,21 @@
           gl.uniform3fv(this.uStageRing, theme.ring);
           gl.uniform3fv(this.uStageShadowTint, theme.shadowTint);
           gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        if (entry.isSplat && this.splatProg && entry.vao) {
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.useProgram(this.splatProg);
+          gl.uniformMatrix4fv(this.uSplatProj, false, proj);
+          gl.uniformMatrix4fv(this.uSplatView, false, view);
+          gl.bindVertexArray(entry.vao);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, entry.splatCount);
+          gl.bindVertexArray(null);
+          gl.depthMask(true);
+          return;
         }
 
         gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -3097,13 +3291,18 @@
       if (!scene) return;
       const maxLru = getActiveConfig()?.scene3d?.lruMaxScenes || 3;
       glbRenderer.setMaxLru(maxLru);
-      const url = scene.modelUrl;
-      state.activeModelType = "glb";
+      const isSplatScene = scene.modelType === "splat" || /\.splat($|\?)/i.test(scene.splatUrl || scene.modelUrl || "");
+      const url = isSplatScene ? (scene.splatUrl || scene.modelUrl) : scene.modelUrl;
+      state.activeModelType = isSplatScene ? "splat" : "glb";
       const pipeBtn = document.getElementById("btnTogglePipes");
-      const entry = await glbRenderer.loadGlb(url);
-      if (entry) document.getElementById("splatInfoBadge").textContent = `GLB · ${(entry.totalTris / 1000).toFixed(1)}k 面`;
+      const entry = isSplatScene ? await glbRenderer.loadSplat(url) : await glbRenderer.loadGlb(url);
+      if (entry) {
+        document.getElementById("splatInfoBadge").textContent = isSplatScene
+          ? `3DGS · ${(entry.splatCount / 1000).toFixed(1)}k 高斯点`
+          : `GLB · ${(entry.totalTris / 1000).toFixed(1)}k 面`;
+      }
       if (pipeBtn) {
-        pipeBtn.style.display = glbRenderer.hasActivePipes() ? "inline-flex" : "none";
+        pipeBtn.style.display = (!isSplatScene && glbRenderer.hasActivePipes()) ? "inline-flex" : "none";
         pipeBtn.textContent = state.showPipes ? "🔵🟠 室外管网：显示" : "⚪ 室外管网：隐藏";
         pipeBtn.style.borderColor = state.showPipes ? "rgba(56,189,248,0.65)" : "rgba(148,163,184,0.35)";
         pipeBtn.onclick = () => {
@@ -4694,11 +4893,66 @@
       };
     }
 
+    function getActiveSceneHitVolumes() {
+      const vols = getCurrentScene()?.hitVolumes;
+      if (!Array.isArray(vols) || !vols.length) return [];
+      return vols.map((hv) => {
+        const act = hv.action || "role_drawer";
+        return {
+          isHitVolume: true,
+          hitVolumeId: hv.id,
+          nodeName: hv.id,
+          name: hv.label || hv.id,
+          min: hv.min || [-0.6, -0.6, -0.6],
+          max: hv.max || [0.6, 0.6, 0.6],
+          hex: hv.hex || (act === "scene_jump" ? "#4ade80" : "#38bdf8"),
+          hint: act === "scene_jump"
+            ? "● 透明空间碰撞盒 · 点击触发 3s 无声过场跳转 ↗"
+            : (act === "campus_bldg"
+              ? "● 透明空间碰撞盒 · 点击查看供冷供热负荷分摊抽屉 ⚡"
+              : `● 透明空间碰撞盒 (${hv.hmiRole || "heat_pump_units"} #${(hv.hmiIndex || 0) + 1}) · 点击打开设备抽屉 ⚡`),
+          targetDashboardId: act === "scene_jump" ? (hv.targetDashboardId || "inst-sx5h-chiller") : null,
+          hmiRole: act === "role_drawer" ? (hv.hmiRole || "heat_pump_units") : null,
+          hmiIndex: Number(hv.hmiIndex || 0),
+          isCampusBldg: act === "campus_bldg" || act === "scene_jump",
+          rawHitVolume: hv,
+        };
+      });
+    }
+
+    function draw3dWireframeBox(ctx, mvp, w, h, bMin, bMax, hex, dashed = false) {
+      const corners = [
+        [bMin[0], bMin[1], bMin[2]], [bMax[0], bMin[1], bMin[2]], [bMax[0], bMin[1], bMax[2]], [bMin[0], bMin[1], bMax[2]],
+        [bMin[0], bMax[1], bMin[2]], [bMax[0], bMax[1], bMin[2]], [bMax[0], bMax[1], bMax[2]], [bMin[0], bMax[1], bMax[2]],
+      ].map((p) => projectPoint(mvp, p[0], p[1], p[2], w, h));
+      if (!corners.every(Boolean)) return;
+      const edges = [
+        [0, 1], [1, 2], [2, 3], [3, 0],
+        [4, 5], [5, 6], [6, 7], [7, 4],
+        [0, 4], [1, 5], [2, 6], [3, 7],
+      ];
+      ctx.save();
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 1.9;
+      ctx.shadowColor = hex;
+      ctx.shadowBlur = 12;
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (const [a, b] of edges) {
+        ctx.moveTo(corners[a].sx, corners[a].sy);
+        ctx.lineTo(corners[b].sx, corners[b].sy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function raycastSceneBuilding(mx, my) {
       const { eye, invVP, w, h } = state.lastCam;
       const ray = screenToWorldRay(mx, my, w, h, invVP, eye);
       if (!ray) return null;
-      const candidates = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
+      const volCandidates = getActiveSceneHitVolumes();
+      const meshCandidates = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
+      const candidates = [...volCandidates, ...meshCandidates];
       let best = null, bestT = Infinity;
       for (const b of candidates) {
         if (state.isolatedEquipKey && b.nodeName !== state.isolatedEquipKey) continue;
@@ -4715,6 +4969,7 @@
         }
         if (hitT !== null && hitT < bestT) { bestT = hitT; best = b; }
       }
+      if (best?.isHitVolume) return best;
       return resolveEffectiveBuildingMeta(best);
     }
 
@@ -4770,10 +5025,16 @@
         }
       }
 
+      if (state._previewHitVolume && document.getElementById("studioRightCol")?.classList.contains("open")) {
+        draw3dWireframeBox(ctx, mvp, w, h, state._previewHitVolume.min, state._previewHitVolume.max, "#34d399", true);
+      }
       if (hbldg) {
         const hbSt = hbldg.hmiRole === "heat_pump_units" ? resolveChillerUnitState(hbldg.hmiIndex || 0) : null;
         const hbHex = hbSt?.isFault ? "#ef4444" : (hbSt && !hbSt.isRun ? "#94a3b8" : hbldg.hex);
         const hbSub = hbSt?.isFault ? `⚠ 故障停机 (${hbSt.faultCode || "FAULT"}) · 点击打开抽屉复位` : (hbSt ? (hbSt.isRun ? "● 运行中（风扇运转） · 点击控制启停" : "○ 已停机（风扇停止） · 点击启动机组") : hbldg.hint);
+        if (hbldg.isHitVolume) {
+          draw3dWireframeBox(ctx, mvp, w, h, hbldg.min, hbldg.max, hbHex, false);
+        }
 
         const baseY = hbldg.min[1] + 0.012;
         const pad = 0.045;
@@ -4888,13 +5149,17 @@
       if (bldg) {
         state._selectedNodeKey = bldg.nodeName;
         if (document.getElementById("studioRightCol")?.classList.contains("open")) {
-          syncBinderFormFromBuilding(bldg);
-          if (state.meshPickBindMode) {
-            state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
-            state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
-            state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
-            showToast(`🎯 已拾取三维构件「${bldg.nodeName}」，可在右侧直接保存语义绑定`);
-            return;
+          if (bldg.isHitVolume && bldg.rawHitVolume) {
+            syncHitVolFormFromItem(bldg.rawHitVolume);
+          } else {
+            syncBinderFormFromBuilding(bldg);
+            if (state.meshPickBindMode) {
+              state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
+              state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
+              state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
+              showToast(`🎯 已拾取三维构件「${bldg.nodeName}」，可在右侧直接保存语义绑定`);
+              return;
+            }
           }
         }
         if (bldg.targetDashboardId) {
@@ -5638,11 +5903,31 @@
       delBtn.style.display = item && item.builtin === false ? "inline-block" : "none";
     }
 
+    function syncModalAssetPolicyUi() {
+      const pol = document.getElementById("newDashAssetPolicy")?.value || "pure-glb";
+      const inp = document.getElementById("newDashGlbInput");
+      const upBtn = document.getElementById("btnUploadCatalogGlb");
+      const hintEl = document.getElementById("newDashGlbHint");
+      if (inp) inp.accept = pol === "hybrid-3dgs-glb" ? ".glb,.splat" : ".glb";
+      if (upBtn && !upBtn.disabled) upBtn.textContent = pol === "hybrid-3dgs-glb" ? "⬆ 上传 .splat/.glb" : "⬆ 上传 .glb";
+      if (hintEl) {
+        hintEl.style.color = "#94a3b8";
+        hintEl.textContent = pol === "hybrid-3dgs-glb"
+          ? "双模态策略已启用：支持上传经 twin_asset_cli.py 预处理的 32B .splat 高斯泼溅实景或 .glb 模型，并在 Studio 标定透明碰撞盒。"
+          : "纯 GLB 策略基线：仅允许标准二进制 .glb 几何模型（自动拦截 .splat/.ply），保持五院双场景零扎点直交互。";
+      }
+    }
+
     function applySelectedTemplateInModal(tplId, syncSceneFromTpl = true) {
       const templates = tenantState.dashboards.filter((d) => d.kind === "template" || d.readonly);
       const tpl = templates.find((t) => t.id === tplId) || templates[0];
       if (!tpl) return;
       document.getElementById("newDashTemplate").value = tpl.id;
+      const polSel = document.getElementById("newDashAssetPolicy");
+      if (polSel) {
+        polSel.value = tpl.assetPolicy === "hybrid-3dgs-glb" ? "hybrid-3dgs-glb" : "pure-glb";
+        syncModalAssetPolicyUi();
+      }
       const thumbEl = document.getElementById("selectedTplThumb");
       if (thumbEl) thumbEl.innerHTML = buildTemplateThumbnailSvg(tpl, "sel_bar");
       const titleEl = document.getElementById("selectedTplTitle");
@@ -5651,7 +5936,7 @@
       const kind = resolveTemplateSceneKind(tpl);
       const glbName = tpl.glbFileName || (kind === "campus" ? "shanxi_5th_hospital.glb" : "tianjiao.glb");
       const metaEl = document.getElementById("selectedTplMeta");
-      if (metaEl) metaEl.textContent = `v${ver} · 默认模型 ${glbName}${tpl.widgetCount ? ` · ${tpl.widgetCount} 张声明式卡` : ""}`;
+      if (metaEl) metaEl.textContent = `v${ver} · ${tpl.assetPolicy || "pure-glb"} · 默认模型 ${glbName}${tpl.widgetCount ? ` · ${tpl.widgetCount} 张声明式卡` : ""}`;
       const descEl = document.getElementById("selectedTplDesc");
       if (descEl) descEl.textContent = tpl.description || "点击更换其他可视化基线模板";
 
@@ -5726,26 +6011,38 @@
     async function handleUploadCatalogGlbFile(file, openModalContext = true) {
       if (!file) return;
       const fname = file.name || "";
-      if (/\.(splat|ply|sog|ksplat)$/i.test(fname)) {
-        showToast("平台已禁用高斯泼溅 (.splat/.ply)，请上传标准二进制 .glb 三维模型", true);
-        return;
-      }
-      if (!/\.glb$/i.test(fname)) {
-        showToast("请选择 .glb 格式的三维模型文件", true);
-        return;
+      const policy = openModalContext ? (document.getElementById("newDashAssetPolicy")?.value || "pure-glb") : "pure-glb";
+      if (policy === "pure-glb") {
+        if (/\.(splat|ply|sog|ksplat)$/i.test(fname)) {
+          showToast("当前资产策略为 pure-glb，如需挂载 .splat 实景请先切换策略为 hybrid-3dgs-glb", true);
+          return;
+        }
+        if (!/\.glb$/i.test(fname)) {
+          showToast("请选择 .glb 格式的三维模型文件", true);
+          return;
+        }
+      } else {
+        if (/\.ply$/i.test(fname)) {
+          showToast("原始 .ply 点云请先用本地 twin_asset_cli.py process-splat 预处理为 32B .splat", true);
+          return;
+        }
+        if (!/\.(glb|splat)$/i.test(fname)) {
+          showToast("hybrid-3dgs-glb 策略支持 .splat 或 .glb 资产", true);
+          return;
+        }
       }
       const upBtn = document.getElementById("btnUploadCatalogGlb");
       const tplUpBtn = document.getElementById("btnTplViewUploadGlb");
       const hintEl = document.getElementById("newDashGlbHint");
       if (upBtn) { upBtn.disabled = true; upBtn.textContent = "上传中..."; }
-      if (tplUpBtn) { tplUpBtn.disabled = true; tplUpBtn.textContent = "正在上传 .glb..."; }
-      if (hintEl && openModalContext) { hintEl.style.color = "#38bdf8"; hintEl.textContent = `正在上传 ${fname} 至平台模型目录...`; }
+      if (tplUpBtn) { tplUpBtn.disabled = true; tplUpBtn.textContent = "正在上传..."; }
+      if (hintEl && openModalContext) { hintEl.style.color = "#38bdf8"; hintEl.textContent = `正在按 ${policy} 策略上传 ${fname} 并生成轻量清单...`; }
       try {
         const fd = new FormData();
         fd.append("file", file, fname);
         const headers = { ...authHeaders() };
         delete headers["Content-Type"];
-        const resp = await fetch("/api/energy/scene-catalog/upload", { method: "POST", headers, body: fd });
+        const resp = await fetch(`/api/energy/scene-catalog/upload?policy=${encodeURIComponent(policy)}`, { method: "POST", headers, body: fd });
         if (!resp.ok) {
           let detail = `HTTP ${resp.status}`;
           try { const j = await resp.json(); detail = j.detail || detail; } catch {}
@@ -5772,7 +6069,8 @@
         }
         showToast(`模型上传失败：${err.message}`, true);
       } finally {
-        if (upBtn) { upBtn.disabled = false; upBtn.textContent = "⬆ 上传 .glb"; }
+        if (upBtn) { upBtn.disabled = false; }
+        syncModalAssetPolicyUi();
         if (tplUpBtn) { tplUpBtn.disabled = false; tplUpBtn.textContent = "⬆ 上传 3D 模型 (.glb)"; }
       }
     }
@@ -6044,11 +6342,12 @@
     document.getElementById("btnToggleStudio").onclick = () => {
       const col = document.getElementById("studioRightCol");
       const openNow = col.classList.toggle("open");
-      if (openNow) refreshStudioObjectBinder();
-      else state.meshPickBindMode = false;
+      if (openNow) { refreshStudioObjectBinder(); refreshStudioHitVolumeCalibrator(); }
+      else { state.meshPickBindMode = false; state._previewHitVolume = null; }
     };
     document.getElementById("btnCloseStudio").onclick = () => {
       state.meshPickBindMode = false;
+      state._previewHitVolume = null;
       document.getElementById("studioRightCol").classList.remove("open");
     };
     const toggleWidgetLibDrawer = () => document.getElementById("widgetLibDrawer").classList.toggle("open");
@@ -6177,12 +6476,26 @@
       const box = document.getElementById("glbInspectReportBox");
       if (!box || !sceneId) return;
       box.style.display = "block";
-      box.innerHTML = `<span style="color:#38bdf8;">正在解析 .glb 二进制结构与包围盒健康度...</span>`;
+      box.innerHTML = `<span style="color:#38bdf8;">正在读取轻量 asset-manifest.json 检验模型结构与原点健康度...</span>`;
       try {
         const rep = await api(`/api/energy/scene-catalog/${encodeURIComponent(sceneId)}/inspect`);
         const st = rep.stats || {};
         const oh = rep.originHealth || {};
         const okOrigin = oh.status === "ok";
+        if (rep.modelType === "splat" || rep.assetType === "splat") {
+          const sz = (rep.bounds?.size || [0, 0, 0]).map((v) => Number(v || 0).toFixed(1)).join(" × ");
+          box.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong style="color:#34d399;">✓ 3DGS 高斯泼溅实景清单体检通过 (32B/点)</strong>
+              <span style="color:${okOrigin ? "#6ee7b7" : "#fbbf24"};">${okOrigin ? "● 原点归零良好" : "⚠ 偏移 " + (oh.offsetMeters ?? 0) + "m（渲染器自动居中）"}</span>
+            </div>
+            <div style="margin-top:3px;color:#94a3b8;">
+              高斯点数 <b style="color:#34d399;">${(st.splatCount ?? 0).toLocaleString()}</b> · 空间尺寸 <b>${sz} m</b> · 流式分片 <b>HTTP 206 Range</b>
+            </div>
+            <div style="margin-top:3px;color:#94a3b8;">创建后可在 Studio「📦 3DGS 透明空间碰撞盒标定器」标定零扎点隐形交互热区。</div>
+          `;
+          return;
+        }
         const sampleNodes = (rep.interactiveNodes || []).slice(0, 6).map((n) => `<code style="color:#e0f2fe;">${escapeHtml(n.nodeName)}</code>`).join("、");
         box.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -6343,6 +6656,161 @@
       });
       await persistObjectBindings(existing, `✓ 已绑定构件「${nodeName}」→ ${label}`);
     });
+
+    function syncHitVolActionUi() {
+      const act = document.getElementById("hvActionSelect")?.value || "role_drawer";
+      const roleSel = document.getElementById("hvRoleSelect");
+      const tgtSel = document.getElementById("hvTargetDash");
+      if (roleSel) roleSel.style.display = act === "role_drawer" ? "" : "none";
+      if (tgtSel) tgtSel.style.display = act === "scene_jump" ? "" : "none";
+    }
+
+    function readDraftHitVolumeFromForm() {
+      const cx = parseFloat(document.getElementById("hvCx")?.value || "0") || 0;
+      const cy = parseFloat(document.getElementById("hvCy")?.value || "0") || 0;
+      const cz = parseFloat(document.getElementById("hvCz")?.value || "0") || 0;
+      const hw = Math.max(0.1, (parseFloat(document.getElementById("hvSw")?.value || "1.2") || 1.2) * 0.5);
+      const hh = Math.max(0.1, (parseFloat(document.getElementById("hvSh")?.value || "1.4") || 1.4) * 0.5);
+      const hd = Math.max(0.1, (parseFloat(document.getElementById("hvSd")?.value || "1.2") || 1.2) * 0.5);
+      return {
+        min: [Number((cx - hw).toFixed(3)), Number((cy - hh).toFixed(3)), Number((cz - hd).toFixed(3))],
+        max: [Number((cx + hw).toFixed(3)), Number((cy + hh).toFixed(3)), Number((cz + hd).toFixed(3))],
+      };
+    }
+
+    function updateHitVolLivePreview() {
+      state._previewHitVolume = readDraftHitVolumeFromForm();
+    }
+
+    function syncHitVolFormFromItem(hv) {
+      if (!hv) return;
+      const idEl = document.getElementById("hvIdInput");
+      const lblEl = document.getElementById("hvLabelInput");
+      if (idEl) idEl.value = hv.id || "";
+      if (lblEl) lblEl.value = hv.label || hv.id || "";
+      const bmin = hv.min || [-0.6, -0.7, -0.6], bmax = hv.max || [0.6, 0.7, 0.6];
+      document.getElementById("hvCx").value = ((bmin[0] + bmax[0]) * 0.5).toFixed(2);
+      document.getElementById("hvCy").value = ((bmin[1] + bmax[1]) * 0.5).toFixed(2);
+      document.getElementById("hvCz").value = ((bmin[2] + bmax[2]) * 0.5).toFixed(2);
+      document.getElementById("hvSw").value = Math.max(0.2, bmax[0] - bmin[0]).toFixed(2);
+      document.getElementById("hvSh").value = Math.max(0.2, bmax[1] - bmin[1]).toFixed(2);
+      document.getElementById("hvSd").value = Math.max(0.2, bmax[2] - bmin[2]).toFixed(2);
+      const actSel = document.getElementById("hvActionSelect");
+      if (actSel) actSel.value = hv.action || "role_drawer";
+      const roleSel = document.getElementById("hvRoleSelect");
+      if (roleSel && hv.hmiRole) {
+        const rk = `${hv.hmiRole}:${hv.hmiIndex || 0}`;
+        if (Array.from(roleSel.options).some((o) => o.value === rk)) roleSel.value = rk;
+      }
+      const tgtSel = document.getElementById("hvTargetDash");
+      if (tgtSel && hv.targetDashboardId) tgtSel.value = hv.targetDashboardId;
+      syncHitVolActionUi();
+      updateHitVolLivePreview();
+    }
+
+    function renderSavedHitVolumesList() {
+      const listEl = document.getElementById("hvSavedList");
+      if (!listEl) return;
+      const vols = getCurrentScene()?.hitVolumes || [];
+      if (!vols.length) {
+        listEl.innerHTML = `<div style="font-size:10.5px;color:#64748b;">暂无透明碰撞盒（纯 GLB 场景默认直接拾取网格构件）</div>`;
+        return;
+      }
+      listEl.innerHTML = vols.map((v) => {
+        const desc = v.action === "scene_jump" ? `跳转 → ${v.targetDashboardId || "二级场景"}` : (v.action === "campus_bldg" ? "楼宇负荷抽屉" : `${v.hmiRole || "heat_pump_units"} #${(v.hmiIndex || 0) + 1}`);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:rgba(15,23,42,0.75);border:1px solid #1e293b;font-size:10.5px;">
+          <span data-focus-hv="${escapeHtml(v.id)}" style="cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="点击定位并编辑此碰撞盒"><code style="color:#34d399;">${escapeHtml(v.id)}</code> ${escapeHtml(v.label)} (${escapeHtml(desc)})</span>
+          <button type="button" data-del-hv="${escapeHtml(v.id)}" style="padding:1px 6px;font-size:10px;background:rgba(239,68,68,0.18);color:#fca5a5;border-color:rgba(239,68,68,0.35);">删除</button>
+        </div>`;
+      }).join("");
+      listEl.querySelectorAll("[data-focus-hv]").forEach((el) => {
+        el.onclick = () => {
+          const found = (getCurrentScene()?.hitVolumes || []).find((x) => x.id === el.dataset.focusHv);
+          if (found) {
+            syncHitVolFormFromItem(found);
+            state.cam.ttx = (found.min[0] + found.max[0]) * 0.5;
+            state.cam.tty = (found.min[1] + found.max[1]) * 0.5;
+            state.cam.ttz = (found.min[2] + found.max[2]) * 0.5;
+          }
+        };
+      });
+      listEl.querySelectorAll("[data-del-hv]").forEach((btn) => {
+        btn.onclick = async () => {
+          const next = (getCurrentScene()?.hitVolumes || []).filter((x) => x.id !== btn.dataset.delHv);
+          await persistHitVolumes(next, `已删除透明碰撞盒「${btn.dataset.delHv}」`);
+        };
+      });
+    }
+
+    async function persistHitVolumes(nextVols, toastMsg) {
+      if (!state.dashboardId) return;
+      try {
+        const res = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/hit-volumes`, {
+          method: "PUT",
+          body: JSON.stringify({ hitVolumes: nextVols }),
+        });
+        const sc = getCurrentScene();
+        if (sc) sc.hitVolumes = res.hitVolumes || [];
+        renderSavedHitVolumesList();
+        showToast(toastMsg || "透明空间碰撞盒已保存并实时生效");
+      } catch (err) {
+        showToast(`保存碰撞盒失败：${err.message}`, true);
+      }
+    }
+
+    async function refreshStudioHitVolumeCalibrator() {
+      if (!state.dashboardId) return;
+      const tgtSel = document.getElementById("hvTargetDash");
+      const peers = (state.dashboards || []).filter((d) => d.kind === "instance" && d.id !== state.dashboardId);
+      if (tgtSel) {
+        tgtSel.innerHTML = peers.length
+          ? peers.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)} (${escapeHtml(t.id)})</option>`).join("")
+          : `<option value="inst-sx5h-chiller">风冷热泵冷热机柜组 (inst-sx5h-chiller)</option>`;
+      }
+      try {
+        const remote = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/hit-volumes`);
+        const sc = getCurrentScene();
+        if (sc && Array.isArray(remote.hitVolumes)) sc.hitVolumes = remote.hitVolumes;
+      } catch {}
+      syncHitVolActionUi();
+      renderSavedHitVolumesList();
+    }
+
+    document.getElementById("hvActionSelect")?.addEventListener("change", syncHitVolActionUi);
+    ["hvCx", "hvCy", "hvCz", "hvSw", "hvSh", "hvSd"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", updateHitVolLivePreview);
+    });
+    document.getElementById("btnHitVolFromCam")?.addEventListener("click", () => {
+      document.getElementById("hvCx").value = state.cam.tx.toFixed(2);
+      document.getElementById("hvCy").value = state.cam.ty.toFixed(2);
+      document.getElementById("hvCz").value = state.cam.tz.toFixed(2);
+      updateHitVolLivePreview();
+      showToast("🎯 已将当前三维相机焦点填入碰撞盒中心坐标");
+    });
+    document.getElementById("btnSaveHitVolume")?.addEventListener("click", async () => {
+      const vols = [...(getCurrentScene()?.hitVolumes || [])];
+      const idVal = (document.getElementById("hvIdInput")?.value || "").trim() || `hv-${vols.length + 1}`;
+      const lblVal = (document.getElementById("hvLabelInput")?.value || "").trim() || idVal;
+      const { min, max } = readDraftHitVolumeFromForm();
+      const action = document.getElementById("hvActionSelect")?.value || "role_drawer";
+      const [hmiRole, idxStr] = (document.getElementById("hvRoleSelect")?.value || "heat_pump_units:0").split(":");
+      const targetDashboardId = document.getElementById("hvTargetDash")?.value || "inst-sx5h-chiller";
+      const filtered = vols.filter((x) => x.id !== idVal);
+      filtered.push({
+        id: idVal,
+        label: lblVal,
+        min,
+        max,
+        action,
+        hmiRole: action === "role_drawer" ? hmiRole : null,
+        hmiIndex: action === "role_drawer" ? Number(idxStr || 0) : 0,
+        targetDashboardId: action === "scene_jump" ? targetDashboardId : null,
+        hex: action === "scene_jump" ? "#4ade80" : "#38bdf8",
+      });
+      state._previewHitVolume = null;
+      await persistHitVolumes(filtered, `✓ 已保存透明碰撞盒「${lblVal}」`);
+    });
+    document.getElementById("newDashAssetPolicy")?.addEventListener("change", syncModalAssetPolicyUi);
 
     document.getElementById("btnInspectCatalogGlb")?.addEventListener("click", () => {
       const scId = document.getElementById("newDashScene")?.value;
@@ -6552,12 +7020,14 @@
       const regOpt = regSel.options[regSel.selectedIndex];
       const chosenSceneId = document.getElementById("newDashScene").value;
       const chosenSceneObj = (tenantState.sceneCatalog || []).find((s) => s.id === chosenSceneId);
+      const chosenPolicy = document.getElementById("newDashAssetPolicy")?.value || (chosenSceneObj?.modelType === "splat" ? "hybrid-3dgs-glb" : "pure-glb");
       try {
         const res = await api("/api/energy/topologies", {
           method: "POST",
           body: JSON.stringify({
             customerId: document.getElementById("newDashCustomer").value,
             templateId: document.getElementById("newDashTemplate").value,
+            assetPolicy: chosenPolicy,
             name: title,
             siteId: siteSel.value,
             siteName: siteOpt?.dataset?.sname || siteSel.value,

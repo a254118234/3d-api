@@ -36,6 +36,7 @@ def verify_handover_docs_and_hygiene() -> None:
         ROOT_DIR / "docs" / "TEMPLATE-INSTANTIATION-PLAYBOOK.md",
         ROOT_DIR / ".agents" / "skills" / "twin-template-governance" / "SKILL.md",
         ROOT_DIR / "scripts" / "install_git_hooks.sh",
+        ROOT_DIR / "scripts" / "twin_asset_cli.py",
     ]
     for p in required_docs:
         if not p.is_file() or p.stat().st_size < 300:
@@ -79,6 +80,12 @@ def verify_frontend_js_and_redlines() -> None:
         "refreshStudioObjectBinder",
         "refreshPeerGroupNavigation",
         "peerGroupNavWrap",
+        "splatProg",
+        "loadSplat",
+        "getActiveSceneHitVolumes",
+        "draw3dWireframeBox",
+        "refreshStudioHitVolumeCalibrator",
+        "newDashAssetPolicy",
     ):
         if token not in html:
             _fail(f"index.html missing core 3D feature token: {token}")

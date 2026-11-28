@@ -41,6 +41,7 @@ class DashboardMeta(BaseModel):
     readonly: bool
     revision: int = Field(ge=1)
     sourceTemplateId: Optional[str] = None
+    assetPolicy: Literal["pure-glb", "hybrid-3dgs-glb"] = "pure-glb"
     description: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
 
@@ -147,15 +148,30 @@ class SceneOverlay(BaseModel):
     alarmThreshold: Optional[float] = None
 
 
+class HitVolumeSpec(BaseModel):
+    """Invisible 3D spatial hit-volume for 3DGS / Hybrid scenes (zero floating bubble pins)."""
+
+    id: str
+    label: str
+    min: Tuple[float, float, float] = (-0.8, -0.5, -0.8)
+    max: Tuple[float, float, float] = (0.8, 0.8, 0.8)
+    action: Literal["role_drawer", "campus_bldg", "scene_jump"] = "role_drawer"
+    hmiRole: Optional[str] = None
+    hmiIndex: int = 0
+    targetDashboardId: Optional[str] = None
+    hex: str = "#38bdf8"
+
+
 class Scene3DItem(BaseModel):
     id: str
     assetId: str
     name: str
-    modelType: Literal["splat", "glb"] = "splat"
+    modelType: Literal["splat", "glb"] = "glb"
     splatUrl: str = ""
     modelUrl: Optional[str] = None
     camera: CameraPose = Field(default_factory=CameraPose)
     spatialProxies: List[SpatialProxy] = Field(default_factory=list)
+    hitVolumes: List[HitVolumeSpec] = Field(default_factory=list)
     overlays: List[SceneOverlay] = Field(default_factory=list)
 
 

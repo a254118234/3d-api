@@ -19,7 +19,8 @@
 | 客户名下三维实例只读访问 `GET /api/energy/topologies*` | 仅限自身 `customer_id` 场站 | 租户全量场站 | 跨客户访问直接返回 `HTTP 403 Forbidden` |
 | 实时遥测与设备控台抽屉 `/api/plugins/telemetry/*` | 仅限授权场站设备 | 租户全量设备 | 按场站拓扑归属校验 |
 | 场景模板库读写 `/api/energy/scene-templates*` | **禁止（403）** | 允许 | `Depends(require_tenant_admin)` 强制拦截 |
-| 平台模型目录直传/删除 `/api/energy/scene-catalog/upload` | **禁止（403）** | 允许（仅限有效 `.glb`） | 校验 `glTF` 4 字节魔数，拦截 `.splat/.ply` |
+| 平台模型目录直传/删除 `/api/energy/scene-catalog/upload` | **禁止（403）** | 允许（按 `policy` 受控校验） | `pure-glb` 仅允许有效 `.glb`；`hybrid-3dgs-glb` 允许预处理 32B `.splat` 与 `.glb`，原始 `.ply` 强制走本地 CLI |
+| 透明空间碰撞盒标定 `/api/energy/topologies/{id}/hit-volumes` | 只读（`GET`） | 允许读写（仅限 `readonly=0` 实例） | 常态隐形零气泡扎点，悬停渲染 12 棱透视线框 |
 | 拓扑与模板资产上传 `/api/energy/topology-assets` & `scene-template-assets` | **禁止（403）** | 允许（仅限非泼溅资产） | `Depends(require_tenant_admin)` + 后缀拦截 |
 | AI Studio 双轨编排与 VFS `/api/ai-studio/*` | **禁止（403）** | 允许（仅可写 `readonly=0` 实例） | `readonly=1` 母本强制拒绝补丁与代码覆写 |
 
@@ -58,7 +59,7 @@
 ## 4. 冻结与禁区清单（严禁触碰）
 
 1. **禁止修改 `/Volumes/Data/workspace/3d-ngx/apps/web/vite.config.ts` Content**。
-2. **禁止引入任何 `.splat` / `.ply` / `.sog` / `.ksplat` 高斯泼溅资产或加载器**。
-3. **禁止在院区或机柜组 3D 视口恢复悬浮扎点（`spatialProxies` 必须保持 `[]`）或视口顶部卡片切换横条**。
+2. **禁止篡改五院既有双模板双实例的 `pure-glb` 纯净基线，且禁止通过浏览器把大体量原始 `.ply`/`.glb` 二进制文件传给在线大模型自检（一律使用本地 `scripts/twin_asset_cli.py` 确定性处理并生成 `<5KB` `.asset-manifest.json` 清单）**。
+3. **禁止在任何场景（含 `pure-glb` 与 `hybrid-3dgs-glb`）恢复悬浮气泡扎点（`spatialProxies` 必须保持 `[]`）或视口顶部卡片切换横条；3DGS 实景交互统一采用常态隐形的 `hitVolumes[]` 透明空间碰撞盒**。
 4. **禁止在三维过场动画中添加任何 `AudioContext` 音效或蜂鸣声（必须保持 100% 静音）**。
 5. **禁止在代码、日志或文档中硬编码任何私钥、SSH 凭据或第三方平台 Token**。

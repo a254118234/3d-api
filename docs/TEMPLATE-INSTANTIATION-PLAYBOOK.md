@@ -10,14 +10,25 @@
 
 当接到「为新医院/新园区搭建三维能源大屏」或「在现有五院实例上定制业务看板」需求时，严格走以下 6 步配置化闭环，**不修改 `index.html` 或后端路由内核**：
 
-### Step 1：探测并验证新 `.glb` 模型结构
-在接入新三维模型前，先检查其 glTF JSON 节点命名：
-- **园区/医院总览模型**：建筑单体节点建议以 `Bldg_<方位或编码>_<中文楼名>` 命名（例如 `Bldg_NW_11F住院主楼`、`Bldg_HVAC_冷热源风冷热泵机房`、`Bldg_HYD_板式换热与水力输配站`），室外管网以 `Pipe_HVAC_*` 命名，地面环境以 `Env_*` 命名，几何中心归零至 `(0, 0, 0)`。
-- **冷热源机房模型**：设备节点与 `object-binding.json` 对齐，轴流风机叶轮子节点包含 `_fan` 或 `fan` 标识以便引擎自动提取局部包围盒中心执行水平 Y 轴旋转；管道包含主轴延伸几何以便轴向 `uv.u` 水流着色器贴面渲染。
+### Step 1：使用本地确定性 CLI 体检与预处理 `.glb` / `3DGS (.ply/.splat)` 资产
+面对大体量高斯泼溅点云或带大地坐标偏移的 CAD `.glb`，统一在本地终端运行 `scripts/twin_asset_cli.py` 完成确定性预处理与 `<5KB` `asset-manifest.json` 生成（大模型仅需读取轻量 JSON 清单）：
+```bash
+# 1) 体检任意 .glb / .splat / .ply 并输出轻量清单
+./.venv/bin/python scripts/twin_asset_cli.py inspect /path/to/model.glb -o model.asset-manifest.json
 
-### Step 2：上传模型至平台目录（`TENANT_ADMIN`）
-- 在 `http://127.0.0.1:8090/` 管理端打开发起「新建客户可视化大屏」弹窗，直接点击上传本地 `.glb` 文件（底层调用 `POST /api/energy/scene-catalog/upload`）。
-- 后端自动完成 3 项校验：后缀为 `.glb`（拒绝 `.splat/.ply`）、文件头含 `glTF` 魔数、体积 ≤48MB，校验通过后持久化至 `data/object_store/` 并写入 `custom_models.json` 目录。
+# 2) 将 CAD 原点漂移的 .glb 自动水平归零
+./.venv/bin/python scripts/twin_asset_cli.py process-glb /path/to/raw_cad.glb -o centered.glb --center
+
+# 3) 将原始 3DGS .ply 归零、裁切离群飞点并压缩为标准 32B/点 .splat
+./.venv/bin/python scripts/twin_asset_cli.py process-splat /path/to/scan.ply -o clean_park.splat --center --max-radius 80 --min-alpha 0.06 --max-splats 500000
+
+# 4) 零 HTTP 表单直传、本地一键注册进平台模型目录
+./.venv/bin/python scripts/twin_asset_cli.py register clean_park.splat --label "东区实景冷站" --policy hybrid-3dgs-glb
+```
+
+### Step 2：按模板 `assetPolicy` 上传或选用模型并标定交互热区（`TENANT_ADMIN`）
+- **策略一 `pure-glb`（五院院区与机房标准基线）**：上传或选用标准 `.glb`（自动拦截 `.splat/.ply`），在 Studio 右栏「🔗 三维构件语义绑定器」点选网格构件挂接设备角色或过场跳转。
+- **策略二 `hybrid-3dgs-glb`（3DGS 高斯泼溅实景 + 透明碰撞盒双模态）**：选用经 CLI 注册或上传的 32B `.splat` 资产（服务端支持 `HTTP 206 Partial Content` 分片流式加载），在 Studio 右栏「📦 3DGS 透明空间碰撞盒标定器」通过「🎯 焦点取位」标定常态 100% 隐形的空间碰撞盒（`hitVolumes[]`），悬停自动呈现 12 棱透视发光框并支持点击开抽屉或触发 3s 无声过场。
 
 ### Step 3：弹窗缩略图选模并派生客户实例
 - 在新建向导中打开「选择场景模板」弹出框，浏览带高清缩略图预览的模板卡列表：

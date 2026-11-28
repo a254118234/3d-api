@@ -177,7 +177,7 @@ def _load_dashboard_row(conn, dashboard_id: str):
 
 
 def _validate_architectural_boundaries(candidate: Dict[str, Any], baseline: Dict[str, Any]) -> List[str]:
-    """Enforce L0/L1/L2 architectural redlines on instance-level JSON patches & VFS writes."""
+    """Enforce L0/L1/L2 architectural redlines & template-governed `assetPolicy` on JSON patches & VFS writes."""
     errs: List[str] = []
     base_meta = baseline.get("meta") or {}
     cand_meta = candidate.get("meta") or {}
@@ -189,17 +189,35 @@ def _validate_architectural_boundaries(candidate: Dict[str, Any], baseline: Dict
     if base_scope.get("siteId") and cand_scope.get("siteId") != base_scope.get("siteId"):
         errs.append("权限边界拦截：实例补丁禁止跨场站篡改 scope.siteId，场站归属须通过拓扑管理接口调整")
 
+    eff_policy = str(
+        (candidate.get("ngxTopologyMeta") or {}).get("assetPolicy")
+        or (candidate.get("ngxTemplateMeta") or {}).get("assetPolicy")
+        or cand_meta.get("assetPolicy")
+        or (baseline.get("ngxTopologyMeta") or {}).get("assetPolicy")
+        or (baseline.get("ngxTemplateMeta") or {}).get("assetPolicy")
+        or base_meta.get("assetPolicy")
+        or "pure-glb"
+    )
+
     scene3d = candidate.get("scene3d") or {}
     for idx, sc in enumerate(scene3d.get("scenes") or []):
         if not isinstance(sc, dict):
             continue
         mtype = str(sc.get("modelType") or "glb").lower()
         murl = str(sc.get("modelUrl") or sc.get("splatUrl") or "").lower()
-        if mtype != "glb" or murl.endswith((".splat", ".ply", ".sog", ".ksplat")):
-            errs.append(f"架构红线拦截：scene3d.scenes[{idx}] 仅允许标准 .glb 模型，禁用高斯泼溅 (.splat/.ply)")
+        if eff_policy == "pure-glb":
+            if mtype != "glb" or murl.endswith((".splat", ".ply", ".sog", ".ksplat")):
+                errs.append(
+                    f"资产策略拦截（assetPolicy='pure-glb'）：scene3d.scenes[{idx}] 当前模板策略仅允许纯 .glb 模型；如需加载高斯泼溅实景请切换至 hybrid-3dgs-glb 策略模板"
+                )
+        else:
+            if mtype not in {"glb", "splat"} or murl.endswith(".ply"):
+                errs.append(
+                    f"资产策略拦截（assetPolicy='hybrid-3dgs-glb'）：原始 .ply 点云须先通过 scripts/twin_asset_cli.py process-splat 预处理为紧凑 .splat 后挂载"
+                )
         if sc.get("spatialProxies"):
             errs.append(
-                f"视觉交互红线拦截：scene3d.scenes[{idx}].spatialProxies 须保持为空数组 []（禁止悬浮 3D 扎点，统一采用三维网格指向高亮与直接点击交互）"
+                f"视觉交互红线拦截：scene3d.scenes[{idx}].spatialProxies 须保持为空数组 []（禁止遮挡画面的悬浮气泡扎点；纯 GLB 采用网格直点，3DGS 实景采用透明空间碰撞盒 hitVolumes）"
             )
     return errs
 

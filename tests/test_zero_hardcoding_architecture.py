@@ -357,3 +357,186 @@ def test_asset_group_reverse_scene_index_and_peer_navigation(client: TestClient)
     assert item_after["asset-item-hydronic"]["hasScene"] is False
     assert item_after["asset-item-hydronic"]["statusLabel"] == "未建场景"
 
+
+def test_twin_asset_cli_and_policy_governed_hybrid_3dgs_engine(client: TestClient, tmp_path: Path):
+    """
+    Validate Milestone 1-3 end-to-end:
+    1. `scripts/twin_asset_cli.py`:
+       - `process-splat` converts raw ASCII 3DGS `.ply` -> 32-byte `.splat` + `<5KB` `.asset-manifest.json`
+         with `--center`, `--max-radius`, `--min-alpha`, `--max-splats` filtering.
+       - `process-glb` zeroes CAD horizontal drift (`--center`) and writes `.asset-manifest.json`.
+    2. Policy-governed upload & HTTP Range (`206 Partial Content`) byte streaming:
+       - `pure-glb` blocks `.splat` uploads and `.splat` L1 patches.
+       - `hybrid-3dgs-glb` blocks raw `.ply`, accepts preprocessed 32B `.splat`, serves `206 Partial Content`,
+         exposes `.asset-manifest.json` via `/inspect`, and binds invisible `hitVolumes[]` (`spatialProxies == []`).
+    """
+    from scripts.twin_asset_cli import process_glb_center, process_splat
+
+    h = _tenant_headers(client)
+
+    raw_ply = tmp_path / "raw_scan.ply"
+    raw_ply.write_text(
+        "\n".join(
+            [
+                "ply",
+                "format ascii 1.0",
+                "element vertex 6",
+                "property float x",
+                "property float y",
+                "property float z",
+                "property float f_dc_0",
+                "property float f_dc_1",
+                "property float f_dc_2",
+                "property float opacity",
+                "property float scale_0",
+                "property float scale_1",
+                "property float scale_2",
+                "property float rot_0",
+                "property float rot_1",
+                "property float rot_2",
+                "property float rot_3",
+                "end_header",
+                "100.0 1.0 200.0  0.5  0.2 -0.1  2.5 -2.3 -2.3 -2.3 1 0 0 0",
+                "104.0 2.0 202.0 -0.2  0.6  0.3  2.8 -2.1 -2.1 -2.1 1 0 0 0",
+                "102.0 3.0 198.0  0.1 -0.3  0.7  3.0 -2.0 -2.0 -2.0 1 0 0 0",
+                "98.0  1.5 201.0  0.4  0.4  0.1  2.2 -2.2 -2.2 -2.2 1 0 0 0",
+                "999.0 1.0 999.0  0.0  0.0  0.0  3.0 -2.0 -2.0 -2.0 1 0 0 0",
+                "101.0 1.0 200.0  0.0  0.0  0.0 -6.0 -2.0 -2.0 -2.0 1 0 0 0",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    out_splat = tmp_path / "clean_station.splat"
+    out_manifest = tmp_path / "clean_station.asset-manifest.json"
+    manifest = process_splat(
+        in_fp=raw_ply,
+        out_fp=out_splat,
+        center_origin=True,
+        max_radius=25.0,
+        min_alpha=0.05,
+        max_splats=10,
+    )
+    splat_bytes = out_splat.read_bytes()
+    assert len(splat_bytes) == 4 * 32
+    assert manifest["stats"]["splatCount"] == 4
+    assert manifest["originHealth"]["status"] == "ok"
+    assert out_manifest.stat().st_size < 5000
+
+    drifted_json = (
+        b'{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"Bldg_Test","translation":[520.0,0.0,-380.0],"mesh":0}],'
+        b'"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"componentType":5126,"count":2,"type":"VEC3","min":[-2,0,-2],"max":[2,4,2]}]}'
+    )
+    pad_len = (4 - (len(drifted_json) % 4)) % 4
+    drifted_json_padded = drifted_json + (b" " * pad_len)
+    drifted_glb = tmp_path / "drifted_cad.glb"
+    drifted_glb.write_bytes(
+        struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(drifted_json_padded))
+        + struct.pack("<I4s", len(drifted_json_padded), b"JSON")
+        + drifted_json_padded
+    )
+    centered_glb = tmp_path / "centered_cad.glb"
+    glb_manifest = process_glb_center(drifted_glb, centered_glb, center_origin=True)
+    assert glb_manifest["originHealth"]["offsetMeters"] < 1.0
+
+    boundary = "----WebKitFormBoundary3DGSTest"
+    mp_splat = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="clean_station.splat"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8") + splat_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    rej_pure = client.post(
+        "/api/energy/scene-catalog/upload?policy=pure-glb&label=ShouldReject",
+        headers={**h, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=mp_splat,
+    )
+    assert rej_pure.status_code == 400
+
+    mp_ply = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="raw_scan.ply"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8") + raw_ply.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    rej_ply = client.post(
+        "/api/energy/scene-catalog/upload?policy=hybrid-3dgs-glb&label=RawPly",
+        headers={**h, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=mp_ply,
+    )
+    assert rej_ply.status_code == 400
+
+    up_splat = client.post(
+        "/api/energy/scene-catalog/upload?policy=hybrid-3dgs-glb&label=东区热泵实景扫描",
+        headers={**h, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=mp_splat,
+    )
+    assert up_splat.status_code == 200, up_splat.text
+    splat_scene = up_splat.json()["scene"]
+    assert splat_scene["modelType"] == "splat"
+    assert splat_scene["assetPolicy"] == "hybrid-3dgs-glb"
+
+    range_res = client.get(splat_scene["modelUrl"], headers={"Range": "bytes=0-63"})
+    assert range_res.status_code == 206
+    assert range_res.headers["Accept-Ranges"] == "bytes"
+    assert range_res.headers["Content-Range"] == f"bytes 0-63/{len(splat_bytes)}"
+    assert len(range_res.content) == 64
+
+    insp_splat = client.get(f"/api/energy/scene-catalog/{splat_scene['id']}/inspect", headers=h).json()
+    assert insp_splat["modelType"] == "splat"
+    assert insp_splat["stats"]["splatCount"] == 4
+
+    hybrid_inst = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": "tpl-chiller-unit",
+            "assetPolicy": "hybrid-3dgs-glb",
+            "name": "东区 3DGS 实景热泵冷站",
+            "siteId": "asset-park-001",
+            "groupKind": "space",
+            "roots": ["asset-hvac-001"],
+            "activeSceneId": splat_scene["id"],
+            "sceneInstance": True,
+        },
+    ).json()
+    assert hybrid_inst["assetPolicy"] == "hybrid-3dgs-glb"
+
+    hv_put = client.put(
+        f"/api/energy/topologies/{hybrid_inst['id']}/hit-volumes",
+        headers=h,
+        json={
+            "hitVolumes": [
+                {
+                    "id": "hv-hp-1",
+                    "label": "1# 风冷热泵实景碰撞盒",
+                    "min": [-1.2, -0.8, -1.0],
+                    "max": [0.2, 0.9, 0.4],
+                    "action": "role_drawer",
+                    "hmiRole": "heat_pump_units",
+                    "hmiIndex": 0,
+                }
+            ]
+        },
+    )
+    assert hv_put.status_code == 200
+    assert len(hv_put.json()["hitVolumes"]) == 1
+
+    pin_try = client.post(
+        f"/api/ai-studio/topologies/{hybrid_inst['id']}/patch/preview",
+        headers=h,
+        json={
+            "patch": [
+                {
+                    "op": "replace",
+                    "path": "/scene3d/scenes/0/spatialProxies",
+                    "value": [{"id": "p1", "label": "ForbiddenPin", "bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}}],
+                }
+            ]
+        },
+    ).json()
+    assert pin_try["valid"] is False
+
+    assert client.delete(f"/api/energy/scene-catalog/{splat_scene['id']}", headers=h).status_code == 200
+
+

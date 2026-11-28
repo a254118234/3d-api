@@ -398,8 +398,8 @@ def load_custom_scene_models() -> List[Dict[str, Any]]:
             for it in items
             if isinstance(it, dict)
             and it.get("id")
-            and it.get("modelType") == "glb"
-            and it.get("modelUrl")
+            and it.get("modelType") in {"glb", "splat"}
+            and (it.get("modelUrl") or it.get("splatUrl"))
         ]
     except Exception:
         return []
@@ -722,16 +722,19 @@ def auto_bind_instance_to_topology(
         })
 
     chosen_cat = next((c for c in catalog if c["id"] == default_scene), catalog[0])
+    chosen_mtype = "splat" if chosen_cat.get("modelType") == "splat" else "glb"
+    chosen_murl = str(chosen_cat.get("modelUrl") or chosen_cat.get("splatUrl") or "")
     rebuilt_scenes: List[Dict[str, Any]] = [
         {
             "id": chosen_cat["id"],
             "assetId": resolved_root_id or resolved_site_id or "asset-root",
             "name": chosen_cat["name"],
-            "modelType": "glb",
-            "splatUrl": "",
-            "modelUrl": chosen_cat["modelUrl"],
+            "modelType": chosen_mtype,
+            "splatUrl": str(chosen_cat.get("splatUrl") or chosen_murl) if chosen_mtype == "splat" else "",
+            "modelUrl": chosen_murl,
             "camera": chosen_cat["camera"],
             "spatialProxies": copy.deepcopy(proxies),
+            "hitVolumes": copy.deepcopy(chosen_cat.get("hitVolumes") or []),
             "overlays": copy.deepcopy(overlays),
         }
     ]
@@ -940,16 +943,25 @@ def promote_instance_to_template(
         cfg = copy.deepcopy(json.loads(row["configuration"]))
         tpl_id = f"dash-tpl-{uuid.uuid4().hex[:8]}"
 
+        prev_policy = str(
+            (cfg.get("ngxTopologyMeta") or {}).get("assetPolicy")
+            or (cfg.get("meta") or {}).get("assetPolicy")
+            or "pure-glb"
+        )
+        if prev_policy not in {"pure-glb", "hybrid-3dgs-glb"}:
+            prev_policy = "pure-glb"
         cfg["meta"] = {
             "id": tpl_id,
             "name": title.strip(),
             "kind": "template",
+            "assetPolicy": prev_policy,
             "readonly": True,
             "revision": 1,
             "sourceTemplateId": row["source_template_id"] or dashboard_id,
             "description": (description or "").strip() or f"由实例「{row['title']}」脱敏沉淀的可复用基线模板",
             "tags": ["promoted-template"],
         }
+        cfg.setdefault("ngxTemplateMeta", {})["assetPolicy"] = prev_policy
         cfg["scope"] = {"siteId": None, "siteName": None, "rootAssetId": None, "regionLabel": "全区总览"}
         cfg.setdefault("dataSources", {})
         cfg["dataSources"]["realBindings"] = []
@@ -964,6 +976,9 @@ def promote_instance_to_template(
             s["assetId"] = "template-asset-root"
             s["spatialProxies"] = []
             s["overlays"] = []
+            for hv in s.get("hitVolumes") or []:
+                if isinstance(hv, dict):
+                    hv["targetDashboardId"] = None
 
         validated = DashboardConfig.model_validate(cfg).model_dump()
 
