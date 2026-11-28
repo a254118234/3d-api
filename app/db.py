@@ -665,38 +665,8 @@ def _single_glb_scene(scene_id: str, include_customer1_proxies: bool = True) -> 
             }
         ]
 
-    proxies_campus = [
-        {
-            "id": "proxy-hvac-portal",
-            "entityType": "ASSET",
-            "entityId": "asset-hvac-001",
-            "label": "风冷热泵冷热机柜组",
-            "shape": "box",
-            "position": [-8.5, 2.4, -7.0],
-            "rotation": [0.0, 0.0, 0.0],
-            "scale": [6.0, 3.0, 5.0],
-            "focusCamera": {"position": [-2.0, 9.0, 2.0], "target": [-8.5, 2.4, -7.0], "fov": 40.0},
-            "onClickAction": {
-                "type": "navigate_dashboard",
-                "targetDashboardId": "inst-sx5h-chiller",
-                "targetSceneId": "scene-chiller-unit",
-                "targetAssetId": "asset-hvac-001",
-            },
-        },
-        {
-            "id": "proxy-meter-001",
-            "entityType": "DEVICE",
-            "entityId": "dev-meter-001",
-            "label": "冷热源中心总进线电表",
-            "role": "inlet_meter",
-            "shape": "box",
-            "position": [6.5, 2.0, 3.0],
-            "rotation": [0.0, 0.0, 0.0],
-            "scale": [1.8, 2.2, 1.4],
-            "focusCamera": {"position": [12.0, 6.0, 8.0], "target": [6.5, 2.0, 3.0], "fov": 38.0},
-            "onClickAction": {"type": "focus_only", "targetDashboardId": None, "targetSceneId": None, "targetAssetId": "asset-park-001"},
-        },
-    ] if include_customer1_proxies else []
+    # Zero floating 3D pins on hospital campus scene; all 8 Bldg_* meshes support direct 3D hover highlight & click actions
+    proxies_campus: List[Dict[str, Any]] = []
     overlays_campus = [
         {"id": "ov-meter-pwr", "entityId": "dev-meter-001", "role": "inlet_meter", "telemetryKey": "active_power_kw", "label": "全院总负荷", "unit": "kW", "anchor": [-4.0, 3.5, 0.0]},
         {"id": "ov-ch1-out", "entityId": "dev-chiller-001", "role": "heat_pump_units", "telemetryKey": "outlet_water_temp_c", "label": "供水干管温度", "unit": "°C", "anchor": [0.0, 3.5, 0.0]},

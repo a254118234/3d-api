@@ -1,0 +1,49 @@
+# AGENTS.md · 3d-api (`http://127.0.0.1:8090/`) 跨模型研发与权限边界契约
+
+本文档面向所有接入 `/Volumes/Data/workspace/3d-api` 的大模型与开发助手（DeepSeek、WorkBuddy、Codewhale、Cursor 等）。无需向用户重复询问历史背景，直接依据本文档及 `docs/` 下两份细则即可无缝接续开发。
+
+## 1. 先定位任务层级：你要改的是哪一层？
+
+动手前先对照下表确认任务归属层级，**严禁跨层乱改**：
+
+| 层级 | 名称 | 覆盖文件 / 数据表 | 谁能改 & 怎么改 | 严禁事项 |
+| --- | --- | --- | --- | --- |
+| **L0** | **平台引擎与后端内核层** | `app/static/index.html`、`app/routers/*.py`、`app/services/*.py`、`app/models/*.py`、`app/db.py` | 仅在升级**全平台通用能力**（如新增全局着色器、新增通用 API、加固安全护栏）时受控修改；改后必跑 `scripts/verify_boundaries.py` 与 `pytest` | **严禁为了单个客户或单个项目硬编码业务分支、设备 ID 或固定坐标到 L0 内核** |
+| **L1** | **标准场景模板母本层** | `tpl-sx5h-campus`、`tpl-chiller-unit` 及其模板文件包（`PROMPT-模板提示词.md`、`GOVERNANCE-权限与开发边界.md`、`SKILL.md`、`object-binding.json`、`scene-jumps.json`、`style-pack.json`） | `TENANT_ADMIN` 通过 `/api/energy/scene-templates/{id}/files/content` 更新母本文档，或由验证成熟的实例通过 `promote-template` 脱敏升版生成新母本 | 数据库中母本 `readonly=1`，**禁止跳过实例直接把客户私有数据写进母本** |
+| **L2** | **客户三维实例与沙箱微件层** | `inst-*` 实例配置、`dashboard_revision`（L1 声明式 JSON Patch）、`dashboard_code_override`（L2 沙箱 ESM 微件 `overrides/*.js`） | 日常交付新医院/园区/机房项目的**默认工作区**：上传或选用 `.glb` → 弹窗选模板派生 → 拓扑角色自动挂接 → L1 调布局 / L2 写沙箱微件 | 禁止写入 `.splat/.ply`、禁止添加 `spatialProxies` 悬浮扎点、禁止在微件中访问 `window`/`document`/`fetch` |
+
+详细细则见：
+- 权限矩阵与 8 项产品硬标准：[`docs/ARCHITECTURE-AND-BOUNDARIES.md`](./docs/ARCHITECTURE-AND-BOUNDARIES.md)
+- 核心结构调整 SOP 与模板实例化 6 步开发指南：[`docs/TEMPLATE-INSTANTIATION-PLAYBOOK.md`](./docs/TEMPLATE-INSTANTIATION-PLAYBOOK.md)
+
+## 2. 当前纯净数据基线（未经用户明确要求不得增删）
+
+- **1 个标准示范客户**：`customer-001`（山西省第五人民医院，场站 `asset-park-001`）
+- **2 个纯 GLB 标准母本**（`kind='template'`, `readonly=1`, `spatialProxies=[]`）：
+  1. `tpl-sx5h-campus`：医院院区冷热源总览标准模板（`/models/shanxi_5th_hospital.glb`）
+  2. `tpl-chiller-unit`：风冷热泵冷热机柜组标准模板（`/models/tianjiao.glb`）
+- **2 个纯 GLB 客户实例**（`kind='instance'`, `readonly=0`, `spatialProxies=[]`）：
+  1. `inst-sx5h-campus`：山西省第五人民医院（院区 8 栋 `Bldg_*` 楼体指向高亮 + 直接点击展开抽屉或下钻机房）
+  2. `inst-sx5h-chiller`：风冷热泵冷热机柜组（设备网格直接点击检视 + 风机水平中心旋转与故障红光停转 + 管道轴向水流）
+- **测试账号**：
+  - 租户管理员（`TENANT_ADMIN`）：`tenant@126.com` / `12345678`（简写别名 `zh` / `123456`）
+  - 医院客户只读账号（`CUSTOMER_USER`）：`customer@126.com` / `12345678`（简写别名 `kh` / `123456`）
+
+## 3. 已定型的视觉与交互硬标准（不得回退）
+
+1. **双场景零 3D 扎点**：院区与冷热机柜组均不渲染悬浮气泡标牌（`spatialProxies: []`），全部采用子网格 `subBoxes` 窄相射线拾取 + 悬停脉冲高亮 + 地面虚线底座框 + 直接点击三维楼体/设备交互。
+2. **风机动画与故障联动**：轴流风机绕自身几何中心水平 Y 轴旋转；运行态旋转、停止态停转、故障态停转并叠加 `#EF4444` 红色发光高亮。
+3. **管道水流与独立开关**：隐藏 `_flow` 白锥网格，采用沿管轴 `uv.u` V 型流动着色器，由视口 `[⇢ 水流]` 独立控制水流相位，支持 `[实体 | 透明 | 剖面]` 与 `[⌖ 单体隔离]`。
+4. **三维大气天穹与全息罗盘画布**：WebGL2 `skyProg` 天穹 + `stageProg` 72 刻度全息罗盘底座，内置 `blueprint`、`dawn`、`aurora`、`studio` 四套主题一键切换。
+5. **无声游戏级过场动画（Zero Audio）**：严禁使用 `AudioContext` 播放任何过场声音；内置 6 套 3000ms WebGL2 过场（含 `city-cyan-rift`、`city-crimson-arc`、`city-emerald-vortex` 三套三维城市迷雾 + 不规则弯曲激光破雾过场，及三套智能装配过场）。
+6. **模板卡 ≤4 字按钮 & 传模/选模交互**：模板卡片按钮文案 ≤4 字不换行（`📂 文件`、`🚀 预览`、`🧬 派生`）；新建大屏支持直接上传本地 `.glb` 至模型目录，并通过带高清缩略图的弹出框选择模板。
+
+## 4. 每次修改后的强制校验命令
+
+无论使用 DeepSeek、WorkBuddy 还是其他模型，完成代码或配置修改后必须执行以下两条命令并确保全部通过：
+
+```bash
+cd /Volumes/Data/workspace/3d-api
+./.venv/bin/python scripts/verify_boundaries.py
+./.venv/bin/pytest -q
+```

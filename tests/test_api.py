@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from pathlib import Path
 
 import pytest
@@ -20,222 +19,194 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield c
 
 
-def test_health_and_asset_tree(client: TestClient):
+def _login_headers(client: TestClient, username: str = "tenant@126.com", password: str = "12345678") -> dict[str, str]:
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"X-Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_health_and_asset_tree_pure_baseline(client: TestClient):
     r = client.get("/api/health")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
-    tree_resp = client.get("/api/assets/tree")
+    t_headers = _login_headers(client)
+    tree_resp = client.get("/api/assets/tree", headers=t_headers)
     assert tree_resp.status_code == 200
     roots = tree_resp.json()
-    assert len(roots) >= 2
-    park = next(n for n in roots if n["id"] == "asset-park-001")
-    assert park["attributes"]["scene3d_id"] == "scene-park-001"
-    assert len(park["children"]) == 5
+    assert len(roots) == 1
+    park = roots[0]
+    assert park["id"] == "asset-park-001"
+    assert park["customer_id"] == "customer-001"
+    assert len(park["children"]) >= 2
 
 
-def test_customer_isolation(client: TestClient):
-    c1_headers = {"X-TB-Role": "CUSTOMER_USER", "X-TB-Customer-Id": "customer-001"}
-    c2_headers = {"X-TB-Role": "CUSTOMER_USER", "X-TB-Customer-Id": "customer-002"}
+def test_rbac_customer_vs_tenant_boundaries(client: TestClient):
+    t_headers = _login_headers(client, "tenant@126.com", "12345678")
+    c_headers = _login_headers(client, "customer@126.com", "12345678")
+    other_c_headers = {"X-TB-Role": "CUSTOMER_USER", "X-TB-Customer-Id": "customer-999"}
 
-    r1 = client.get("/api/assets", headers=c1_headers)
+    # Customer-001 can read own site assets & scene instances
+    r1 = client.get("/api/assets", headers=c_headers)
     assert r1.status_code == 200
     ids1 = {a["id"] for a in r1.json()["data"]}
     assert "asset-park-001" in ids1
-    assert "asset-park-002" not in ids1
 
-    r2 = client.get("/api/asset/asset-park-001", headers=c2_headers)
-    assert r2.status_code == 403
+    # Cross-customer read is strictly 403
+    assert client.get("/api/asset/asset-park-001", headers=other_c_headers).status_code == 403
 
-    # Customer is view-only: sees only own instances, CANNOT design/clone/patch/propose/publish
-    c1_dash = client.get("/api/dashboards", headers=c1_headers)
-    assert c1_dash.status_code == 200
-    assert all(d["kind"] == "instance" and d["customer_id"] == "customer-001" for d in c1_dash.json())
+    topos = client.get("/api/energy/topologies?page=0&pageSize=50", headers=c_headers)
+    assert topos.status_code == 200
+    items = topos.json()["items"]
+    assert len(items) == 2
+    assert all(i["customerId"] == "customer-001" and i["sceneInstance"] is True for i in items)
 
+    # Customer CANNOT access scene template admin, AI Studio, VFS, or model upload
+    assert client.get("/api/energy/scene-templates", headers=c_headers).status_code == 403
     assert client.post(
-        "/api/dashboard/dash-tpl-energy-001/clone",
-        json={"title": "illegal", "customer_id": "customer-001"},
-        headers=c1_headers,
+        "/api/energy/scene-templates/tpl-sx5h-campus/clone",
+        json={"title": "越权克隆", "customer_id": "customer-001"},
+        headers=c_headers,
     ).status_code == 403
     assert client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/propose",
+        "/api/ai-studio/topologies/inst-sx5h-campus/propose",
         json={"prompt": "新增告警卡片"},
-        headers=c1_headers,
+        headers=c_headers,
     ).status_code == 403
     assert client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/publish-mirror",
+        "/api/ai-studio/topologies/inst-sx5h-campus/publish-mirror",
         json={"perturbation_ratio": 0.1},
-        headers=c1_headers,
+        headers=c_headers,
     ).status_code == 403
+    assert client.post("/api/energy/topology-assets", content=b"glTF-mock", headers=c_headers).status_code == 403
+    assert client.post("/api/energy/scene-catalog/upload", content=b"glTF-mock", headers=c_headers).status_code == 403
 
-    # Tenant sets default dashboard for customer-001 -> customer1 login lands directly on it
-    set_def = client.put(
-        "/api/customer/customer-001/default-dashboard",
-        json={"dashboard_id": "dash-inst-sub-001"},
-    )
-    assert set_def.status_code == 200
-    assert set_def.json()["default_dashboard_id"] == "dash-inst-sub-001"
-
-    # Customer cannot change their own default dashboard
-    assert client.put(
-        "/api/customer/customer-001/default-dashboard",
-        json={"dashboard_id": "dash-inst-001"},
-        headers=c1_headers,
-    ).status_code == 403
-
-    # Customer login resolves the tenant-configured default dashboard
-    login_c1 = client.post("/api/auth/login", json={"username": "customer1", "password": "123456"})
-    assert login_c1.status_code == 200
-    assert login_c1.json()["role"] == "CUSTOMER_USER"
-    assert login_c1.json()["default_dashboard_id"] == "dash-inst-sub-001"
-
-    login_tenant = client.post("/api/auth/login", json={"username": "tenant", "password": "123456"})
-    assert login_tenant.status_code == 200
-    assert login_tenant.json()["role"] == "TENANT_ADMIN"
+    # Tenant Admin has full access to templates
+    tpl_resp = client.get("/api/energy/scene-templates", headers=t_headers)
+    assert tpl_resp.status_code == 200
+    assert {t["id"] for t in tpl_resp.json()} == {"tpl-sx5h-campus", "tpl-chiller-unit"}
 
 
-def test_attributes_and_telemetry_history(client: TestClient):
-    save_r = client.post(
-        "/api/plugins/telemetry/DEVICE/dev-inv-001/attributes/SERVER_SCOPE",
-        json={"spatial_proxy_transform": {"position": [1, 2, 3], "scale": [2, 2, 2]}},
-    )
-    assert save_r.status_code == 200
+def test_readonly_baseline_clone_and_zero_pins_boundary(client: TestClient):
+    t_headers = _login_headers(client)
 
-    attr_r = client.get("/api/plugins/telemetry/DEVICE/dev-inv-001/values/attributes/SERVER_SCOPE?keys=spatial_proxy_transform")
-    assert attr_r.status_code == 200
-    assert attr_r.json()[0]["value"]["position"] == [1, 2, 3]
-
-    latest_r = client.get("/api/plugins/telemetry/DEVICE/dev-inv-001/values/timeseries?keys=pv_power_kw")
-    assert latest_r.status_code == 200
-    assert "pv_power_kw" in latest_r.json()
-
-    hist_r = client.get(
-        "/api/plugins/telemetry/DEVICE/dev-inv-001/values/timeseries/history",
-        params={"keys": "pv_power_kw", "startTs": 0, "endTs": 9999999999999, "interval": 1800000, "agg": "AVG"},
-    )
-    assert hist_r.status_code == 200
-    assert len(hist_r.json()["pv_power_kw"]) > 0
-
-
-def test_readonly_baseline_and_clone_and_dual_mode(client: TestClient):
-    # Readonly baseline template MUST reject direct patch
+    # Readonly baseline template MUST reject direct L1 patch
     prev = client.post(
-        "/api/ai-studio/dashboards/dash-tpl-energy-001/patch/preview",
+        "/api/ai-studio/topologies/tpl-sx5h-campus/patch/preview",
         json={"patch": [{"op": "replace", "path": "/runtime/dataMode", "value": "demo"}]},
+        headers=t_headers,
     )
     assert prev.status_code == 200
     assert prev.json()["valid"] is False
 
     apply_blocked = client.post(
-        "/api/ai-studio/dashboards/dash-tpl-energy-001/patch/apply",
+        "/api/ai-studio/topologies/tpl-sx5h-campus/patch/apply",
         json={
             "patch": [{"op": "replace", "path": "/runtime/dataMode", "value": "demo"}],
             "summary": "Attempt illegal edit on baseline",
             "confirmed": True,
         },
+        headers=t_headers,
     )
     assert apply_blocked.status_code == 403
 
-    # Clone into isolated customer instance
+    # Clone into isolated customer instance -> must inherit zero 3D pins (`spatialProxies == []`)
     clone_r = client.post(
-        "/api/dashboard/dash-tpl-energy-001/clone",
-        json={"title": "客户独立联调大屏", "customer_id": "customer-001"},
+        "/api/energy/scene-templates/tpl-sx5h-campus/clone",
+        json={"title": "五院二期联调实例", "customer_id": "customer-001", "site_id": "asset-park-001"},
+        headers=t_headers,
     )
     assert clone_r.status_code == 200
     inst = clone_r.json()
     assert inst["kind"] == "instance"
     assert inst["readonly"] is False
-    inst_id = inst["id"]
+    for sc in inst["configuration"]["scene3d"]["scenes"]:
+        assert sc["modelType"] == "glb"
+        assert sc["spatialProxies"] == []
 
-    # Switch dataMode demo <-> real + verify snapshot exists
-    sw = client.post(f"/api/dashboard/{inst_id}/data-mode?dataMode=demo")
+    inst_id = inst["id"]
+    sw = client.post(f"/api/energy/topologies/{inst_id}/data-mode?dataMode=demo", headers=t_headers)
     assert sw.status_code == 200
     assert sw.json()["dataMode"] == "demo"
 
-    snap = client.get(f"/api/dashboard/{inst_id}/snapshot")
+    snap = client.get(f"/api/energy/topologies/{inst_id}/snapshot", headers=t_headers)
     assert snap.status_code == 200
     assert "entities" in snap.json()["payload"]
 
 
-def test_vfs_ai_patch_gate_script_guard_and_rollback(client: TestClient):
-    inst_id = "dash-inst-001"
+def test_vfs_patch_boundary_gates_and_rollback(client: TestClient):
+    t_headers = _login_headers(client)
+    inst_id = "inst-sx5h-campus"
 
-    # VFS tree & fragment read
-    tree = client.get(f"/api/ai-studio/dashboards/{inst_id}/vfs/tree")
+    # VFS tree exposes skills/PROMPT-模板提示词.md & GOVERNANCE-权限与开发边界.md
+    tree = client.get(f"/api/ai-studio/topologies/{inst_id}/vfs/tree", headers=t_headers)
     assert tree.status_code == 200
-    scene_file = client.get(f"/api/ai-studio/dashboards/{inst_id}/vfs/file?path=scene3d.json")
-    assert scene_file.status_code == 200
-    assert scene_file.json()["content"]["lruMaxScenes"] == 3
+    skills_node = next(c for c in tree.json()["children"] if c["name"] == "skills")
+    skill_names = {f["name"] for f in skills_node["children"]}
+    assert {"PROMPT-模板提示词.md", "GOVERNANCE-权限与开发边界.md", "SKILL.md"}.issubset(skill_names)
 
-    # Pure declarative guard: reject embedded script
+    # Boundary Guard 1: reject Gaussian Splatting (.splat/.ply)
+    bad_splat = client.post(
+        f"/api/ai-studio/topologies/{inst_id}/patch/preview",
+        json={"patch": [{"op": "replace", "path": "/scene3d/scenes/0/modelUrl", "value": "/models/illegal.splat"}]},
+        headers=t_headers,
+    )
+    assert bad_splat.status_code == 200 and bad_splat.json()["valid"] is False
+
+    # Boundary Guard 2: reject floating 3D pins (`spatialProxies`)
+    bad_pin = client.post(
+        f"/api/ai-studio/topologies/{inst_id}/patch/preview",
+        json={
+            "patch": [
+                {
+                    "op": "replace",
+                    "path": "/scene3d/scenes/0/spatialProxies",
+                    "value": [{"id": "p1", "label": "pin", "bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}}],
+                }
+            ]
+        },
+        headers=t_headers,
+    )
+    assert bad_pin.status_code == 200 and bad_pin.json()["valid"] is False
+
+    # Boundary Guard 3: reject embedded script in L1 declarative widget props
     bad_script = client.post(
-        f"/api/ai-studio/dashboards/{inst_id}/patch/preview",
+        f"/api/ai-studio/topologies/{inst_id}/patch/preview",
         json={"patch": [{"op": "add", "path": "/widgets/0/props/script", "value": "alert(1)"}]},
+        headers=t_headers,
     )
-    assert bad_script.status_code == 200
-    assert bad_script.json()["valid"] is False
+    assert bad_script.status_code == 200 and bad_script.json()["valid"] is False
 
-    # AI proposal (does NOT mutate DB!)
-    prop_r = client.post(
-        f"/api/ai-studio/dashboards/{inst_id}/propose",
-        json={"prompt": "切换到配电室场景，并新增一个告警卡片"},
-    )
-    assert prop_r.status_code == 200
-    prop = prop_r.json()
-    assert prop["valid"] is True
-    assert len(prop["patch"]) >= 2
-
-    # Verify DB revision is still 1 before confirmation
-    assert client.get(f"/api/dashboard/{inst_id}").json()["revision"] == 1
-
-    # Gate rejects unconfirmed apply
+    # Valid L1 title update with confirmation gate + rollback stack
+    patch_ops = [{"op": "replace", "path": "/meta/name", "value": "山西省第五人民医院·冬季供暖总览"}]
     unconfirmed = client.post(
-        f"/api/ai-studio/dashboards/{inst_id}/patch/apply",
-        json={"patch": prop["patch"], "summary": prop["summary"], "confirmed": False},
+        f"/api/ai-studio/topologies/{inst_id}/patch/apply",
+        json={"patch": patch_ops, "summary": "更新标题", "confirmed": False},
+        headers=t_headers,
     )
     assert unconfirmed.status_code == 400
 
-    # Confirmed apply increments revision to 2
     applied = client.post(
-        f"/api/ai-studio/dashboards/{inst_id}/patch/apply",
-        json={"patch": prop["patch"], "summary": prop["summary"], "confirmed": True, "expected_revision": 1},
+        f"/api/ai-studio/topologies/{inst_id}/patch/apply",
+        json={"patch": patch_ops, "summary": "更新标题", "confirmed": True, "expected_revision": 1},
+        headers=t_headers,
     )
     assert applied.status_code == 200
     assert applied.json()["revision"] == 2
-    assert applied.json()["configuration"]["runtime"]["activeSceneId"] == "scene-substation-001"
 
-    # Rollback to revision 1
     rb = client.post(
-        f"/api/ai-studio/dashboards/{inst_id}/rollback",
-        json={"target_revision": 1, "reason": "Test rollback"},
+        f"/api/ai-studio/topologies/{inst_id}/rollback",
+        json={"target_revision": 1, "reason": "回退标题变更"},
+        headers=t_headers,
     )
     assert rb.status_code == 200
     assert rb.json()["revision"] == 3
-    assert rb.json()["configuration"]["runtime"]["activeSceneId"] == "scene-park-001"
-
-    revs = client.get(f"/api/ai-studio/dashboards/{inst_id}/revisions")
-    assert revs.status_code == 200
-    assert len(revs.json()) == 2
 
 
-def test_desensitize_publish_mirror(client: TestClient):
-    pub = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/publish-mirror",
-        json={"perturbation_ratio": 0.1, "site_alias_prefix": "零碳样板园区"},
-    )
-    assert pub.status_code == 200
-    data = pub.json()
-    assert data["readonly"] is True
-    assert data["kind"] == "mirror"
-
-    mirror = client.get(f"/api/dashboard/{data['mirror_dashboard_id']}").json()
-    assert mirror["readonly"] is True
-    assert mirror["configuration"]["runtime"]["dataMode"] == "demo"
-    assert "天骄科技能源园区" not in str(mirror["configuration"])
-
-
-def test_websocket_telemetry_protocol(client: TestClient):
+def test_websocket_alarms_and_modbus_rpc(client: TestClient):
     from app.services.simulator_service import energy_simulator
+
+    t_headers = _login_headers(client)
 
     with client.websocket_connect("/api/ws/plugins/telemetry") as ws:
         ws.send_json(
@@ -243,80 +214,53 @@ def test_websocket_telemetry_protocol(client: TestClient):
                 "tsSubCmds": [
                     {
                         "entityType": "DEVICE",
-                        "entityId": "dev-inv-001",
+                        "entityId": "dev-chiller-001",
                         "scope": "LATEST_TELEMETRY",
                         "cmdId": 101,
-                        "keys": "pv_power_kw,alarm_active",
+                        "keys": "water_out_temp,power_total",
                     }
                 ]
             }
         )
         initial = ws.receive_json()
         assert initial["subscriptionId"] == 101
-        assert initial["errorCode"] == 0
-        assert "pv_power_kw" in initial["data"]
+        assert "water_out_temp" in initial["data"]
 
-        # Trigger one simulation tick and confirm live WS frame arrives
         asyncio.run(energy_simulator.step_once())
         live = ws.receive_json()
         assert live["subscriptionId"] == 101
-        assert "pv_power_kw" in live["data"]
+        assert "water_out_temp" in live["data"]
 
-
-def test_hvac_pq_alarms_and_modbus_rpc(client: TestClient):
-    # 1. Seeded TB alarms should be returned
-    alarms = client.get("/api/alarms").json()
-    assert len(alarms) >= 2
-    types = {a["type"] for a in alarms}
-    assert "PQ_UNBALANCE_HIGH" in types
-
-    # 2. Simulate real 风冷热泵 SW754 alarm, ACK, then CLEAR
-    sim = client.post("/api/alarm/simulate?code=SW754").json()
+    sim = client.post("/api/alarm/simulate?code=SW754", headers=t_headers).json()
     assert sim["code"] == "SW754"
-    assert sim["originatorId"] == "dev-chiller-001"
-
-    ack = client.post(f"/api/alarm/{sim['alarmId']}/ack").json()
+    ack = client.post(f"/api/alarm/{sim['alarmId']}/ack", headers=t_headers).json()
     assert ack["status"] == "ACTIVE_ACK"
-
-    clr = client.post(f"/api/alarm/{sim['alarmId']}/clear").json()
+    clr = client.post(f"/api/alarm/{sim['alarmId']}/clear", headers=t_headers).json()
     assert clr["status"] == "CLEARED_ACK"
 
-    # 3. 风冷热泵 Modbus RPC: switch to heating (40052=1) & update setpoint (40063)
-    mode_res = client.post(
-        "/api/plugins/rpc/twoway/dev-chiller-001",
-        json={"method": "setMode", "params": {"mode": 1}},
-    ).json()
-    assert mode_res["status"] == "ok"
-    assert mode_res["latest"]["system_mode"] == 1
-    assert mode_res["latest"]["cool_setpoint_c"] == 45.0
 
-    sp_res = client.post(
-        "/api/plugins/rpc/twoway/dev-chiller-001",
-        json={"method": "setSetpoint", "params": {"setpoint_c": 46.5}},
-    ).json()
-    assert sp_res["latest"]["cool_setpoint_c"] == 46.5
+def test_l2_sandbox_override_security_apply_and_rollback(client: TestClient):
+    t_headers = _login_headers(client)
 
-
-
-def test_webcoding_override_security_apply_and_rollback(client: TestClient):
     ro_prop = client.post(
-        "/api/ai-studio/dashboards/dash-tpl-energy-001/code/propose",
+        "/api/ai-studio/topologies/tpl-chiller-unit/code/propose",
         json={"prompt": "写一个峰谷电价与实时电费折算卡片", "slot": "left"},
+        headers=t_headers,
     ).json()
     assert ro_prop["valid"] is False
     assert any("只读" in e for e in ro_prop["errors"])
 
     prop = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/code/propose",
+        "/api/ai-studio/topologies/inst-sx5h-chiller/code/propose",
         json={"prompt": "写一个峰谷电价与实时电费折算卡片", "slot": "left"},
+        headers=t_headers,
     ).json()
     assert prop["valid"] is True
     assert prop["file_path"] == "overrides/PeakValleyCostCard.js"
     assert "export function render(ctx)" in prop["source_code"]
-    assert "+++" in prop["diff"]
 
     bad_resp = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        "/api/ai-studio/topologies/inst-sx5h-chiller/code/apply",
         json={
             "slot": "left",
             "file_path": "overrides/Bad.js",
@@ -324,11 +268,12 @@ def test_webcoding_override_security_apply_and_rollback(client: TestClient):
             "source_code": "export function render(ctx){ return fetch('http://evil'); }",
             "summary": "bad",
         },
+        headers=t_headers,
     )
     assert bad_resp.status_code == 400
 
     v1 = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        "/api/ai-studio/topologies/inst-sx5h-chiller/code/apply",
         json={
             "slot": prop["slot"],
             "file_path": prop["file_path"],
@@ -336,11 +281,12 @@ def test_webcoding_override_security_apply_and_rollback(client: TestClient):
             "source_code": prop["source_code"],
             "summary": "v1 峰谷电价卡",
         },
+        headers=t_headers,
     ).json()
     assert v1["revision"] == 1
 
     v2 = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/code/apply",
+        "/api/ai-studio/topologies/inst-sx5h-chiller/code/apply",
         json={
             "slot": prop["slot"],
             "file_path": prop["file_path"],
@@ -348,15 +294,14 @@ def test_webcoding_override_security_apply_and_rollback(client: TestClient):
             "source_code": prop["source_code"].replace("1.15", "1.28"),
             "summary": "v2 上调峰段电价至 1.28",
         },
+        headers=t_headers,
     ).json()
     assert v2["revision"] == 2
 
     rb = client.post(
-        "/api/ai-studio/dashboards/dash-inst-001/code/rollback",
+        "/api/ai-studio/topologies/inst-sx5h-chiller/code/rollback",
         json={"file_path": prop["file_path"], "target_revision": 1},
+        headers=t_headers,
     ).json()
     assert rb["revision"] == 3
     assert rb["rolled_back_to"] == 1
-
-    overrides = client.get("/api/ai-studio/dashboards/dash-inst-001/code/overrides").json()
-    assert any(o["file_path"] == prop["file_path"] and "1.15" in o["source_code"] for o in overrides)

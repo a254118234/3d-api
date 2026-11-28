@@ -34,30 +34,15 @@ CHILLER_VFS_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/temp
 
 
 def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -> Dict[str, str]:
+    from app.routers.tb_energy_ngx import _default_template_markdown_files
+
+    title = str((cfg.get("meta") or {}).get("name") or dashboard_id)
+    desc = str((cfg.get("meta") or {}).get("description") or "")
     is_chiller = "chiller" in dashboard_id or any(
         "tianjiao" in str(s.get("modelUrl") or "") for s in cfg.get("scene3d", {}).get("scenes", [])
     )
-    if not is_chiller or not CHILLER_VFS_PACK_DIR.exists():
-        return {}
-    out: Dict[str, str] = {}
-    for rel in [
-        "SKILL.md",
-        "README-母本.md",
-        "references/layout-spec.md",
-        "references/pipeline-pitfalls.md",
-        "references/bootstrap-checklist.md",
-        "models/天骄科技园.md",
-        "models/冷热源机房.md",
-        "scada3d-seed.json",
-        "template.json",
-        "binding-plan.json",
-        "object-binding.json",
-        "gaps.json",
-    ]:
-        fp = CHILLER_VFS_PACK_DIR / rel
-        if fp.is_file():
-            out[rel] = fp.read_text(encoding="utf-8")
-    return out
+    tpl_hint = "tpl-chiller-unit" if is_chiller else "tpl-sx5h-campus"
+    return _default_template_markdown_files(title, desc, tpl_hint)
 
 
 def get_vfs_tree(dashboard_id: str) -> VfsTreeNode:

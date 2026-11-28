@@ -1711,7 +1711,8 @@
                 }
                 if (/_pipe(_\d+)?$/i.test(nm)) flowMode = 1;
               }
-              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey, chillerUnitIdx, isFanRim, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium: effMedium, flowMode, pipeLen: pr.primSpan, pipeUnitIdx });
+              const effEquipKey = equipKey || (pickKey && pickKey.startsWith("Bldg_") ? pickKey : null);
+              draws.push({ ...pr, baseColor: bc, world, nodeName: pickKey, rawName: nm, equipKey: effEquipKey, chillerUnitIdx, isFanRim, fanGroupKey, fanUnitIdx, ledUnitIdx, isPipeBranch, pipeMedium: effMedium, flowMode, pipeLen: pr.primSpan, pipeUnitIdx });
               totalTris += Math.floor(pr.idxCount / 3);
               for (const corner of [pr.min, pr.max]) {
                 const wx = world[0] * corner[0] + world[4] * corner[1] + world[8] * corner[2] + world[12];
@@ -1746,15 +1747,24 @@
             if (!b) {
               if (key.startsWith("Bldg_")) {
                 const displayName = key.replace(/^Bldg_[^_]+_/, "");
-                const isHvac = /热泵|冷热|换热|水力/.test(displayName);
+                const isHvac = /热泵|冷热/.test(displayName);
+                const isHyd = /换热|水力/.test(displayName);
                 b = {
                   nodeName: key,
                   name: displayName,
+                  isCampusBldg: true,
                   min: [Infinity, Infinity, Infinity],
                   max: [-Infinity, -Infinity, -Infinity],
-                  hex: isHvac ? "#4ade80" : "#38bdf8",
-                  hint: isHvac ? "点击科技感下钻进入冷热机柜组 ↗" : "点击聚焦整栋楼体",
+                  subBoxes: [],
+                  hex: isHvac ? "#4ade80" : (isHyd ? "#22c55e" : "#38bdf8"),
+                  hint: isHvac
+                    ? "● 冷热源主机站 · 点击进入冷热机柜组 ↗"
+                    : isHyd
+                      ? "● 水力输配站 · 点击打开循环泵组监控与控台 ⚡"
+                      : "● 供冷供热楼宇 · 点击聚焦并查看楼宇冷热负荷详情 ⚡",
                   targetDashboardId: isHvac ? "inst-sx5h-chiller" : null,
+                  hmiRole: isHyd ? "circulation_pumps" : null,
+                  hmiIndex: 0,
                 };
               } else if (/^[1-9]$/.test(key)) {
                 const idx = parseInt(key, 10) - 1;
@@ -1763,6 +1773,7 @@
                   name: `${key}# 涡旋风冷热泵机组`,
                   min: [Infinity, Infinity, Infinity],
                   max: [-Infinity, -Infinity, -Infinity],
+                  subBoxes: [],
                   hex: "#38bdf8",
                   hint: "点击打开机组启停与设定点控制抽屉 ⚡",
                   hmiRole: "heat_pump_units",
@@ -1775,6 +1786,7 @@
                   name: `${idx + 1}# 立式冷冻水循环泵`,
                   min: [Infinity, Infinity, Infinity],
                   max: [-Infinity, -Infinity, -Infinity],
+                  subBoxes: [],
                   hex: "#22c55e",
                   hint: "点击打开循环水泵变频与启停控制 ⚡",
                   hmiRole: "circulation_pumps",
@@ -1787,6 +1799,7 @@
                   name: `${idx + 1}# 群控 PLC 智能控制柜`,
                   min: [Infinity, Infinity, Infinity],
                   max: [-Infinity, -Infinity, -Infinity],
+                  subBoxes: [],
                   hex: "#f59e0b",
                   hint: "点击打开群控 PLC 控制柜状态抽屉 ⚡",
                   hmiRole: "plc_controllers",
@@ -1796,14 +1809,20 @@
               bldgMap.set(key, b);
             }
             const nw = d.normWorld;
-            for (const c3 of [d.min, d.max]) {
-              const nx = nw[0]*c3[0] + nw[4]*c3[1] + nw[8]*c3[2] + nw[12];
-              const ny = nw[1]*c3[0] + nw[5]*c3[1] + nw[9]*c3[2] + nw[13];
-              const nz = nw[2]*c3[0] + nw[6]*c3[1] + nw[10]*c3[2] + nw[14];
+            const smin = [Infinity, Infinity, Infinity], smax = [-Infinity, -Infinity, -Infinity];
+            const xs = [d.min[0], d.max[0]], ys = [d.min[1], d.max[1]], zs = [d.min[2], d.max[2]];
+            for (const x0 of xs) for (const y0 of ys) for (const z0 of zs) {
+              const nx = nw[0]*x0 + nw[4]*y0 + nw[8]*z0 + nw[12];
+              const ny = nw[1]*x0 + nw[5]*y0 + nw[9]*z0 + nw[13];
+              const nz = nw[2]*x0 + nw[6]*y0 + nw[10]*z0 + nw[14];
+              if (nx < smin[0]) smin[0] = nx; if (nx > smax[0]) smax[0] = nx;
+              if (ny < smin[1]) smin[1] = ny; if (ny > smax[1]) smax[1] = ny;
+              if (nz < smin[2]) smin[2] = nz; if (nz > smax[2]) smax[2] = nz;
               if (nx < b.min[0]) b.min[0] = nx; if (nx > b.max[0]) b.max[0] = nx;
               if (ny < b.min[1]) b.min[1] = ny; if (ny > b.max[1]) b.max[1] = ny;
               if (nz < b.min[2]) b.min[2] = nz; if (nz > b.max[2]) b.max[2] = nz;
             }
+            b.subBoxes.push([smin, smax]);
           }
         }
         const hasPipes = draws.some((d) => d.isPipeBranch);
@@ -1964,8 +1983,14 @@
             gl.uniform4f(this.uBaseColor, Math.min(1.0, d.baseColor[0] * 0.7 + 0.36), d.baseColor[1] * 0.45, d.baseColor[2] * 0.45, d.baseColor[3]);
             gl.uniform3f(this.uEmissive, 0.26 * faultPulse, 0.02, 0.02);
           } else if (hoveredNodeName && d.nodeName === hoveredNodeName) {
-            gl.uniform4f(this.uBaseColor, Math.min(1.25, d.baseColor[0] * 1.18), Math.min(1.3, d.baseColor[1] * 1.24), Math.min(1.35, d.baseColor[2] * 1.3), d.baseColor[3]);
-            gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08, d.emissive[1] + 0.28, d.emissive[2] + 0.42);
+            const hPulse = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(nowSec * 5.2));
+            const isGreenStation = /热泵|冷热|换热|水力/.test(hoveredNodeName);
+            gl.uniform4f(this.uBaseColor, Math.min(1.28, d.baseColor[0] * 1.22), Math.min(1.34, d.baseColor[1] * 1.28), Math.min(1.38, d.baseColor[2] * 1.34), d.baseColor[3]);
+            if (isGreenStation) {
+              gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08 * hPulse, d.emissive[1] + 0.46 * hPulse, d.emissive[2] + 0.26 * hPulse);
+            } else {
+              gl.uniform3f(this.uEmissive, d.emissive[0] + 0.10 * hPulse, d.emissive[1] + 0.34 * hPulse, d.emissive[2] + 0.52 * hPulse);
+            }
           } else if (hoveredNodeName && d.nodeName && d.nodeName.startsWith("Bldg_")) {
             gl.uniform4f(this.uBaseColor, d.baseColor[0] * 0.72, d.baseColor[1] * 0.72, d.baseColor[2] * 0.76, d.baseColor[3]);
             gl.uniform3fv(this.uEmissive, d.emissive);
@@ -4502,8 +4527,19 @@
       const candidates = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
       let best = null, bestT = Infinity;
       for (const b of candidates) {
-        const t = rayIntersectsAABB(ray.o, ray.d, b.min, b.max);
-        if (t !== null && t < bestT) { bestT = t; best = b; }
+        if (state.isolatedEquipKey && b.nodeName !== state.isolatedEquipKey) continue;
+        const tBroad = rayIntersectsAABB(ray.o, ray.d, b.min, b.max);
+        if (tBroad === null || tBroad >= bestT) continue;
+        let hitT = null;
+        if (Array.isArray(b.subBoxes) && b.subBoxes.length > 0) {
+          for (const [smin, smax] of b.subBoxes) {
+            const ts = rayIntersectsAABB(ray.o, ray.d, smin, smax);
+            if (ts !== null && (hitT === null || ts < hitT)) hitT = ts;
+          }
+        } else {
+          hitT = tBroad;
+        }
+        if (hitT !== null && hitT < bestT) { bestT = hitT; best = b; }
       }
       return best;
     }
@@ -4532,43 +4568,7 @@
       const ctx = hud.getContext("2d");
       ctx.clearRect(0, 0, w, h);
       state.hitBoxes = [];
-      const scene = getCurrentScene();
-      if (scene) {
-        for (const p of scene.spatialProxies || []) {
-          if (state.activeSceneId.includes("chiller") && p.entityType === "DEVICE") continue;
-          const [mx, my, mz] = proxyToModelSpace(p);
-          const pt = projectPoint(mvp, mx, my, mz, w, h);
-          if (!pt) continue;
-          const isAlarm = state.telemetry[p.entityId]?.alarm_active === true;
-          const isHovered = state.hoveredProxyId === p.id;
-          const hasJump = p.onClickAction?.type === "navigate_dashboard" && p.onClickAction?.targetDashboardId;
-          const devMeta = state.runtimeCtx?.devices?.[p.entityId];
-          const cleanLabel = devMeta?.displayName || p.label;
-          const labelText = hasJump ? `${cleanLabel} ↗` : cleanLabel;
-          const strokeHex = isAlarm ? "#f87171" : hasJump ? "#4ade80" : "#38bdf8";
-
-          ctx.save();
-          ctx.font = isHovered ? "700 13px -apple-system, sans-serif" : "600 12px -apple-system, sans-serif";
-          const bw = Math.max(92, ctx.measureText(labelText).width + 22), bh = 28;
-          const bx = pt.sx - bw / 2, by = pt.sy - bh - 12;
-
-          if (isHovered) { ctx.shadowColor = strokeHex; ctx.shadowBlur = 14; }
-          ctx.strokeStyle = strokeHex;
-          ctx.lineWidth = isHovered ? 2.2 : 1.8;
-          ctx.beginPath(); ctx.moveTo(pt.sx, pt.sy); ctx.lineTo(pt.sx, by + bh); ctx.stroke();
-          ctx.fillStyle = strokeHex;
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, isHovered || isAlarm ? 6 : 4, 0, Math.PI * 2); ctx.fill();
-
-          ctx.fillStyle = isAlarm ? "rgba(220, 38, 38, 0.88)" : isHovered ? "rgba(15, 28, 54, 0.96)" : "rgba(15, 23, 42, 0.84)";
-          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
-          ctx.shadowBlur = 0;
-          ctx.fillStyle = "#f8fafc"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(labelText, pt.sx, by + bh / 2);
-          ctx.restore();
-
-          state.hitBoxes.push({ x: bx - 4, y: by - 4, w: bw + 8, h: bh + 20, proxy: p, cleanLabel });
-        }
-      }
+      // Pure GLB scenes (both Shanxi 5th Hospital Campus & 9-Module Chiller) are 100% pin-free; all buildings & equipment pick directly via 3D meshes
 
       // Persistent red 3D fault badges on any faulted chiller cabinet
       const allBldgs = state.activeModelType === "glb" ? glbRenderer.getActiveBuildings() : [];
@@ -4600,8 +4600,34 @@
         const hbSt = hbldg.hmiRole === "heat_pump_units" ? resolveChillerUnitState(hbldg.hmiIndex || 0) : null;
         const hbHex = hbSt?.isFault ? "#ef4444" : (hbSt && !hbSt.isRun ? "#94a3b8" : hbldg.hex);
         const hbSub = hbSt?.isFault ? `⚠ 故障停机 (${hbSt.faultCode || "FAULT"}) · 点击打开抽屉复位` : (hbSt ? (hbSt.isRun ? "● 运行中（风扇运转） · 点击控制启停" : "○ 已停机（风扇停止） · 点击启动机组") : hbldg.hint);
+
+        const baseY = hbldg.min[1] + 0.012;
+        const pad = 0.045;
+        const cPts = [
+          [hbldg.min[0] - pad, baseY, hbldg.min[2] - pad],
+          [hbldg.max[0] + pad, baseY, hbldg.min[2] - pad],
+          [hbldg.max[0] + pad, baseY, hbldg.max[2] + pad],
+          [hbldg.min[0] - pad, baseY, hbldg.max[2] + pad],
+        ].map((p3) => projectPoint(mvp, p3[0], p3[1], p3[2], w, h));
+        if (cPts.every(Boolean)) {
+          ctx.save();
+          ctx.strokeStyle = hbHex;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = hbHex;
+          ctx.shadowBlur = 12;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(cPts[0].sx, cPts[0].sy);
+          ctx.lineTo(cPts[1].sx, cPts[1].sy);
+          ctx.lineTo(cPts[2].sx, cPts[2].sy);
+          ctx.lineTo(cPts[3].sx, cPts[3].sy);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         const rcx = (hbldg.min[0] + hbldg.max[0]) * 0.5;
-        const rcy = hbldg.max[1] + 0.12;
+        const rcy = hbldg.max[1] + 0.14;
         const rcz = (hbldg.min[2] + hbldg.max[2]) * 0.5;
         const rpt = projectPoint(mvp, rcx, rcy, rcz, w, h);
         if (rpt) {
@@ -4686,30 +4712,94 @@
       }
       const bldg = raycastSceneBuilding(mx, my);
       if (bldg) {
+        state._selectedNodeKey = bldg.nodeName;
         if (bldg.targetDashboardId) {
           state.hoveredBuilding = null;
-          triggerSciFiPortal(bldg.targetDashboardId, "风冷热泵冷热机柜组");
+          const targetChiller = (state.dashboards || []).find((d) => String(d.id).includes("chiller") && d.kind === (state.config?.meta?.kind || "instance"))?.id || bldg.targetDashboardId;
+          triggerSciFiPortal(targetChiller, "风冷热泵冷热机柜组");
         } else if (bldg.hmiRole) {
           state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
           state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
           state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
-          state.cam.targetDist = 3.2;
+          state.cam.targetDist = bldg.isCampusBldg ? 3.8 : 3.2;
           const devs = roleDevices(bldg.hmiRole);
           const dev = devs[bldg.hmiIndex || 0] || devs[0];
           if (dev) {
-            openDeviceDrawer(dev.id, dev.displayName || bldg.name);
+            openDeviceDrawer(dev.id, bldg.isCampusBldg ? `${bldg.name} · ${dev.displayName || "循环泵站"}` : (dev.displayName || bldg.name));
           } else {
-            showToast(`已聚焦设备：${bldg.name}`);
+            openCampusBuildingDrawer(bldg);
           }
         } else {
           state.cam.ttx = (bldg.min[0] + bldg.max[0]) * 0.5;
           state.cam.tty = (bldg.min[1] + bldg.max[1]) * 0.5;
           state.cam.ttz = (bldg.min[2] + bldg.max[2]) * 0.5;
-          state.cam.targetDist = 4.2;
-          showToast(`已聚焦整栋楼体：${bldg.name}`);
+          state.cam.targetDist = 4.0;
+          openCampusBuildingDrawer(bldg);
         }
+      } else if (document.getElementById("deviceDrawer")?.classList.contains("open")) {
+        closeDeviceDrawer();
       }
     });
+
+    function openCampusBuildingDrawer(bldg) {
+      activeDrawerDeviceId = `bldg:${bldg.nodeName}`;
+      state._selectedNodeKey = bldg.nodeName;
+      document.getElementById("drawerDevName").textContent = `🏢 ${bldg.name}`;
+      document.getElementById("drawerCapBadge").textContent = "院区供冷供热单体楼宇 · 三维网格直连";
+      const pill = document.getElementById("drawerStatusPill");
+      pill.textContent = "● 供冷供热正常";
+      pill.style.color = "#4ade80";
+      pill.style.background = "transparent";
+      pill.style.borderColor = "#16a34a";
+
+      const meterDevs = roleDevices("inlet_meter");
+      const hpDevs = roleDevices("heat_pump_units");
+      const envDevs = roleDevices("env_sensor");
+      const mKv = (meterDevs[0] && state.telemetry[meterDevs[0].id]) || {};
+      const hpKv = (hpDevs[0] && state.telemetry[hpDevs[0].id]) || {};
+      const envKv = (envDevs[0] && state.telemetry[envDevs[0].id]) || {};
+      const totalKw = mKv.active_power_kw ?? mKv.power_total ?? 386.4;
+      const tOut = hpKv.water_out_temp ?? hpKv.outlet_water_temp_c ?? 7.0;
+      const tIn = hpKv.water_in_temp ?? hpKv.inlet_water_temp_c ?? 11.8;
+      const dT = Math.abs(Number(tIn) - Number(tOut));
+      const amb = envKv.ambient_temp_c ?? envKv.ambient_temp ?? 24.5;
+      const bldgShares = {
+        Bldg_NW_11F住院主楼: 0.31,
+        Bldg_Curve_4F弧形医技门诊楼: 0.22,
+        Bldg_South_1号康复门诊主楼: 0.18,
+        Bldg_MidE_6号医技综合楼: 0.13,
+        Bldg_MidW_综合业务楼: 0.09,
+        Bldg_NE_北翼综合楼: 0.07,
+      };
+      const share = bldgShares[bldg.nodeName] || 0.15;
+      const estLoadKw = Number(totalKw) * share;
+      const chips = [
+        ["分摊冷热电负荷", formatNum(estLoadKw, 1), "kW"],
+        ["全院总进线功率", formatNum(totalKw, 1), "kW"],
+        ["干管供水温度", formatNum(tOut, 1), "°C"],
+        ["干管回水温度", formatNum(tIn, 1), "°C"],
+        ["供回水温差 ΔT", formatNum(dT, 2), "°C"],
+        ["院区室外环温", formatNum(amb, 1), "°C"],
+      ];
+      document.getElementById("drawerMetrics").innerHTML = chips.map(([l, v, u]) => `<div class="drawer-chip"><div class="lbl">${escapeHtml(l)}</div><div class="val">${escapeHtml(v)} <span style="font-size:11px;color:#94a3b8;">${escapeHtml(u)}</span></div></div>`).join("");
+      const actEl = document.getElementById("drawerDynamicActions");
+      actEl.innerHTML = `
+        <button type="button" id="btnBldgResetCam" style="padding:6px 12px;background:#1e293b;">⌂ 恢复全院鸟瞰</button>
+        <button type="button" id="btnBldgJumpChiller" class="btn-primary" style="padding:6px 14px;font-weight:600;">🌀 进入冷热机柜组 ↗</button>
+      `;
+      const isoBtn = document.getElementById("btnDrawerIsolate");
+      if (isoBtn) isoBtn.textContent = state.isolatedEquipKey === bldg.nodeName ? "✕ 退出隔离" : "⌖ 单体隔离";
+      document.getElementById("btnBldgResetCam")?.addEventListener("click", () => {
+        state.cam.ttx = 0; state.cam.tty = 0; state.cam.ttz = 0; state.cam.targetDist = 6.9;
+        if (state.isolatedEquipKey) document.getElementById("btnExitIsolate")?.click();
+      });
+      document.getElementById("btnBldgJumpChiller")?.addEventListener("click", () => {
+        closeDeviceDrawer();
+        const targetChiller = (state.dashboards || []).find((d) => String(d.id).includes("chiller") && d.kind === (state.config?.meta?.kind || "instance"))?.id || "inst-sx5h-chiller";
+        triggerSciFiPortal(targetChiller, "风冷热泵冷热机柜组");
+      });
+      document.getElementById("deviceDrawer").classList.add("open");
+    }
 
     // =========================================================================
     // 9. Tenant Console + Dynamic Topology Create Wizard + Promote to Template
@@ -5247,18 +5337,25 @@
     document.getElementById("btnDrawerIsolate")?.addEventListener("click", () => {
       if (!activeDrawerDeviceId) return;
       let nodeKey = null;
-      const mHp = /^dev-chiller-00([1-9])$/.exec(activeDrawerDeviceId);
-      if (mHp) nodeKey = mHp[1];
-      else if (activeDrawerDeviceId === "dev-inv-001") nodeKey = "立式管道离心泵";
-      else if (activeDrawerDeviceId === "dev-inv-002") nodeKey = "立式管道离心泵_2";
-      else if (activeDrawerDeviceId === "dev-plc-001") nodeKey = "PLC控制柜";
-      else if (activeDrawerDeviceId === "dev-plc-002") nodeKey = "PLC控制柜_2";
+      if (String(activeDrawerDeviceId).startsWith("bldg:")) nodeKey = String(activeDrawerDeviceId).slice(5);
+      else if (state._selectedNodeKey) nodeKey = state._selectedNodeKey;
+      else {
+        const roles = (state.runtimeCtx && state.runtimeCtx.roles) || {};
+        const hpIdx = (roles.heat_pump_units || []).findIndex((u) => u.id === activeDrawerDeviceId);
+        const pIdx = (roles.circulation_pumps || []).findIndex((p) => p.id === activeDrawerDeviceId);
+        const devMeta = ((state.runtimeCtx && state.runtimeCtx.devices) || {})[activeDrawerDeviceId] || {};
+        const dLabel = String(devMeta.displayName || devMeta.label || "");
+        if (hpIdx >= 0) nodeKey = String(hpIdx + 1);
+        else if (pIdx >= 0) nodeKey = pIdx === 0 ? "立式管道离心泵" : `立式管道离心泵_${pIdx + 1}`;
+        else if (dLabel.includes("PLC")) nodeKey = dLabel.includes("2") ? "PLC控制柜_2" : "PLC控制柜";
+      }
       if (!nodeKey) return;
       state.isolatedEquipKey = state.isolatedEquipKey === nodeKey ? null : nodeKey;
       const exitBtn = document.getElementById("btnExitIsolate");
       if (exitBtn) {
+        const shortLbl = String(nodeKey).startsWith("Bldg_") ? String(nodeKey).replace(/^Bldg_[^_]+_/, "") : `${nodeKey}#`;
         exitBtn.style.display = state.isolatedEquipKey ? "inline-flex" : "none";
-        exitBtn.textContent = state.isolatedEquipKey ? `✕ 退出隔离 (${state.isolatedEquipKey}#)` : "✕ 退出隔离";
+        exitBtn.textContent = state.isolatedEquipKey ? `✕ 退出隔离 (${shortLbl})` : "✕ 退出隔离";
       }
       const isoBtn = document.getElementById("btnDrawerIsolate");
       if (isoBtn) isoBtn.textContent = state.isolatedEquipKey ? "✕ 退出隔离" : "⌖ 单体隔离";

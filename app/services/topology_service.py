@@ -668,27 +668,8 @@ def auto_bind_instance_to_topology(
     if default_scene not in scene_ids_in_cat:
         default_scene = catalog[0]["id"]
 
+    # Pure GLB scenes use direct 3D building/equipment mesh hover highlight & click (zero floating 3D pins)
     proxies: List[Dict[str, Any]] = []
-    if default_scene != "scene-chiller-unit":
-        total_d = max(1, len(scoped_devices))
-        for idx, d in enumerate(scoped_devices):
-            d_attr = attrs.get(("DEVICE", d["id"]), {})
-            tf = d_attr.get("spatial_proxy_transform")
-            angle_offset = (idx - (total_d - 1) / 2.0) * 4.8
-            pos = tf.get("position") if isinstance(tf, dict) and tf.get("position") else [round(angle_offset, 2), 1.8, round((idx % 2) * 3.2 - 1.6, 2)]
-            proxies.append({
-                "id": f"proxy-{d['id']}",
-                "entityType": "DEVICE",
-                "entityId": d["id"],
-                "label": display_name_of(d.get("label"), d.get("name"), d["id"]),
-                "role": next((r for r, ids in role_bindings.items() if d["id"] in ids), None),
-                "shape": "box",
-                "position": pos,
-                "rotation": [0.0, 0.0, 0.0],
-                "scale": [2.2, 2.0, 2.0],
-                "focusCamera": {"position": [pos[0] + 6.0, pos[1] + 5.0, pos[2] + 8.0], "target": pos, "fov": 40.0},
-                "onClickAction": {"type": "focus_only", "targetDashboardId": None, "targetSceneId": None, "targetAssetId": resolved_root_id or None},
-            })
 
     overlays: List[Dict[str, Any]] = []
     if role_bindings.get("inlet_meter"):

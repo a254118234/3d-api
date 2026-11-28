@@ -176,6 +176,34 @@ def _load_dashboard_row(conn, dashboard_id: str):
     return row
 
 
+def _validate_architectural_boundaries(candidate: Dict[str, Any], baseline: Dict[str, Any]) -> List[str]:
+    """Enforce L0/L1/L2 architectural redlines on instance-level JSON patches & VFS writes."""
+    errs: List[str] = []
+    base_meta = baseline.get("meta") or {}
+    cand_meta = candidate.get("meta") or {}
+    if base_meta.get("sourceTemplateId") and cand_meta.get("sourceTemplateId") != base_meta.get("sourceTemplateId"):
+        errs.append("架构边界拦截：实例补丁禁止篡改来源母本标识 meta.sourceTemplateId")
+
+    base_scope = baseline.get("scope") or {}
+    cand_scope = candidate.get("scope") or {}
+    if base_scope.get("siteId") and cand_scope.get("siteId") != base_scope.get("siteId"):
+        errs.append("权限边界拦截：实例补丁禁止跨场站篡改 scope.siteId，场站归属须通过拓扑管理接口调整")
+
+    scene3d = candidate.get("scene3d") or {}
+    for idx, sc in enumerate(scene3d.get("scenes") or []):
+        if not isinstance(sc, dict):
+            continue
+        mtype = str(sc.get("modelType") or "glb").lower()
+        murl = str(sc.get("modelUrl") or sc.get("splatUrl") or "").lower()
+        if mtype != "glb" or murl.endswith((".splat", ".ply", ".sog", ".ksplat")):
+            errs.append(f"架构红线拦截：scene3d.scenes[{idx}] 仅允许标准 .glb 模型，禁用高斯泼溅 (.splat/.ply)")
+        if sc.get("spatialProxies"):
+            errs.append(
+                f"视觉交互红线拦截：scene3d.scenes[{idx}].spatialProxies 须保持为空数组 []（禁止悬浮 3D 扎点，统一采用三维网格指向高亮与直接点击交互）"
+            )
+    return errs
+
+
 def preview_patch(dashboard_id: str, patch_ops: List[JsonPatchOp]) -> PatchPreviewResponse:
     with get_conn() as conn:
         row = _load_dashboard_row(conn, dashboard_id)
@@ -218,6 +246,18 @@ def preview_patch(dashboard_id: str, patch_ops: List[JsonPatchOp]) -> PatchPrevi
     candidate["meta"]["kind"] = row["kind"]
     candidate["meta"]["readonly"] = False
     candidate["meta"]["revision"] = current_rev + 1
+
+    boundary_errs = _validate_architectural_boundaries(candidate, current_cfg)
+    if boundary_errs:
+        return PatchPreviewResponse(
+            dashboard_id=dashboard_id,
+            valid=False,
+            errors=boundary_errs,
+            current_revision=current_rev,
+            proposed_revision=current_rev,
+            diff=[],
+            preview_config=None,
+        )
 
     try:
         validated = DashboardConfig.model_validate(candidate)
@@ -289,6 +329,10 @@ def apply_patch(
         candidate["meta"]["kind"] = row["kind"]
         candidate["meta"]["readonly"] = False
         candidate["meta"]["revision"] = new_rev
+
+        boundary_errs = _validate_architectural_boundaries(candidate, current_cfg)
+        if boundary_errs:
+            raise HTTPException(status_code=422, detail="; ".join(boundary_errs))
 
         try:
             validated = DashboardConfig.model_validate(candidate)
