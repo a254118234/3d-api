@@ -4990,14 +4990,244 @@
           return n >= 1024 * 1024 ? ` · ${(n / (1024 * 1024)).toFixed(2)} MB` : ` · ${(n / 1024).toFixed(1)} KB`;
         };
 
+        state._tplBaseTextCache = state._tplBaseTextCache || {};
+        const resolveMotherBaseText = async (f) => {
+          if (f.origin === "custom") return "";
+          const cacheKey = `${srcTplId}::${f.name}`;
+          if (typeof state._tplBaseTextCache[cacheKey] === "string") {
+            return state._tplBaseTextCache[cacheKey];
+          }
+          const cRes = await api(`/api/energy/scene-templates/${encodeURIComponent(srcTplId)}/files/content?name=${encodeURIComponent(f.name)}`);
+          const txt = cRes?.content ?? "";
+          state._tplBaseTextCache[cacheKey] = txt;
+          return txt;
+        };
+
         const resolveFileText = async (f) => {
           const currOv = (state.instKbMapByDash[state.dashboardId] || {})[f.name];
           if (currOv && typeof currOv.content === "string") return currOv.content;
           if ((f.name === "SKILL.md" || f.name === "skills/SKILL.md") && state.sceneChatCtx?.effectiveSkillMarkdown) {
             return state.sceneChatCtx.effectiveSkillMarkdown;
           }
-          const cRes = await api(`/api/energy/scene-templates/${encodeURIComponent(srcTplId)}/files/content?name=${encodeURIComponent(f.name)}`);
-          return cRes?.content ?? "";
+          return await resolveMotherBaseText(f);
+        };
+
+        const computeLineDiffOps = (baseStr, instStr) => {
+          const a = String(baseStr ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+          const b = String(instStr ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+          let start = 0;
+          while (start < a.length && start < b.length && a[start] === b[start]) start++;
+          let endA = a.length - 1;
+          let endB = b.length - 1;
+          while (endA >= start && endB >= start && a[endA] === b[endB]) { endA--; endB--; }
+
+          const ops = [];
+          for (let i = 0; i < start; i++) {
+            ops.push({ type: "equal", oldNo: i + 1, newNo: i + 1, text: a[i] });
+          }
+
+          const midA = a.slice(start, endA + 1);
+          const midB = b.slice(start, endB + 1);
+          const m = midA.length, n = midB.length;
+
+          if (m === 0 && n === 0) {
+            // Identical
+          } else if (m * n <= 490000) {
+            // Exact LCS line diff
+            const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+            for (let i = m - 1; i >= 0; i--) {
+              for (let j = n - 1; j >= 0; j--) {
+                dp[i][j] = midA[i] === midB[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+              }
+            }
+            let i = 0, j = 0;
+            while (i < m && j < n) {
+              if (midA[i] === midB[j]) {
+                ops.push({ type: "equal", oldNo: start + i + 1, newNo: start + j + 1, text: midA[i] });
+                i++; j++;
+              } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+                ops.push({ type: "del", oldNo: start + i + 1, newNo: null, text: midA[i] });
+                i++;
+              } else {
+                ops.push({ type: "add", oldNo: null, newNo: start + j + 1, text: midB[j] });
+                j++;
+              }
+            }
+            while (i < m) { ops.push({ type: "del", oldNo: start + i + 1, newNo: null, text: midA[i] }); i++; }
+            while (j < n) { ops.push({ type: "add", oldNo: null, newNo: start + j + 1, text: midB[j] }); j++; }
+          } else {
+            // Bounded lookahead fallback for very large files
+            let i = 0, j = 0;
+            while (i < m || j < n) {
+              if (i < m && j < n && midA[i] === midB[j]) {
+                ops.push({ type: "equal", oldNo: start + i + 1, newNo: start + j + 1, text: midA[i] });
+                i++; j++;
+              } else {
+                let matched = false;
+                for (let look = 1; look <= 12; look++) {
+                  if (i + look < m && j < n && midA[i + look] === midB[j]) {
+                    for (let k = 0; k < look; k++) ops.push({ type: "del", oldNo: start + i + 1 + k, newNo: null, text: midA[i + k] });
+                    i += look; matched = true; break;
+                  }
+                  if (j + look < n && i < m && midA[i] === midB[j + look]) {
+                    for (let k = 0; k < look; k++) ops.push({ type: "add", oldNo: null, newNo: start + j + 1 + k, text: midB[j + k] });
+                    j += look; matched = true; break;
+                  }
+                }
+                if (!matched) {
+                  if (i < m) { ops.push({ type: "del", oldNo: start + i + 1, newNo: null, text: midA[i] }); i++; }
+                  if (j < n) { ops.push({ type: "add", oldNo: null, newNo: start + j + 1, text: midB[j] }); j++; }
+                }
+              }
+            }
+          }
+
+          const tailLen = a.length - 1 - endA;
+          for (let k = 0; k < tailLen; k++) {
+            ops.push({ type: "equal", oldNo: endA + 1 + k + 1, newNo: endB + 1 + k + 1, text: a[endA + 1 + k] });
+          }
+          return ops;
+        };
+
+        const highlightIntraLinePair = (oldLine, newLine) => {
+          const s1 = String(oldLine ?? ""), s2 = String(newLine ?? "");
+          let p = 0;
+          while (p < s1.length && p < s2.length && s1[p] === s2[p]) p++;
+          let e1 = s1.length - 1, e2 = s2.length - 1;
+          while (e1 >= p && e2 >= p && s1[e1] === s2[e2]) { e1--; e2--; }
+          const pre = escapeHtml(s1.slice(0, p));
+          const mid1 = escapeHtml(s1.slice(p, e1 + 1));
+          const mid2 = escapeHtml(s2.slice(p, e2 + 1));
+          const suf = escapeHtml(s1.slice(e1 + 1));
+          return {
+            leftHtml: pre + (mid1 ? `<mark style="background:rgba(244,63,94,0.38);color:#ffe4e6;border-radius:2px;padding:0 1px;">${mid1}</mark>` : "") + suf,
+            rightHtml: pre + (mid2 ? `<mark style="background:rgba(16,185,129,0.38);color:#d1fae5;border-radius:2px;padding:0 1px;">${mid2}</mark>` : "") + suf,
+          };
+        };
+
+        const renderDiffViewHtml = (baseStr, instStr, { layout = "split", foldUnchanged = true } = {}) => {
+          const ops = computeLineDiffOps(baseStr, instStr);
+          let addCnt = 0, delCnt = 0, eqCnt = 0;
+          ops.forEach((o) => {
+            if (o.type === "add") addCnt++;
+            else if (o.type === "del") delCnt++;
+            else eqCnt++;
+          });
+
+          const toolbarHtml = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px;border-radius:7px;background:rgba(15,23,42,0.92);border:1px solid #1e293b;font-family:system-ui,-apple-system,sans-serif;">
+              <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;">
+                <span style="color:#cbd5e1;font-weight:600;">📊 对比母本初值差异：</span>
+                <span style="padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#6ee7b7;font-weight:700;">+${addCnt} 新增</span>
+                <span style="padding:1px 7px;border-radius:999px;background:rgba(244,63,94,0.16);color:#fda4af;font-weight:700;">-${delCnt} 移除</span>
+                <span style="color:#64748b;">${eqCnt} 行未改动</span>
+              </div>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <button type="button" id="btnDiffModeSplit" style="padding:2px 8px;font-size:11px;border-radius:5px;background:${layout === "split" ? "rgba(139,92,246,0.28)" : "#1e293b"};border:1px solid ${layout === "split" ? "#a78bfa" : "#334155"};color:${layout === "split" ? "#f3e8ff" : "#94a3b8"};">⇄ 左右并排</button>
+                <button type="button" id="btnDiffModeUnified" style="padding:2px 8px;font-size:11px;border-radius:5px;background:${layout === "unified" ? "rgba(139,92,246,0.28)" : "#1e293b"};border:1px solid ${layout === "unified" ? "#a78bfa" : "#334155"};color:${layout === "unified" ? "#f3e8ff" : "#94a3b8"};">☰ 统一内联</button>
+                <button type="button" id="btnDiffToggleFold" style="padding:2px 8px;font-size:11px;border-radius:5px;background:#1e293b;border:1px solid #334155;color:#7dd3fc;">${foldUnchanged ? "↕ 展开全部行" : "↕ 折叠未改动行"}</button>
+              </div>
+            </div>
+          `;
+
+          if (addCnt === 0 && delCnt === 0) {
+            return toolbarHtml + `<div style="padding:24px;text-align:center;color:#6ee7b7;background:rgba(16,185,129,0.07);border:1px dashed rgba(52,211,153,0.35);border-radius:8px;font-family:system-ui,-apple-system,sans-serif;">✓ 当前实例副本与母本初值逐行完全一致，暂无差异行。</div>`;
+          }
+
+          // Mark context visibility (±3 lines around changes when foldUnchanged is true and total > 24 lines)
+          const keepFlags = new Array(ops.length).fill(!foldUnchanged || ops.length <= 24);
+          if (foldUnchanged && ops.length > 24) {
+            for (let i = 0; i < ops.length; i++) {
+              if (ops[i].type !== "equal") {
+                for (let k = Math.max(0, i - 3); k <= Math.min(ops.length - 1, i + 3); k++) keepFlags[k] = true;
+              }
+            }
+          }
+
+          if (layout === "unified") {
+            const rowsHtml = [];
+            let idx = 0;
+            while (idx < ops.length) {
+              if (!keepFlags[idx]) {
+                let skip = 0;
+                while (idx < ops.length && !keepFlags[idx]) { skip++; idx++; }
+                rowsHtml.push(`<tr class="diff-expand-trigger" style="cursor:pointer;background:rgba(30,41,59,0.55);"><td colspan="3" style="padding:4px 10px;text-align:center;color:#7dd3fc;font-size:11px;">⋯ 已折叠 ${skip} 行与母本一致内容（点击展开全文） ⋯</td></tr>`);
+                continue;
+              }
+              const o = ops[idx];
+              const bg = o.type === "add" ? "rgba(16,185,129,0.14)" : o.type === "del" ? "rgba(244,63,94,0.14)" : "transparent";
+              const fg = o.type === "add" ? "#a7f3d0" : o.type === "del" ? "#fecdd3" : "#cbd5e1";
+              const sig = o.type === "add" ? "+" : o.type === "del" ? "-" : " ";
+              rowsHtml.push(`<tr style="background:${bg};">
+                <td style="width:42px;padding:2px 6px;text-align:right;color:#64748b;border-right:1px solid #1e293b;user-select:none;font-size:11px;">${o.oldNo ?? ""}</td>
+                <td style="width:42px;padding:2px 6px;text-align:right;color:#64748b;border-right:1px solid #1e293b;user-select:none;font-size:11px;">${o.newNo ?? ""}</td>
+                <td style="padding:2px 8px;color:${fg};white-space:pre-wrap;word-break:break-word;"><span style="display:inline-block;width:14px;user-select:none;opacity:0.85;font-weight:700;">${sig}</span>${escapeHtml(o.text)}</td>
+              </tr>`);
+              idx++;
+            }
+            return toolbarHtml + `<div style="border:1px solid #1e293b;border-radius:7px;overflow:auto;"><table style="width:100%;border-collapse:collapse;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;"><tbody>${rowsHtml.join("")}</tbody></table></div>`;
+          }
+
+          // Side-by-Side (`split`) pairing of contiguous del + add hunks with intra-line diff marks
+          const pairedRows = [];
+          let pIdx = 0;
+          while (pIdx < ops.length) {
+            if (!keepFlags[pIdx]) {
+              let skip = 0;
+              while (pIdx < ops.length && !keepFlags[pIdx]) { skip++; pIdx++; }
+              pairedRows.push({ folded: skip });
+              continue;
+            }
+            if (ops[pIdx].type === "equal") {
+              pairedRows.push({ left: ops[pIdx], right: ops[pIdx], kind: "equal" });
+              pIdx++;
+              continue;
+            }
+            const dels = [], adds = [];
+            while (pIdx < ops.length && ops[pIdx].type === "del") { dels.push(ops[pIdx]); pIdx++; }
+            while (pIdx < ops.length && ops[pIdx].type === "add") { adds.push(ops[pIdx]); pIdx++; }
+            const maxLen = Math.max(dels.length, adds.length);
+            for (let k = 0; k < maxLen; k++) {
+              const dl = dels[k] || null;
+              const ad = adds[k] || null;
+              let markPair = null;
+              if (dl && ad) markPair = highlightIntraLinePair(dl.text, ad.text);
+              pairedRows.push({ left: dl, right: ad, kind: "change", markPair });
+            }
+          }
+
+          const splitTrs = pairedRows.map((row) => {
+            if (row.folded) {
+              return `<tr class="diff-expand-trigger" style="cursor:pointer;background:rgba(30,41,59,0.55);"><td colspan="4" style="padding:4px 10px;text-align:center;color:#7dd3fc;font-size:11px;">⋯ 已折叠 ${row.folded} 行与母本一致内容（点击展开全文） ⋯</td></tr>`;
+            }
+            const l = row.left, r = row.right;
+            const lBg = !l ? "rgba(2,6,23,0.55)" : (row.kind === "change" ? "rgba(244,63,94,0.14)" : "transparent");
+            const rBg = !r ? "rgba(2,6,23,0.55)" : (row.kind === "change" ? "rgba(16,185,129,0.14)" : "transparent");
+            const lCol = row.kind === "change" ? "#fecdd3" : "#94a3b8";
+            const rCol = row.kind === "change" ? "#d1fae5" : "#e2e8f0";
+            const lHtml = !l ? "" : (row.markPair ? row.markPair.leftHtml : escapeHtml(l.text));
+            const rHtml = !r ? "" : (row.markPair ? row.markPair.rightHtml : escapeHtml(r.text));
+            return `<tr>
+              <td style="width:36px;padding:2px 5px;text-align:right;color:#64748b;background:${lBg};border-right:1px solid #1e293b;user-select:none;font-size:10.5px;">${l?.oldNo ?? ""}</td>
+              <td style="width:50%;padding:2px 7px;background:${lBg};color:${lCol};border-right:1px solid #334155;white-space:pre-wrap;word-break:break-word;">${l ? `<span style="user-select:none;opacity:0.75;margin-right:4px;">${row.kind === "change" ? "-" : " "}</span>` : ""}${lHtml}</td>
+              <td style="width:36px;padding:2px 5px;text-align:right;color:#64748b;background:${rBg};border-right:1px solid #1e293b;user-select:none;font-size:10.5px;">${r?.newNo ?? ""}</td>
+              <td style="width:50%;padding:2px 7px;background:${rBg};color:${rCol};white-space:pre-wrap;word-break:break-word;">${r ? `<span style="user-select:none;opacity:0.75;margin-right:4px;">${row.kind === "change" ? "+" : " "}</span>` : ""}${rHtml}</td>
+            </tr>`;
+          }).join("");
+
+          return toolbarHtml + `
+            <div style="border:1px solid #1e293b;border-radius:7px;overflow:auto;">
+              <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;">
+                <thead>
+                  <tr style="background:#0f172a;border-bottom:1px solid #334155;font-family:system-ui,-apple-system,sans-serif;font-size:11px;">
+                    <th colspan="2" style="padding:5px 8px;text-align:left;color:#fda4af;border-right:1px solid #334155;">🔒 母本初值（${escapeHtml(srcTplId)} 只读基线）</th>
+                    <th colspan="2" style="padding:5px 8px;text-align:left;color:#6ee7b7;">✨ 当前实例副本（${escapeHtml(dashTitle)}）</th>
+                  </tr>
+                </thead>
+                <tbody>${splitTrs}</tbody>
+              </table>
+            </div>
+          `;
         };
 
         const parseCsvRows = (txt, sep = ",") => {
@@ -5035,37 +5265,71 @@
         };
 
         const openEditorForFile = (f, currentText) => {
-          bodyEl.style.padding = "10px";
-          bodyEl.style.whiteSpace = "normal";
-          bodyEl.innerHTML = `<textarea id="instKbEditorTextarea" style="width:100%;height:60vh;background:#020617;color:#e2e8f0;border:1px solid #a78bfa;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
-          const ta = document.getElementById("instKbEditorTextarea");
-          ta.value = currentText;
-          ta.focus();
-          headEl.innerHTML = `
-            <span>✏️ 编辑实例专属副本：<strong style="color:#e9d5ff;">${escapeHtml(f.name)}</strong> <span style="color:#6ee7b7;font-size:11px;">（仅写入当前实例，不改母本）</span></span>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <button type="button" id="btnSaveInstKbFile" class="btn-green" style="padding:3px 10px;font-size:11.5px;font-weight:600;">💾 保存至当前实例</button>
-              <button type="button" id="btnCancelInstKbEdit" style="padding:3px 9px;font-size:11.5px;">取消</button>
-            </div>
-          `;
-          document.getElementById("btnCancelInstKbEdit").onclick = () => selectAndPreview(f);
-          document.getElementById("btnSaveInstKbFile").onclick = async () => {
-            const nextText = ta.value;
-            const prevMeta = (state.instKbMapByDash[state.dashboardId] || {})[f.name] || {};
-            const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
-            nextMap[f.name] = {
-              ...prevMeta,
-              content: nextText,
-              custom: f.origin === "custom",
-              updatedAt: Date.now(),
+          let draftText = currentText;
+          let liveDiffOn = false;
+          let liveDiffLayout = "split";
+          let liveDiffFold = true;
+
+          const renderEditorPane = async () => {
+            bodyEl.style.padding = "10px";
+            bodyEl.style.whiteSpace = "normal";
+            const canDiffMother = f.origin !== "custom";
+            headEl.innerHTML = `
+              <span>✏️ 编辑实例专属副本：<strong style="color:#e9d5ff;">${escapeHtml(f.name)}</strong> <span style="color:#6ee7b7;font-size:11px;">（仅写入当前实例，不改母本）</span></span>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                ${canDiffMother ? `<button type="button" id="btnEditorLiveDiff" style="padding:3px 9px;font-size:11px;background:${liveDiffOn ? "rgba(245,158,11,0.22)" : "#1e293b"};border-color:${liveDiffOn ? "#fbbf24" : "#334155"};color:${liveDiffOn ? "#fde68a" : "#93c5fd"};">${liveDiffOn ? "✏️ 返回继续编辑" : "🔍 预览相对母本差异"}</button>` : ""}
+                <button type="button" id="btnSaveInstKbFile" class="btn-green" style="padding:3px 10px;font-size:11.5px;font-weight:600;">💾 保存至当前实例</button>
+                <button type="button" id="btnCancelInstKbEdit" style="padding:3px 9px;font-size:11.5px;">取消</button>
+              </div>
+            `;
+
+            if (liveDiffOn && canDiffMother) {
+              bodyEl.innerHTML = `<div style="color:#94a3b8;padding:8px;">正在比对母本初值...</div>`;
+              const baseTxt = await resolveMotherBaseText(f);
+              bodyEl.innerHTML = renderDiffViewHtml(baseTxt, draftText, { layout: liveDiffLayout, foldUnchanged: liveDiffFold });
+              document.getElementById("btnDiffModeSplit")?.addEventListener("click", () => { liveDiffLayout = "split"; renderEditorPane(); });
+              document.getElementById("btnDiffModeUnified")?.addEventListener("click", () => { liveDiffLayout = "unified"; renderEditorPane(); });
+              document.getElementById("btnDiffToggleFold")?.addEventListener("click", () => { liveDiffFold = !liveDiffFold; renderEditorPane(); });
+              bodyEl.querySelectorAll(".diff-expand-trigger").forEach((el) => { el.onclick = () => { liveDiffFold = false; renderEditorPane(); }; });
+            } else {
+              bodyEl.innerHTML = `<textarea id="instKbEditorTextarea" style="width:100%;height:60vh;background:#020617;color:#e2e8f0;border:1px solid #a78bfa;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
+              const ta = document.getElementById("instKbEditorTextarea");
+              ta.value = draftText;
+              ta.oninput = () => { draftText = ta.value; };
+              ta.focus();
+            }
+
+            document.getElementById("btnEditorLiveDiff")?.addEventListener("click", () => {
+              const ta = document.getElementById("instKbEditorTextarea");
+              if (ta) draftText = ta.value;
+              liveDiffOn = !liveDiffOn;
+              renderEditorPane();
+            });
+            document.getElementById("btnCancelInstKbEdit").onclick = () => selectAndPreview(f);
+            document.getElementById("btnSaveInstKbFile").onclick = async () => {
+              const ta = document.getElementById("instKbEditorTextarea");
+              if (ta) draftText = ta.value;
+              const prevMeta = (state.instKbMapByDash[state.dashboardId] || {})[f.name] || {};
+              const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+              nextMap[f.name] = {
+                ...prevMeta,
+                content: draftText,
+                custom: f.origin === "custom",
+                updatedAt: Date.now(),
+              };
+              await saveInstanceKbOverrides(state.dashboardId, nextMap);
+              showToast(`✓ 已保存到当前实例知识库：${f.name}（母本文件未被修改）`);
+              await openInstanceKnowledgeBaseModal({ selectFile: f.name });
             };
-            await saveInstanceKbOverrides(state.dashboardId, nextMap);
-            showToast(`✓ 已保存到当前实例知识库：${f.name}（母本文件未被修改）`);
-            await openInstanceKnowledgeBaseModal({ selectFile: f.name });
           };
+
+          renderEditorPane();
         };
 
-        const selectAndPreview = async (f, csvRawMode = false) => {
+        let _diffLayoutPref = state._kbDiffLayoutPref || "split";
+        let _diffFoldPref = state._kbDiffFoldPref !== false;
+
+        const selectAndPreview = async (f, { csvRawMode = false, diffMode = false } = {}) => {
           listEl.querySelectorAll("[data-kbname]").forEach((el) => {
             const active = el.getAttribute("data-kbname") === f.name;
             el.style.borderColor = active ? "#a78bfa" : "#1e293b";
@@ -5099,7 +5363,13 @@
           const rawText = await resolveFileText(f);
           const extLow = (f.ext || f.name.split(".").pop() || "").toLowerCase();
           const isCsvLike = extLow === "csv" || extLow === "tsv";
-          if (isCsvLike && !csvRawMode) {
+          const canCompareMother = f.origin === "overridden";
+
+          if (diffMode && canCompareMother) {
+            const motherBaseText = await resolveMotherBaseText(f);
+            bodyEl.style.whiteSpace = "normal";
+            bodyEl.innerHTML = renderDiffViewHtml(motherBaseText, rawText, { layout: _diffLayoutPref, foldUnchanged: _diffFoldPref });
+          } else if (isCsvLike && !csvRawMode) {
             bodyEl.style.whiteSpace = "normal";
             bodyEl.innerHTML = renderCsvTableHtml(rawText, extLow === "tsv");
           } else {
@@ -5120,7 +5390,8 @@
               <span style="color:#64748b;font-size:11px;">${fmtSize(new Blob([rawText]).size)}</span>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              ${isCsvLike ? `<button type="button" id="btnToggleCsvMode" style="padding:3px 8px;font-size:11px;background:#1e293b;color:#93c5fd;">${csvRawMode ? "📊 表格视图" : "📝 源码视图"}</button>` : ""}
+              ${canCompareMother ? `<button type="button" id="btnToggleKbDiffMode" style="padding:3px 9px;font-size:11px;font-weight:600;background:${diffMode ? "rgba(245,158,11,0.22)" : "rgba(16,185,129,0.16)"};border:1px solid ${diffMode ? "#fbbf24" : "rgba(52,211,153,0.45)"};color:${diffMode ? "#fde68a" : "#6ee7b7"};">${diffMode ? "📄 返回正文视图" : "🔍 对比母本差异"}</button>` : ""}
+              ${!diffMode && isCsvLike ? `<button type="button" id="btnToggleCsvMode" style="padding:3px 8px;font-size:11px;background:#1e293b;color:#93c5fd;">${csvRawMode ? "📊 表格视图" : "📝 源码视图"}</button>` : ""}
               <button type="button" id="btnAttachKbToChat" style="padding:3px 9px;font-size:11px;background:rgba(14,165,233,0.18);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;">💬 引用到对话</button>
               ${!isReadonlyTpl && f.editable !== false ? `<button type="button" id="btnEditInstKb" class="btn-purple" style="padding:3px 9px;font-size:11px;">✏️ 编辑实例副本</button>` : ""}
               ${!isReadonlyTpl && f.origin === "overridden" ? `<button type="button" id="btnResetInstKb" style="padding:3px 8px;font-size:11px;color:#fbbf24;border-color:rgba(245,158,11,0.45);">↺ 还原母本初值</button>` : ""}
@@ -5128,7 +5399,33 @@
             </div>
           `;
 
-          document.getElementById("btnToggleCsvMode")?.addEventListener("click", () => selectAndPreview(f, !csvRawMode));
+          if (diffMode && canCompareMother) {
+            document.getElementById("btnDiffModeSplit")?.addEventListener("click", () => {
+              _diffLayoutPref = "split";
+              state._kbDiffLayoutPref = "split";
+              selectAndPreview(f, { csvRawMode, diffMode: true });
+            });
+            document.getElementById("btnDiffModeUnified")?.addEventListener("click", () => {
+              _diffLayoutPref = "unified";
+              state._kbDiffLayoutPref = "unified";
+              selectAndPreview(f, { csvRawMode, diffMode: true });
+            });
+            document.getElementById("btnDiffToggleFold")?.addEventListener("click", () => {
+              _diffFoldPref = !_diffFoldPref;
+              state._kbDiffFoldPref = _diffFoldPref;
+              selectAndPreview(f, { csvRawMode, diffMode: true });
+            });
+            bodyEl.querySelectorAll(".diff-expand-trigger").forEach((el) => {
+              el.onclick = () => {
+                _diffFoldPref = false;
+                state._kbDiffFoldPref = false;
+                selectAndPreview(f, { csvRawMode, diffMode: true });
+              };
+            });
+          }
+
+          document.getElementById("btnToggleKbDiffMode")?.addEventListener("click", () => selectAndPreview(f, { csvRawMode, diffMode: !diffMode }));
+          document.getElementById("btnToggleCsvMode")?.addEventListener("click", () => selectAndPreview(f, { csvRawMode: !csvRawMode, diffMode: false }));
           document.getElementById("btnEditInstKb")?.addEventListener("click", () => openEditorForFile(f, rawText));
           document.getElementById("btnAttachKbToChat")?.addEventListener("click", () => {
             state.attachedKbFiles = (state.attachedKbFiles || []).filter((x) => x.name !== f.name);
