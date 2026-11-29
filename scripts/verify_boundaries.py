@@ -25,6 +25,7 @@ _AUDIT_TMP_DIR = Path(tempfile.mkdtemp(prefix="twin_boundary_audit_"))
 atexit.register(lambda: shutil.rmtree(_AUDIT_TMP_DIR, ignore_errors=True))
 os.environ.setdefault("TB_MOCK_DB_PATH", str(_AUDIT_TMP_DIR / "boundary_audit.db"))
 os.environ.setdefault("DISABLE_SIMULATOR", "1")
+os.environ.setdefault("DISABLE_TEMPLATE_DISK_SYNC", "1")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.db import get_conn, init_db, seed_db  # noqa: E402

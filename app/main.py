@@ -28,6 +28,13 @@ NGX_PUBLIC_PACKS_DIR = NGX_REPO_DIR / "apps" / "web" / "public" / "template-pack
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
     seed_db()
+    if os.environ.get("DISABLE_TEMPLATE_DISK_SYNC") != "1":
+        from app.services.template_disk_sync_service import sync_all_templates
+
+        try:
+            sync_all_templates(mode="bidirectional")
+        except Exception:
+            pass
     if os.environ.get("DISABLE_SIMULATOR") != "1":
         energy_simulator.start()
     try:

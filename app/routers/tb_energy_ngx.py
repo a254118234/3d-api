@@ -788,10 +788,38 @@ async def import_scene_template_zip(
         target_template_id=targetTemplateId,
         title_override=title,
     )
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(res["templateId"], auth.tenant_id)
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (res["templateId"],)).fetchone()
     card = _template_card_from_row(row, auth.tenant_id, include_keys=True) if row else {}
     return {**res, "template": card}
+
+
+@router.get("/energy/scene-templates/disk-sync/status")
+def get_scene_templates_disk_sync_status(
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.template_disk_sync_service import get_template_sync_status
+
+    return get_template_sync_status(tenant_id=auth.tenant_id)
+
+
+@router.post("/energy/scene-templates/disk-sync")
+def trigger_scene_templates_disk_sync(
+    payload: Dict[str, Any] = Body(default={}),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.template_disk_sync_service import sync_all_templates
+
+    return sync_all_templates(
+        mode=str(payload.get("mode") or "bidirectional"),
+        tenant_id=auth.tenant_id,
+        template_id=payload.get("templateId") or None,
+        prefer=str(payload.get("prefer") or "newer"),
+        actor=auth.actor,
+    )
 
 
 @router.get("/energy/scene-templates/{template_id}")
@@ -865,6 +893,9 @@ def create_scene_template(
             (tpl_id, auth.tenant_id, name, json.dumps(cfg, ensure_ascii=False), ts),
         )
         row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (tpl_id,)).fetchone()
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(tpl_id, auth.tenant_id)
     return _template_card_from_row(row, auth.tenant_id, include_keys=True)
 
 
@@ -921,6 +952,9 @@ def update_scene_template(
             (new_title, next_rev, json.dumps(cfg, ensure_ascii=False), ts, template_id),
         )
         updated = conn.execute("SELECT * FROM dashboard WHERE id = ?", (template_id,)).fetchone()
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(template_id, auth.tenant_id)
     return _template_card_from_row(updated, auth.tenant_id, include_keys=True)
 
 
@@ -1243,6 +1277,9 @@ def write_scene_template_file_content(
             "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
             (next_rev, json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
         )
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(template_id, auth.tenant_id)
     return {"ok": True, "size": len(content.encode("utf-8")), "revision": next_rev, "templateVersion": extra["templateVersion"]}
 
 
@@ -1280,6 +1317,9 @@ def create_scene_template_file(
             "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
             (next_rev, json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
         )
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(template_id, auth.tenant_id)
     return {"ok": True, "size": len(content.encode("utf-8")), "revision": next_rev, "templateVersion": extra["templateVersion"]}
 
 
