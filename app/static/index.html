@@ -1045,23 +1045,29 @@
 
   <!-- Instance-Scoped Knowledge Base File Manager Modal (Copy-on-Write: Never Mutates Master Template!) -->
   <div id="instKbModal" class="modal-mask" style="display:none;z-index:108;">
-    <div class="modal-box" style="width:1020px;max-width:96vw;height:84vh;display:flex;flex-direction:column;border-color:#a78bfa;">
+    <div id="instKbModalBox" class="modal-box" style="width:1020px;max-width:96vw;height:84vh;display:flex;flex-direction:column;border-color:#a78bfa;transition:border-color 0.15s,box-shadow 0.15s;">
+      <input type="file" id="instKbLocalFileInput" multiple accept=".md,.markdown,.json,.csv,.tsv,.txt,.yaml,.yml,.xml,.log" style="display:none;" />
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong id="instKbModalTitle" style="font-size:15px;color:#e9d5ff;">📂 场景实例知识库（实例化文件副本）</strong>
             <span id="instKbSourceBadge" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.4);color:#6ee7b7;">🔒 实例隔离副本 · 不改母本</span>
           </div>
-          <div style="font-size:11.5px;color:#94a3b8;margin-top:3px;">浏览来源母本全部知识资产；你的所有在线编辑与新建文档仅保存在<strong>当前场景实例专属属性</strong>中，母本库原始文件保持 100% 只读不受影响。</div>
+          <div style="font-size:11.5px;color:#94a3b8;margin-top:3px;">浏览来源母本全部知识资产；所有拖拽导入、在线编辑与新建文档仅保存在<strong>当前场景实例专属属性</strong>中，母本库原始文件保持 100% 只读。</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+          <button type="button" id="btnImportLocalKbFiles" class="btn-primary" style="padding:4px 10px;font-size:11.5px;font-weight:600;">📥 导入本地文档</button>
           <button type="button" id="btnToggleNewKbBar" class="btn-purple" style="padding:4px 10px;font-size:11.5px;font-weight:600;">➕ 新建实例文档</button>
           <button type="button" id="btnCloseInstKb" style="background:#1e293b;">关闭 ✕</button>
         </div>
       </div>
+      <div id="instKbDropZone" style="margin-bottom:8px;padding:8px 12px;border-radius:8px;border:1.5px dashed rgba(56,189,248,0.42);background:rgba(14,165,233,0.07);display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;transition:all 0.15s;">
+        <span style="font-size:11.5px;color:#bae6fd;">📥 <strong>拖拽本地文档到此处直接入库</strong>：支持 Markdown (<code>.md</code>)、JSON、CSV/TSV 表格规程、TXT/YAML（自动识别 UTF-8 与 GBK 编码，仅存当前实例供对话引用）</span>
+        <span style="font-size:11px;color:#38bdf8;white-space:nowrap;">点击选择文件 ↗</span>
+      </div>
       <div id="instKbNewFileBar" style="display:none;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(30,27,75,0.55);border:1px solid rgba(167,139,250,0.45);align-items:center;gap:8px;">
         <span style="font-size:11.5px;color:#ddd6fe;white-space:nowrap;">新建实例知识文件名：</span>
-        <input id="instKbNewFileName" placeholder="例如：notes/本院冬季运行规程.md 或 rules/水泵群控参数.json" style="flex:1;font-size:12px;padding:5px 8px;" />
+        <input id="instKbNewFileName" placeholder="例如：notes/本院冬季运行规程.md 或 rules/水泵群控参数.csv" style="flex:1;font-size:12px;padding:5px 8px;" />
         <button type="button" id="btnConfirmCreateKbFile" class="btn-green" style="padding:4px 10px;font-size:11.5px;font-weight:600;">创建并编辑</button>
         <button type="button" id="btnCancelCreateKbFile" style="padding:4px 9px;font-size:11.5px;">取消</button>
       </div>
@@ -1336,18 +1342,23 @@
             <button type="button" class="chat-quick-chip" data-msg="按本场景的防冻考核经验，做一个冬季板换防冻裕度核查卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(14,165,233,0.15);border:1px solid rgba(56,189,248,0.38);color:#bae6fd;">❄️ 按场景Skills生成防冻卡</button>
             <button type="button" class="chat-quick-chip" data-msg="做一个手册故障码自动联查与 40057 复位指引卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.38);color:#fde68a;">🔧 故障码联查指引</button>
           </div>
-          <!-- 📂 Instance Knowledge Base Toolbar Directly Above Chat Input -->
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.22);">
-            <button type="button" id="btnOpenInstanceKb" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;background:rgba(139,92,246,0.18);border:1px solid rgba(167,139,250,0.45);color:#e9d5ff;cursor:pointer;" title="浏览从母本实例化的文件资源知识库；所有编辑仅保存在当前实例，绝不修改源母本">
-              <span>📂 实例知识库</span>
-              <span id="chatKbBadgeText" style="font-size:10px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,0.75);color:#6ee7b7;">母本副本</span>
-            </button>
-            <button type="button" id="btnQuickNewKbDoc" style="padding:3px 8px;border-radius:6px;font-size:10.5px;background:#1e293b;border:1px solid #334155;color:#93c5fd;cursor:pointer;" title="在当前实例知识库中新建自定义文档">➕ 新建知识文档</button>
-          </div>
-          <div id="chatAttachedKbRow" style="display:none;gap:5px;flex-wrap:wrap;align-items:center;"></div>
-          <div style="display:flex;gap:6px;align-items:flex-end;">
-            <textarea id="sceneChatInput" rows="2" placeholder="直接描述你要开发的业务功能、调整布局或记录现场运维经验（Enter 发送）..." style="flex:1;resize:none;font-size:12px;line-height:1.45;padding:7px 9px;border-radius:8px;background:#020617;border:1px solid #334155;color:#f8fafc;"></textarea>
-            <button type="button" class="btn-purple" id="btnSendSceneChat" style="padding:9px 13px;font-weight:700;border-radius:8px;white-space:nowrap;">发送 ↑</button>
+          <!-- 📂 Instance Knowledge Base Toolbar & Drag-Drop Target Directly Above Chat Input -->
+          <div id="sceneChatComposerWrap" style="display:flex;flex-direction:column;gap:6px;border-radius:8px;transition:box-shadow 0.15s;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 7px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.22);flex-wrap:wrap;">
+              <button type="button" id="btnOpenInstanceKb" style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;background:rgba(139,92,246,0.18);border:1px solid rgba(167,139,250,0.45);color:#e9d5ff;cursor:pointer;" title="浏览从母本实例化的文件资源知识库；所有编辑与导入仅保存在当前实例，绝不修改源母本">
+                <span>📂 实例知识库</span>
+                <span id="chatKbBadgeText" style="font-size:10px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,0.75);color:#6ee7b7;">母本副本</span>
+              </button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" id="btnQuickImportKbFiles" style="padding:3px 7px;border-radius:6px;font-size:10.5px;background:rgba(14,165,233,0.15);border:1px solid rgba(56,189,248,0.38);color:#bae6fd;cursor:pointer;" title="导入本地 Markdown/JSON/CSV 文本规程并自动引用到对话">📥 导文档</button>
+                <button type="button" id="btnQuickNewKbDoc" style="padding:3px 7px;border-radius:6px;font-size:10.5px;background:#1e293b;border:1px solid #334155;color:#93c5fd;cursor:pointer;" title="在当前实例知识库中新建自定义文档">➕ 新建</button>
+              </div>
+            </div>
+            <div id="chatAttachedKbRow" style="display:none;gap:5px;flex-wrap:wrap;align-items:center;"></div>
+            <div style="display:flex;gap:6px;align-items:flex-end;">
+              <textarea id="sceneChatInput" rows="2" placeholder="直接描述业务需求，或将本地 .md / .json / .csv 规程拖拽到此处自动入库引用（Enter 发送）..." style="flex:1;resize:none;font-size:12px;line-height:1.45;padding:7px 9px;border-radius:8px;background:#020617;border:1px solid #334155;color:#f8fafc;transition:border-color 0.15s;"></textarea>
+              <button type="button" class="btn-purple" id="btnSendSceneChat" style="padding:9px 13px;font-weight:700;border-radius:8px;white-space:nowrap;">发送 ↑</button>
+            </div>
           </div>
         </div>
       </div>
@@ -4934,6 +4945,9 @@
           : `🔒 实例独立副本（源母本 ${srcTplId} 保持只读不修改）`;
       }
       document.getElementById("btnToggleNewKbBar").style.display = isReadonlyTpl ? "none" : "";
+      document.getElementById("btnImportLocalKbFiles").style.display = isReadonlyTpl ? "none" : "";
+      const dz = document.getElementById("instKbDropZone");
+      if (dz) dz.style.display = isReadonlyTpl ? "none" : "flex";
       if (newBar) newBar.style.display = (!isReadonlyTpl && openNewBar) ? "flex" : "none";
       modal.style.display = "flex";
       listEl.innerHTML = `<div style="color:#94a3b8;font-size:12px;padding:8px;">正在加载实例知识库文件清单...</div>`;
@@ -4960,9 +4974,10 @@
             mergedMap.set(fname, {
               name: fname,
               ext,
-              kind: ext === "json" ? "json" : "markdown",
+              kind: (ext === "csv" || ext === "tsv") ? "csv" : (ext === "json" ? "json" : "markdown"),
               editable: true,
               origin: "custom",
+              importedFromLocal: Boolean(meta?.importedFromLocal),
               size: new Blob([String(meta?.content || "")]).size,
             });
           }
@@ -4985,9 +5000,44 @@
           return cRes?.content ?? "";
         };
 
+        const parseCsvRows = (txt, sep = ",") => {
+          const rows = [];
+          let cur = [], val = "", inQuotes = false;
+          const s = String(txt || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+          for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (inQuotes) {
+              if (ch === '"' && s[i + 1] === '"') { val += '"'; i++; }
+              else if (ch === '"') inQuotes = false;
+              else val += ch;
+            } else {
+              if (ch === '"') inQuotes = true;
+              else if (ch === sep) { cur.push(val); val = ""; }
+              else if (ch === "\n") { cur.push(val); if (cur.some((c) => c.trim() !== "")) rows.push(cur); cur = []; val = ""; }
+              else val += ch;
+            }
+          }
+          if (val !== "" || cur.length) { cur.push(val); if (cur.some((c) => c.trim() !== "")) rows.push(cur); }
+          return rows;
+        };
+
+        const renderCsvTableHtml = (rawCsv, isTsv = false) => {
+          const rows = parseCsvRows(rawCsv, isTsv ? "\t" : ",");
+          if (!rows.length) return `<div style="color:#94a3b8;">（空表格文件）</div>`;
+          const head = rows[0];
+          const bodyRows = rows.slice(1, 201);
+          const ths = head.map((h) => `<th style="position:sticky;top:0;background:#0f172a;color:#7dd3fc;text-align:left;padding:6px 9px;border-bottom:1px solid #334155;font-size:11.5px;white-space:nowrap;">${escapeHtml(h)}</th>`).join("");
+          const trs = bodyRows.map((r, rIdx) => `<tr style="background:${rIdx % 2 === 0 ? "rgba(15,23,42,0.35)" : "transparent"};">${head.map((_, cIdx) => `<td style="padding:5px 9px;border-bottom:1px solid rgba(51,65,85,0.45);color:#e2e8f0;font-size:11.5px;">${escapeHtml(r[cIdx] ?? "")}</td>`).join("")}</tr>`).join("");
+          return `<div style="font-family:system-ui,-apple-system,sans-serif;">
+            <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">📊 结构化表格视图：共 <strong>${Math.max(0, rows.length - 1)}</strong> 行数据 · <strong>${head.length}</strong> 列${rows.length > 201 ? "（预览前 200 行）" : ""}</div>
+            <div style="overflow:auto;border:1px solid #1e293b;border-radius:6px;"><table style="width:100%;border-collapse:collapse;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>
+          </div>`;
+        };
+
         const openEditorForFile = (f, currentText) => {
           bodyEl.style.padding = "10px";
-          bodyEl.innerHTML = `<textarea id="instKbEditorTextarea" style="width:100%;height:62vh;background:#020617;color:#e2e8f0;border:1px solid #a78bfa;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
+          bodyEl.style.whiteSpace = "normal";
+          bodyEl.innerHTML = `<textarea id="instKbEditorTextarea" style="width:100%;height:60vh;background:#020617;color:#e2e8f0;border:1px solid #a78bfa;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
           const ta = document.getElementById("instKbEditorTextarea");
           ta.value = currentText;
           ta.focus();
@@ -5001,8 +5051,10 @@
           document.getElementById("btnCancelInstKbEdit").onclick = () => selectAndPreview(f);
           document.getElementById("btnSaveInstKbFile").onclick = async () => {
             const nextText = ta.value;
+            const prevMeta = (state.instKbMapByDash[state.dashboardId] || {})[f.name] || {};
             const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
             nextMap[f.name] = {
+              ...prevMeta,
               content: nextText,
               custom: f.origin === "custom",
               updatedAt: Date.now(),
@@ -5013,7 +5065,7 @@
           };
         };
 
-        const selectAndPreview = async (f) => {
+        const selectAndPreview = async (f, csvRawMode = false) => {
           listEl.querySelectorAll("[data-kbname]").forEach((el) => {
             const active = el.getAttribute("data-kbname") === f.name;
             el.style.borderColor = active ? "#a78bfa" : "#1e293b";
@@ -5024,7 +5076,8 @@
             headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · 随机组继承 PDF 技术手册${fmtSize(f.size)}</span>
               <a href="${escapeHtml(pdfUrl)}" target="_blank" rel="noreferrer" style="color:#38bdf8;text-decoration:none;font-size:12px;">↗ 新窗口打开 PDF</a>`;
             bodyEl.style.padding = "0";
-            bodyEl.innerHTML = `<iframe src="${escapeHtml(pdfUrl)}" style="width:100%;height:100%;min-height:62vh;border:none;background:#020617;"></iframe>`;
+            bodyEl.style.whiteSpace = "normal";
+            bodyEl.innerHTML = `<iframe src="${escapeHtml(pdfUrl)}" style="width:100%;height:100%;min-height:60vh;border:none;background:#020617;"></iframe>`;
             return;
           }
           bodyEl.style.padding = "14px";
@@ -5032,6 +5085,7 @@
             const glbUrl = f.downloadUrl || `/models/${encodeURIComponent(f.name)}`;
             headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · 场景三维模型引用${fmtSize(f.size)}</span>
               <a href="${escapeHtml(glbUrl)}" download="${escapeHtml(f.name)}" style="color:#38bdf8;text-decoration:none;font-size:12px;">⬇ 下载模型</a>`;
+            bodyEl.style.whiteSpace = "normal";
             bodyEl.innerHTML = `<div style="padding:14px;color:#cbd5e1;line-height:1.8;">
               <div style="font-size:14px;color:#f8fafc;font-weight:600;margin-bottom:6px;">🧊 实例关联三维模型资产：${escapeHtml(f.name)}</div>
               <div>• 引用路径：<code>${escapeHtml(glbUrl)}</code></div>
@@ -5040,12 +5094,21 @@
             return;
           }
           headEl.innerHTML = `<span>正在读取 <strong>${escapeHtml(f.name)}</strong>...</span>`;
+          bodyEl.style.whiteSpace = "pre-wrap";
           bodyEl.textContent = "正在读取知识库内容...";
           const rawText = await resolveFileText(f);
-          bodyEl.textContent = rawText;
+          const extLow = (f.ext || f.name.split(".").pop() || "").toLowerCase();
+          const isCsvLike = extLow === "csv" || extLow === "tsv";
+          if (isCsvLike && !csvRawMode) {
+            bodyEl.style.whiteSpace = "normal";
+            bodyEl.innerHTML = renderCsvTableHtml(rawText, extLow === "tsv");
+          } else {
+            bodyEl.style.whiteSpace = "pre-wrap";
+            bodyEl.textContent = rawText;
+          }
 
           const statusTag = f.origin === "custom"
-            ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(168,85,247,0.2);color:#e9d5ff;font-size:10.5px;">实例新增文档</span>`
+            ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(168,85,247,0.2);color:#e9d5ff;font-size:10.5px;">${f.importedFromLocal ? "本地导入文档" : "实例新增文档"}</span>`
             : f.origin === "overridden"
             ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.2);color:#6ee7b7;font-size:10.5px;">已在当前实例编辑覆写</span>`
             : `<span style="padding:1px 6px;border-radius:4px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-size:10.5px;">继承自母本默认副本</span>`;
@@ -5057,6 +5120,7 @@
               <span style="color:#64748b;font-size:11px;">${fmtSize(new Blob([rawText]).size)}</span>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              ${isCsvLike ? `<button type="button" id="btnToggleCsvMode" style="padding:3px 8px;font-size:11px;background:#1e293b;color:#93c5fd;">${csvRawMode ? "📊 表格视图" : "📝 源码视图"}</button>` : ""}
               <button type="button" id="btnAttachKbToChat" style="padding:3px 9px;font-size:11px;background:rgba(14,165,233,0.18);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;">💬 引用到对话</button>
               ${!isReadonlyTpl && f.editable !== false ? `<button type="button" id="btnEditInstKb" class="btn-purple" style="padding:3px 9px;font-size:11px;">✏️ 编辑实例副本</button>` : ""}
               ${!isReadonlyTpl && f.origin === "overridden" ? `<button type="button" id="btnResetInstKb" style="padding:3px 8px;font-size:11px;color:#fbbf24;border-color:rgba(245,158,11,0.45);">↺ 还原母本初值</button>` : ""}
@@ -5064,10 +5128,11 @@
             </div>
           `;
 
+          document.getElementById("btnToggleCsvMode")?.addEventListener("click", () => selectAndPreview(f, !csvRawMode));
           document.getElementById("btnEditInstKb")?.addEventListener("click", () => openEditorForFile(f, rawText));
           document.getElementById("btnAttachKbToChat")?.addEventListener("click", () => {
             state.attachedKbFiles = (state.attachedKbFiles || []).filter((x) => x.name !== f.name);
-            state.attachedKbFiles.push({ name: f.name, content: rawText.slice(0, 1600) });
+            state.attachedKbFiles.push({ name: f.name, content: rawText.slice(0, 2400) });
             renderAttachedKbChips();
             modal.style.display = "none";
             document.getElementById("sceneChatInput")?.focus();
@@ -7028,6 +7093,153 @@
         state._previewHitVolume = null;
       }
     };
+    let _kbFilePickerAttachToChat = false;
+    async function decodeLocalTextSmart(file) {
+      const buf = await file.arrayBuffer();
+      const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      if (utf8.includes("\uFFFD")) {
+        try { return new TextDecoder("gb18030", { fatal: false }).decode(buf); } catch {}
+      }
+      return utf8;
+    }
+    async function importLocalKnowledgeFiles(fileList, { attachToChat = false, refreshModal = false } = {}) {
+      const files = Array.from(fileList || []);
+      if (!files.length || !state.dashboardId) return;
+      if (state.config?.meta?.readonly) {
+        showToast("当前为只读母本视图，请先派生实例后再导入实例专属知识文档", true);
+        return;
+      }
+      const allowedExts = new Set(["md", "markdown", "json", "csv", "tsv", "txt", "yaml", "yml", "xml", "log"]);
+      await loadInstanceKbOverrides(state.dashboardId);
+      const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+      const importedNames = [];
+      for (const f of files) {
+        const ext = (f.name.split(".").pop() || "").toLowerCase();
+        if (!allowedExts.has(ext)) {
+          showToast(`跳过不支持的二进制文件「${f.name}」，请导入 Markdown/JSON/CSV/TXT 文本规程`, true);
+          continue;
+        }
+        if (f.size > 512 * 1024) {
+          showToast(`文件「${f.name}」超过单篇 512KB 知识库上限，请精简后再导入`, true);
+          continue;
+        }
+        let text = await decodeLocalTextSmart(f);
+        if (ext === "json") {
+          try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+        }
+        const safeName = f.name.includes("/") ? f.name.replace(/^\/+/, "") : `uploads/${f.name}`;
+        nextMap[safeName] = {
+          content: text,
+          custom: true,
+          importedFromLocal: true,
+          updatedAt: Date.now(),
+        };
+        importedNames.push({ name: safeName, content: text });
+      }
+      if (!importedNames.length) return;
+      await saveInstanceKbOverrides(state.dashboardId, nextMap);
+      if (attachToChat) {
+        importedNames.forEach((it) => {
+          state.attachedKbFiles = (state.attachedKbFiles || []).filter((x) => x.name !== it.name);
+          state.attachedKbFiles.push({ name: it.name, content: it.content.slice(0, 2400) });
+        });
+        renderAttachedKbChips();
+        document.getElementById("sceneChatInput")?.focus();
+        showToast(`✓ 已导入 ${importedNames.length} 份本地文档至当前实例并挂载到对话输入框上方（母本未改动）`);
+      } else {
+        showToast(`✓ 已导入 ${importedNames.length} 份本地文档至当前场景实例知识库`);
+      }
+      if (refreshModal || document.getElementById("instKbModal")?.style.display === "flex") {
+        await openInstanceKnowledgeBaseModal({ selectFile: importedNames[importedNames.length - 1].name });
+      }
+    }
+    function triggerLocalKbFilePicker(attachToChat = false) {
+      _kbFilePickerAttachToChat = attachToChat;
+      const inp = document.getElementById("instKbLocalFileInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    }
+    document.getElementById("instKbLocalFileInput")?.addEventListener("change", async (ev) => {
+      const fl = ev.target.files;
+      if (fl && fl.length) {
+        await importLocalKnowledgeFiles(fl, { attachToChat: _kbFilePickerAttachToChat, refreshModal: !_kbFilePickerAttachToChat });
+      }
+    });
+    document.getElementById("btnImportLocalKbFiles")?.addEventListener("click", () => triggerLocalKbFilePicker(false));
+    document.getElementById("instKbDropZone")?.addEventListener("click", () => triggerLocalKbFilePicker(false));
+    document.getElementById("btnQuickImportKbFiles")?.addEventListener("click", () => triggerLocalKbFilePicker(true));
+
+    // Drag & Drop inside Instance Knowledge Base Modal
+    const kbModalBox = document.getElementById("instKbModalBox");
+    const kbDropZone = document.getElementById("instKbDropZone");
+    if (kbModalBox) {
+      let dragDepth = 0;
+      const setModalDropActive = (on) => {
+        kbModalBox.style.borderColor = on ? "#38bdf8" : "#a78bfa";
+        kbModalBox.style.boxShadow = on ? "0 0 0 3px rgba(56,189,248,0.28)" : "";
+        if (kbDropZone) {
+          kbDropZone.style.borderColor = on ? "#4ade80" : "rgba(56,189,248,0.42)";
+          kbDropZone.style.background = on ? "rgba(16,185,129,0.16)" : "rgba(14,165,233,0.07)";
+        }
+      };
+      kbModalBox.addEventListener("dragenter", (ev) => {
+        if (!ev.dataTransfer?.types?.includes("Files")) return;
+        ev.preventDefault();
+        dragDepth++;
+        setModalDropActive(true);
+      });
+      kbModalBox.addEventListener("dragover", (ev) => {
+        if (!ev.dataTransfer?.types?.includes("Files")) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "copy";
+      });
+      kbModalBox.addEventListener("dragleave", () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) setModalDropActive(false);
+      });
+      kbModalBox.addEventListener("drop", async (ev) => {
+        dragDepth = 0;
+        setModalDropActive(false);
+        if (!ev.dataTransfer?.files?.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        await importLocalKnowledgeFiles(ev.dataTransfer.files, { attachToChat: false, refreshModal: true });
+      });
+    }
+
+    // Direct Drag & Drop right onto the Chat Composer / Input Box
+    const chatCompWrap = document.getElementById("sceneChatComposerWrap");
+    if (chatCompWrap) {
+      let chatDragDepth = 0;
+      const chatTa = document.getElementById("sceneChatInput");
+      const setChatDropActive = (on) => {
+        chatCompWrap.style.boxShadow = on ? "0 0 0 2px rgba(56,189,248,0.55)" : "";
+        if (chatTa) chatTa.style.borderColor = on ? "#38bdf8" : "#334155";
+      };
+      chatCompWrap.addEventListener("dragenter", (ev) => {
+        if (!ev.dataTransfer?.types?.includes("Files")) return;
+        ev.preventDefault();
+        chatDragDepth++;
+        setChatDropActive(true);
+      });
+      chatCompWrap.addEventListener("dragover", (ev) => {
+        if (!ev.dataTransfer?.types?.includes("Files")) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "copy";
+      });
+      chatCompWrap.addEventListener("dragleave", () => {
+        chatDragDepth = Math.max(0, chatDragDepth - 1);
+        if (chatDragDepth === 0) setChatDropActive(false);
+      });
+      chatCompWrap.addEventListener("drop", async (ev) => {
+        chatDragDepth = 0;
+        setChatDropActive(false);
+        if (!ev.dataTransfer?.files?.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        await importLocalKnowledgeFiles(ev.dataTransfer.files, { attachToChat: true, refreshModal: false });
+      });
+    }
+
     document.getElementById("btnOpenInstanceKb")?.addEventListener("click", () => openInstanceKnowledgeBaseModal());
     document.getElementById("btnQuickNewKbDoc")?.addEventListener("click", () => openInstanceKnowledgeBaseModal({ openNewBar: true }));
     document.getElementById("btnCloseInstKb")?.addEventListener("click", () => { document.getElementById("instKbModal").style.display = "none"; });
