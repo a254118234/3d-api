@@ -296,7 +296,7 @@ def _load_template_texts_and_inherited_skills(
     dash_row: Any,
     cfg: Dict[str, Any],
 ) -> Tuple[Optional[str], str, str, str, Dict[str, str], List[Dict[str, Any]]]:
-    from app.routers.tb_energy_ngx import _default_template_markdown_files, _merged_template_text_files
+    from app.services.template_spec_service import default_template_markdown_files, merged_template_text_files
 
     is_tpl = dash_row["kind"] == "template"
     src_tpl_id = dash_row["id"] if is_tpl else (dash_row["source_template_id"] or (cfg.get("meta") or {}).get("sourceTemplateId"))
@@ -313,14 +313,14 @@ def _load_template_texts_and_inherited_skills(
         tpl_title = tpl_row["title"]
         tpl_ver = str(tpl_extra.get("templateVersion") or f"1.{tpl_row['revision']}.0")
         asset_policy = str(tpl_extra.get("assetPolicy") or (tpl_cfg.get("meta") or {}).get("assetPolicy") or "pure-glb")
-        tpl_texts = _merged_template_text_files(tpl_row["id"], tpl_row, tpl_cfg)
+        tpl_texts = merged_template_text_files(tpl_row["id"], tpl_row, tpl_cfg)
         tpl_evolved = list(tpl_extra.get("evolvedSkills") or [])
     else:
         tpl_title = dash_row["title"]
         tpl_ver = "1.0.0"
         asset_policy = str((cfg.get("ngxTopologyMeta") or {}).get("assetPolicy") or (cfg.get("meta") or {}).get("assetPolicy") or "pure-glb")
         hint = "tpl-chiller-unit" if "chiller" in dash_row["id"] else "tpl-sx5h-campus"
-        tpl_texts = _default_template_markdown_files(dash_row["title"], "", hint)
+        tpl_texts = default_template_markdown_files(dash_row["title"], "", hint)
         tpl_evolved = []
 
     inst_extra = (cfg.get("ngxTemplateMeta") if is_tpl else cfg.get("ngxTopologyMeta")) or {}
@@ -339,13 +339,19 @@ def _load_template_texts_and_inherited_skills(
     return src_tpl_id, tpl_title, tpl_ver, asset_policy, tpl_texts, merged_inherited
 
 
-def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str, Any]:
+def get_scene_skill_chat_context(
+    dashboard_id: str,
+    tenant_id: str,
+    instance_knowledge_files: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Initialize & return the full AI Chat context for a scene instance (or template preview):
     - Source template's core `SKILL.md` & `PROMPT-模板提示词.md` highlights
     - Downward-inherited `inheritedSkills[]` from parent template(s)
     - Current scene's `learnedSkills[]` accumulated during conversational co-creation
     - Bound semantic roles summary + live `effectiveSkillMarkdown` + persistent `messages[]`
+    - Accepts stateless `instance_knowledge_files` directly from the pure-frontend Copy-on-Write KB
+      (for 1:1 Java ThingsBoard decoupling), falling back to TB `SERVER_SCOPE` attributes only when omitted.
     """
     ensure_scene_chat_table()
     with get_conn() as conn:
@@ -372,16 +378,19 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
             tpl_texts.get("SKILL.md", ""),
             tpl_texts.get("PROMPT-模板提示词.md", ""),
         )
-        kb_row = conn.execute(
-            """
-            SELECT * FROM attribute_kv
-            WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'instanceKnowledgeFiles'
-            """,
-            (dashboard_id,),
-        ).fetchone()
-        inst_kb_map = extract_typed_value(kb_row) if kb_row else {}
-        if not isinstance(inst_kb_map, dict):
-            inst_kb_map = {}
+        if isinstance(instance_knowledge_files, dict):
+            inst_kb_map = instance_knowledge_files
+        else:
+            kb_row = conn.execute(
+                """
+                SELECT * FROM attribute_kv
+                WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'instanceKnowledgeFiles'
+                """,
+                (dashboard_id,),
+            ).fetchone()
+            inst_kb_map = extract_typed_value(kb_row) if kb_row else {}
+            if not isinstance(inst_kb_map, dict):
+                inst_kb_map = {}
 
         effective_md = compile_effective_skill_markdown(
             base_skill_md=tpl_texts.get("SKILL.md", ""),
@@ -750,10 +759,11 @@ async def run_scene_skill_chat_turn(
     llm_api_key: Optional[str] = None,
     llm_base_url: Optional[str] = None,
     llm_model: Optional[str] = None,
+    instance_knowledge_files: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Unified Conversational Co-Creation Turn:
-    1. Initializes context from the instance's source template `SKILL.md` + `inheritedSkills` + `learnedSkills` + `instanceKnowledgeFiles`.
+    1. Initializes context from the instance's source template `SKILL.md` + `inheritedSkills` + `learnedSkills` + stateless `instance_knowledge_files`.
     2. Understands user message in a single Chat box (domain rule teaching, context Q&A, layout change, or custom widget build).
     3. Applies valid changes cleanly (recording revision snapshots for 1-click undo) AND automatically distills
        reusable, desensitized `learnedSkills` onto the scene so they evolve continuously and inherit downward
@@ -763,7 +773,9 @@ async def run_scene_skill_chat_turn(
     if not prompt:
         raise HTTPException(status_code=400, detail="请输入对话内容")
 
-    ctx_before = get_scene_skill_chat_context(dashboard_id, tenant_id)
+    ctx_before = get_scene_skill_chat_context(
+        dashboard_id, tenant_id, instance_knowledge_files=instance_knowledge_files
+    )
     llm_cfg = resolve_tenant_llm_config(
         tenant_id=tenant_id,
         llm_provider=llm_provider,
@@ -1022,7 +1034,9 @@ async def run_scene_skill_chat_turn(
             ),
         )
 
-    updated_ctx = get_scene_skill_chat_context(dashboard_id, tenant_id)
+    updated_ctx = get_scene_skill_chat_context(
+        dashboard_id, tenant_id, instance_knowledge_files=instance_knowledge_files
+    )
     return {
         "ok": True,
         "dashboardId": dashboard_id,

@@ -370,6 +370,7 @@ async def run_scene_chat_turn_endpoint(
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
     from app.services.scene_skill_chat_service import run_scene_skill_chat_turn
+    kb_payload = req.get("instance_knowledge_files") or req.get("instanceKnowledgeFiles")
     return await run_scene_skill_chat_turn(
         dashboard_id=dashboard_id,
         tenant_id=auth.tenant_id,
@@ -380,6 +381,7 @@ async def run_scene_chat_turn_endpoint(
         llm_api_key=req.get("llm_api_key") or req.get("api_key") or None,
         llm_base_url=req.get("llm_base_url") or None,
         llm_model=req.get("default_text_model") or req.get("llm_model") or None,
+        instance_knowledge_files=kb_payload if isinstance(kb_payload, dict) else None,
     )
 
 

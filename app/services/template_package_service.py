@@ -65,6 +65,12 @@ def _build_portable_contract_fallbacks(
         clean_tpl_cfg["ngxTemplateMeta"] = {
             k: v for k, v in clean_tpl_cfg["ngxTemplateMeta"].items() if k != "textFiles"
         }
+    sc3d_clean = copy.deepcopy(clean_tpl_cfg.get("scene3d") or {})
+    if isinstance(sc3d_clean, dict):
+        sc3d_clean["spatialProxies"] = []
+        for sc_item in sc3d_clean.get("scenes") or []:
+            if isinstance(sc_item, dict):
+                sc_item["spatialProxies"] = []
 
     return {
         "template.json": json.dumps(
@@ -73,8 +79,9 @@ def _build_portable_contract_fallbacks(
                 "meta": clean_tpl_cfg.get("meta", {}),
                 "interfaces": interfaces,
                 "runtime": clean_tpl_cfg.get("runtime", {}),
-                "scene3d": clean_tpl_cfg.get("scene3d", {}),
+                "scene3d": sc3d_clean,
                 "widgets": widgets,
+                "objectBindings": clean_tpl_cfg.get("objectBindings", []),
                 "ngxTemplateMeta": clean_tpl_cfg.get("ngxTemplateMeta", {}),
             },
             ensure_ascii=False,
@@ -142,7 +149,7 @@ def export_template_package_zip(
     Package a scene template into a standard `.zip` archive with `manifest.json` per-file `sha256` locks.
     Aligns with `docs/template-package-spec.md`.
     """
-    from app.routers.tb_energy_ngx import _merged_template_text_files, _resolve_catalog_scene_glb_path
+    from app.services.template_spec_service import merged_template_text_files, resolve_catalog_scene_glb_path
     from scripts.twin_asset_cli import inspect_any_asset
 
     with get_conn() as conn:
@@ -167,7 +174,7 @@ def export_template_package_zip(
     if asset_policy not in {"pure-glb", "hybrid-3dgs-glb"}:
         asset_policy = "pure-glb"
 
-    merged_texts = _merged_template_text_files(template_id, row, cfg)
+    merged_texts = merged_template_text_files(template_id, row, cfg)
     merged_texts.pop("manifest.json", None)
 
     fallbacks = _build_portable_contract_fallbacks(template_id, row["title"], cfg, style_pack, asset_policy)
@@ -213,7 +220,7 @@ def export_template_package_zip(
     lead_sc = scenes[0] if scenes else {}
     glb_fname = str(extra.get("glbFileName") or Path(str(lead_sc.get("modelUrl") or "/models/tianjiao.glb")).name or "tianjiao.glb")
     if include_model:
-        fp, _ = _resolve_catalog_scene_glb_path(lead_sc.get("id") or lead_sc.get("modelUrl") or glb_fname)
+        fp, _ = resolve_catalog_scene_glb_path(lead_sc.get("id") or lead_sc.get("modelUrl") or glb_fname)
         if fp.is_file():
             model_bytes = fp.read_bytes()
             binary_entries[f"models/{fp.name}"] = model_bytes

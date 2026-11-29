@@ -450,9 +450,12 @@ async def post_openai_chat_completion(
         "messages": messages,
     }
     m_low = model.lower()
-    use_low_effort = ("deepseek" in provider.lower() or "deepseek" in base_url.lower()) and ("flash" in m_low or "reasoner" in m_low or "v4" in m_low)
-    if use_low_effort:
-        body["reasoning_effort"] = "low"
+    is_deepseek = "deepseek" in provider.lower() or "deepseek" in base_url.lower()
+    if is_deepseek and ("flash" in m_low or "v4" in m_low):
+        # Prevent DeepSeek-V4.1-Flash from burning all max_tokens on thinking trace during structured JSON codegen
+        body["thinking"] = {"type": "disabled"}
+    elif is_deepseek and "reasoner" in m_low:
+        body["max_tokens"] = max(max_tokens, 8192)
 
     t0 = _time.perf_counter()
     # Bypass broken local proxy env vars (e.g. closed 127.0.0.1:7890) automatically
@@ -473,8 +476,8 @@ async def post_openai_chat_completion(
         try:
             async with httpx.AsyncClient(timeout=timeout_sec, trust_env=use_env_proxy) as client:
                 resp = await client.post(url, headers=headers, json=body)
-                if resp.status_code == 400 and "reasoning_effort" in body:
-                    fallback_body = {k: v for k, v in body.items() if k != "reasoning_effort"}
+                if resp.status_code == 400 and ("thinking" in body or "reasoning_effort" in body):
+                    fallback_body = {k: v for k, v in body.items() if k not in {"thinking", "reasoning_effort"}}
                     resp = await client.post(url, headers=headers, json=fallback_body)
                 resp.raise_for_status()
                 data = resp.json()

@@ -37,8 +37,8 @@ CHILLER_VFS_PACK_DIR = _NGX_REPO_DIR / "apps" / "web" / "public" / "template-pac
 
 
 def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -> Dict[str, str]:
-    from app.routers.tb_energy_ngx import _default_template_markdown_files
     from app.services.scene_skill_chat_service import get_scene_skill_chat_context
+    from app.services.template_spec_service import default_template_markdown_files
 
     title = str((cfg.get("meta") or {}).get("name") or dashboard_id)
     desc = str((cfg.get("meta") or {}).get("description") or "")
@@ -46,7 +46,7 @@ def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -
         "tianjiao" in str(s.get("modelUrl") or "") for s in cfg.get("scene3d", {}).get("scenes", [])
     )
     tpl_hint = "tpl-chiller-unit" if is_chiller else "tpl-sx5h-campus"
-    files = dict(_default_template_markdown_files(title, desc, tpl_hint))
+    files = dict(default_template_markdown_files(title, desc, tpl_hint))
     saved_texts = dict((cfg.get("ngxTemplateMeta") or {}).get("textFiles") or {})
     files.update(saved_texts)
     try:

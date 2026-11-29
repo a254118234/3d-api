@@ -811,13 +811,48 @@ def trigger_scene_templates_disk_sync(
     payload: Dict[str, Any] = Body(default={}),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
-    from app.services.template_disk_sync_service import sync_all_templates
+    from app.services.template_disk_sync_service import sync_all_instances, sync_all_templates
 
+    scope = str(payload.get("scope") or "templates")
+    mode = str(payload.get("mode") or "bidirectional")
+    prefer = str(payload.get("prefer") or "safe")
+    if scope == "instances":
+        return sync_all_instances(
+            mode=mode,
+            tenant_id=auth.tenant_id,
+            instance_id=payload.get("instanceId") or payload.get("templateId") or None,
+            prefer=prefer,
+            actor=auth.actor,
+        )
+    if scope == "all":
+        tpl_res = sync_all_templates(
+            mode=mode,
+            tenant_id=auth.tenant_id,
+            template_id=payload.get("templateId") or None,
+            prefer=prefer,
+            actor=auth.actor,
+        )
+        inst_res = sync_all_instances(
+            mode=mode,
+            tenant_id=auth.tenant_id,
+            instance_id=payload.get("instanceId") or None,
+            prefer=prefer,
+            actor=auth.actor,
+        )
+        return {
+            "ok": True,
+            "scope": "all",
+            "mode": mode,
+            "prefer": prefer,
+            "conflictCount": int(tpl_res.get("conflictCount", 0)) + int(inst_res.get("conflictCount", 0)),
+            "templates": tpl_res,
+            "instances": inst_res,
+        }
     return sync_all_templates(
-        mode=str(payload.get("mode") or "bidirectional"),
+        mode=mode,
         tenant_id=auth.tenant_id,
         template_id=payload.get("templateId") or None,
-        prefer=str(payload.get("prefer") or "newer"),
+        prefer=prefer,
         actor=auth.actor,
     )
 
@@ -967,7 +1002,10 @@ def delete_scene_template(template_id: str, auth: AuthContext = Depends(require_
         )
     if cur.rowcount == 0:
         raise HTTPException(status_code=404, detail=f"Scene template '{template_id}' not found")
-    return {"ok": True, "deleted": template_id}
+    from app.services.template_disk_sync_service import safe_archive_deleted_template_on_disk
+
+    archived_to = safe_archive_deleted_template_on_disk(template_id)
+    return {"ok": True, "deleted": template_id, "archivedDiskDir": archived_to}
 
 
 def _build_runtime_contract_files(template_id: str, row: Any, cfg: Dict[str, Any]) -> Dict[str, str]:
@@ -1118,17 +1156,9 @@ def _build_runtime_contract_files(template_id: str, row: Any, cfg: Dict[str, Any
 
 
 def _merged_template_text_files(template_id: str, row: Any, cfg: Dict[str, Any]) -> Dict[str, str]:
-    defaults = _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", ""), template_id)
-    runtime_contracts = _build_runtime_contract_files(template_id, row, cfg)
-    saved = dict((cfg.get("ngxTemplateMeta") or {}).get("textFiles") or {})
-    merged = dict(defaults)
-    for k, v in runtime_contracts.items():
-        merged.setdefault(k, v)
-    for k, v in saved.items():
-        if k in {"SKILL.md", "PROMPT-模板提示词.md", "GOVERNANCE-权限与开发边界.md"} and k in defaults and "v3.0" not in str(v):
-            continue
-        merged[k] = v
-    return merged
+    from app.services.template_spec_service import merged_template_text_files
+
+    return merged_template_text_files(template_id, row, cfg)
 
 
 @router.get("/energy/scene-templates/{template_id}/files")

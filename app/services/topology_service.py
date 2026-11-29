@@ -934,8 +934,8 @@ def promote_instance_to_template(
        directly into the new template's `ngxTemplateMeta.evolvedSkills`, `SKILL.md`, and `PROMPT-模板提示词.md`
        so downstream derived instances automatically inherit all evolved domain knowledge!
     """
-    from app.routers.tb_energy_ngx import _default_template_markdown_files, _merged_template_text_files
     from app.services.scene_skill_chat_service import compile_template_inherited_skill_files
+    from app.services.template_spec_service import default_template_markdown_files, merged_template_text_files
 
     ts = now_ms()
     with get_conn() as conn:
@@ -967,11 +967,11 @@ def promote_instance_to_template(
 
         if parent_tpl_row:
             parent_tpl_cfg = json.loads(parent_tpl_row["configuration"] or "{}")
-            parent_texts = _merged_template_text_files(parent_tpl_row["id"], parent_tpl_row, parent_tpl_cfg)
+            parent_texts = merged_template_text_files(parent_tpl_row["id"], parent_tpl_row, parent_tpl_cfg)
             parent_evolved = list((parent_tpl_cfg.get("ngxTemplateMeta") or {}).get("evolvedSkills") or [])
         else:
             hint = "tpl-chiller-unit" if "chiller" in str(src_tpl_id or dashboard_id) else "tpl-sx5h-campus"
-            parent_texts = _default_template_markdown_files(title.strip(), description or "", hint)
+            parent_texts = default_template_markdown_files(title.strip(), description or "", hint)
             parent_evolved = []
 
         inherited_from_inst = parent_evolved + list(inst_extra.get("inheritedSkills") or [])
@@ -1084,6 +1084,9 @@ def promote_instance_to_template(
                 ),
             )
 
+    from app.services.template_disk_sync_service import safe_auto_export_template
+
+    safe_auto_export_template(tpl_id, tenant_id)
     return {
         "template_id": tpl_id,
         "title": title.strip(),

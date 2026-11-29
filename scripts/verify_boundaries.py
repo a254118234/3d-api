@@ -284,9 +284,147 @@ def verify_db_and_api_boundaries() -> None:
     print("  [OK] SQLite baseline, GLB Inspector, Visual Object-Bindings, Zero-Pin & RBAC/L1/L2 guardrails verified")
 
 
+def verify_layered_imports_and_seed_hygiene() -> None:
+    import sqlite3
+
+    # 1. Enforce strict one-way layered architecture: `app/services/` must NEVER import `app.routers`
+    services_dir = ROOT_DIR / "app" / "services"
+    for py_file in sorted(services_dir.glob("*.py")):
+        src = py_file.read_text(encoding="utf-8")
+        if re.search(r"^\s*(?:from|import)\s+app\.routers\b", src, flags=re.M):
+            _fail(f"Reverse layered dependency forbidden: {py_file.name} imports app.routers")
+
+    # 2. Enforce zero plaintext API keys, up-to-date schema, and zero orphan overrides in tracked `tb_mock.seed.db`
+    seed_db_path = ROOT_DIR / "data" / "tb_mock.seed.db"
+    if seed_db_path.is_file():
+        sconn = sqlite3.connect(str(seed_db_path))
+        sconn.row_factory = sqlite3.Row
+        try:
+            tables = {r[0] for r in sconn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "scene_chat_message" not in tables:
+                _fail("tb_mock.seed.db is missing required table 'scene_chat_message'")
+            for trow in sconn.execute("SELECT id, additional_info FROM tenant").fetchall():
+                raw_info = trow["additional_info"] or ""
+                if "sk-" in raw_info:
+                    _fail(f"Secret leak in tb_mock.seed.db tenant '{trow['id']}' additional_info")
+                parsed_info = json.loads(raw_info or "{}")
+                if (parsed_info.get("settings") or {}).get("llm_api_key"):
+                    _fail(f"Non-empty llm_api_key in tb_mock.seed.db tenant '{trow['id']}'")
+            secret_attrs = sconn.execute(
+                "SELECT entity_id, attribute_key, str_v, json_v FROM attribute_kv WHERE attribute_key IN ('llm_api_key', 'api_key') OR coalesce(str_v, '') LIKE '%sk-%'"
+            ).fetchall()
+            for srow in secret_attrs:
+                if (srow["str_v"] or "").strip() or "sk-" in (srow["json_v"] or ""):
+                    _fail(f"Secret leak in tb_mock.seed.db attribute_kv: {dict(srow)}")
+            orphan_ovs = sconn.execute(
+                "SELECT id, dashboard_id FROM dashboard_code_override WHERE dashboard_id NOT IN (SELECT id FROM dashboard)"
+            ).fetchall()
+            if orphan_ovs:
+                _fail(f"Orphan dashboard_code_override rows in tb_mock.seed.db: {[dict(r) for r in orphan_ovs]}")
+        finally:
+            sconn.close()
+
+    print("  [OK] One-way Service layer imports & zero-secret clean seed DB verified")
+
+
+def verify_three_way_bidirectional_sync() -> None:
+    import time as _time
+    from app.services.template_disk_sync_service import (
+        export_template_to_disk,
+        sync_all_instances,
+        sync_all_templates,
+    )
+    from app.services.template_package_service import compute_template_upgrade_status
+
+    packs_dir = _AUDIT_TMP_DIR / "test_template_packs"
+    inst_dir = _AUDIT_TMP_DIR / "test_instance_packs"
+    backups_dir = _AUDIT_TMP_DIR / "test_sync_backups"
+    os.environ["SYNC_BACKUPS_DIR"] = str(backups_dir)
+
+    # 1. Materialize DB -> Disk baseline (`manifest.json` 3-way lock)
+    exp = export_template_to_disk("tpl-chiller-unit", packs_root=packs_dir)
+    assert exp["writtenCount"] > 0 and (packs_dir / "tpl-chiller-unit" / "manifest.json").is_file()
+
+    # 2. Disk-only edit (`SKILL.md` + `overrides/DevSyncProbeCard.js`) -> fast-forward Disk -> DB, bumps revision & triggers instance upgrade notice
+    skill_fp = packs_dir / "tpl-chiller-unit" / "SKILL.md"
+    orig_skill = skill_fp.read_text(encoding="utf-8")
+    skill_fp.write_text(orig_skill + "\n<!-- dev-local-sync-marker -->\n", encoding="utf-8")
+    ov_fp = packs_dir / "tpl-chiller-unit" / "overrides" / "DevSyncProbeCard.js"
+    ov_fp.parent.mkdir(parents=True, exist_ok=True)
+    ov_fp.write_text("export function render(ctx) { return '<div>sync-probe-v1</div>'; }\n", encoding="utf-8")
+
+    with get_conn() as conn:
+        rev_before = int(conn.execute("SELECT revision FROM dashboard WHERE id = 'tpl-chiller-unit'").fetchone()["revision"])
+
+    r_pull = sync_all_templates(mode="bidirectional", template_id="tpl-chiller-unit", prefer="safe", packs_root=packs_dir)
+    item_pull = r_pull["results"][0]
+    assert item_pull["action"] == "synced" and "SKILL.md" in item_pull["pulledToDbFiles"], item_pull
+    assert "overrides/DevSyncProbeCard.js" in item_pull["pulledToDbFiles"], item_pull
+    assert item_pull["revision"] == rev_before + 1, item_pull
+
+    with get_conn() as conn:
+        inst_row = conn.execute("SELECT * FROM dashboard WHERE id = 'inst-sx5h-chiller'").fetchone()
+        upg = compute_template_upgrade_status(conn, inst_row, "tenant-001")
+        assert upg["updateAvailable"] is True, upg
+
+    # 3. Simulate `git checkout` resetting disk `mtime` to future while ONLY DB changed -> DB must NOT be overwritten!
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = 'tpl-chiller-unit'").fetchone()
+        cfg = json.loads(row["configuration"])
+        cfg["ngxTemplateMeta"]["textFiles"]["requirements.md"] = cfg["ngxTemplateMeta"]["textFiles"].get("requirements.md", "") + "\n<!-- db-ahead-marker -->\n"
+        conn.execute(
+            "UPDATE dashboard SET revision = revision + 1, configuration = ?, updated_time = ? WHERE id = 'tpl-chiller-unit'",
+            (json.dumps(cfg, ensure_ascii=False), int(_time.time() * 1000)),
+        )
+    req_fp = packs_dir / "tpl-chiller-unit" / "requirements.md"
+    future_ts = _time.time() + 3600
+    os.utime(req_fp, (future_ts, future_ts))
+
+    r_push = sync_all_templates(mode="bidirectional", template_id="tpl-chiller-unit", prefer="safe", packs_root=packs_dir)
+    item_push = r_push["results"][0]
+    assert "requirements.md" in item_push["writtenToDiskFiles"] and item_push["pulledToDbCount"] == 0, item_push
+    assert "<!-- db-ahead-marker -->" in req_fp.read_text(encoding="utf-8")
+
+    # 4. True 2-sided concurrent edit -> `prefer='safe'` holds conflict without overwriting either side AND creates dual `.db.bak` + `.disk.bak`
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = 'tpl-chiller-unit'").fetchone()
+        cfg = json.loads(row["configuration"])
+        cfg["ngxTemplateMeta"]["textFiles"]["SKILL.md"] = orig_skill + "\n<!-- db-concurrent-edit -->\n"
+        conn.execute(
+            "UPDATE dashboard SET revision = revision + 1, configuration = ? WHERE id = 'tpl-chiller-unit'",
+            (json.dumps(cfg, ensure_ascii=False),),
+        )
+    skill_fp.write_text(orig_skill + "\n<!-- disk-concurrent-edit -->\n", encoding="utf-8")
+
+    r_conf = sync_all_templates(mode="bidirectional", template_id="tpl-chiller-unit", prefer="safe", packs_root=packs_dir)
+    item_conf = r_conf["results"][0]
+    assert item_conf["action"] == "conflict_held" and item_conf["conflictCount"] == 1, item_conf
+    assert "<!-- disk-concurrent-edit -->" in skill_fp.read_text(encoding="utf-8")
+    b_dir = Path(item_conf["backupDir"])
+    assert (b_dir / "SKILL.md.db.bak").is_file() and (b_dir / "SKILL.md.disk.bak").is_file()
+
+    # Resolve conflict explicitly with `prefer='db'` and restore clean state
+    with get_conn() as conn:
+        conn.execute("DELETE FROM dashboard_code_override WHERE dashboard_id = 'tpl-chiller-unit' AND file_path = 'overrides/DevSyncProbeCard.js'")
+        row = conn.execute("SELECT * FROM dashboard WHERE id = 'tpl-chiller-unit'").fetchone()
+        cfg = json.loads(row["configuration"])
+        cfg["ngxTemplateMeta"]["textFiles"]["SKILL.md"] = orig_skill
+        conn.execute("UPDATE dashboard SET revision = 1, configuration = ? WHERE id = 'tpl-chiller-unit'", (json.dumps(cfg, ensure_ascii=False),))
+    ov_fp.unlink(missing_ok=True)
+    sync_all_templates(mode="bidirectional", template_id="tpl-chiller-unit", prefer="db", packs_root=packs_dir)
+
+    # 5. Verify L2 Instance Pack round-trip (`instance.json` + `overrides/*.js` + `knowledge/*`)
+    r_inst = sync_all_instances(mode="bidirectional", instance_id="inst-sx5h-chiller", prefer="safe", packs_root=inst_dir)
+    assert r_inst["syncedCount"] == 1 and (inst_dir / "inst-sx5h-chiller" / "instance.json").is_file()
+
+    print("  [OK] 3-Way SHA-256 lossless bidirectional sync (L1 templates + L2 instances + conflict backup) verified")
+
+
 if __name__ == "__main__":
     print("=== Running 3D Digital Twin Architecture & Boundary Audit ===")
     verify_handover_docs_and_hygiene()
+    verify_layered_imports_and_seed_hygiene()
     verify_frontend_js_and_redlines()
     verify_db_and_api_boundaries()
+    verify_three_way_bidirectional_sync()
     print("=== ALL ARCHITECTURAL & PERMISSION BOUNDARIES VERIFIED ===")

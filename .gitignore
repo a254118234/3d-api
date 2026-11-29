@@ -6,8 +6,10 @@ app/static/splats/
 __pycache__/
 **/__pycache__/
 data/tb_mock.db
-data/tb_mock.db-shm
-data/tb_mock.db-wal
+data/*.db-shm
+data/*.db-wal
+data/sync_backups/
+data/instance-packs/
 data/object_store/*
 !data/object_store/custom_models.json
 !data/object_store/*.asset-manifest.json

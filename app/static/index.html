@@ -767,6 +767,7 @@
             <p>所有模板仅定义「区域槽位 + 语义角色契约（Interfaces）」，不含任何具体设备 ID；支持高清三维缩略图预览与平台纯 GLB 模型上传入库。</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button id="btnDiskSyncAll" class="btn-ghost" style="padding:8px 14px;font-weight:600;white-space:nowrap;border-color:rgba(56,189,248,0.45);color:#7dd3fc;" title="基于 manifest.json 三路 SHA-256 基线在数据库与本地目录之间执行无损双向同步（冲突自动双份备份挂起）">🔄 双向同步本地文件</button>
             <button id="btnImportTemplateZip" class="btn-green" style="padding:8px 14px;font-weight:600;white-space:nowrap;" title="导入带 manifest.json sha256 哈希锁校验的标准 .zip 模板包">📦 导入模板包 (.zip)</button>
             <input type="file" id="importTplZipInput" accept=".zip" style="display:none;" />
             <button id="btnTplViewUploadGlb" class="btn-primary" style="padding:8px 14px;font-weight:600;white-space:nowrap;">⬆ 上传 3D 模型 (.glb)</button>
@@ -5529,9 +5530,10 @@
       }
       if (btn) { btn.disabled = true; btn.textContent = "思考中..."; }
       try {
+        const instKbPayload = (state.instKbMapByDash && state.instKbMapByDash[state.dashboardId]) || {};
         const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/turn`, {
           method: "POST",
-          body: JSON.stringify({ message: composedMessage, auto_apply: true }),
+          body: JSON.stringify({ message: composedMessage, auto_apply: true, instance_knowledge_files: instKbPayload }),
         });
         state.sceneChatCtx = res.context;
         renderSceneChatContextAndMessages();
@@ -6650,6 +6652,33 @@
       }
     }
 
+    async function handleBidirectionalDiskSync(preferMode = "safe") {
+      const btn = document.getElementById("btnDiskSyncAll");
+      if (btn) { btn.disabled = true; btn.textContent = "同步比对中..."; }
+      try {
+        const res = await api("/api/energy/scene-templates/disk-sync", {
+          method: "POST",
+          body: JSON.stringify({ scope: "all", mode: "bidirectional", prefer: preferMode }),
+        });
+        const tplItems = res.templates?.results || [];
+        const instItems = res.instances?.results || [];
+        const pushed = [...tplItems, ...instItems].reduce((acc, r) => acc + (r.writtenToDiskCount || r.writtenCount || 0), 0);
+        const pulled = [...tplItems, ...instItems].reduce((acc, r) => acc + (r.pulledToDbCount || r.updatedCount || 0), 0);
+        const conflicts = Number(res.conflictCount || 0);
+        await refreshTenantData();
+        renderTemplatesView();
+        if (conflicts > 0) {
+          showToast(`⚠ 已同步无冲突变更（写盘 ${pushed} 项 / 拉取入库 ${pulled} 项）；检测到 ${conflicts} 份双端并发修改文件已自动双份备份并安全挂起，零数据丢失！`, true);
+        } else {
+          showToast(`✓ 三路 SHA-256 无损双向同步完成（母本 ${tplItems.length} 套 + 实例 ${instItems.length} 套 · 写盘 ${pushed} 项 / 拉取入库 ${pulled} 项）`);
+        }
+      } catch (err) {
+        showToast(`双向同步执行失败：${err.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔄 双向同步本地文件"; }
+      }
+    }
+
     let _pendingSyncTopologyId = null;
 
     async function refreshInstanceTemplateSyncBadge() {
@@ -7715,6 +7744,7 @@
       }
     };
 
+    document.getElementById("btnDiskSyncAll")?.addEventListener("click", () => handleBidirectionalDiskSync("safe"));
     document.getElementById("btnImportTemplateZip")?.addEventListener("click", () => {
       const inp = document.getElementById("importTplZipInput");
       if (inp) { inp.value = ""; inp.click(); }

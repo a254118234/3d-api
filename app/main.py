@@ -32,7 +32,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         from app.services.template_disk_sync_service import sync_all_templates
 
         try:
-            sync_all_templates(mode="bidirectional")
+            sync_all_templates(mode="bidirectional", prefer="safe")
         except Exception:
             pass
     if os.environ.get("DISABLE_SIMULATOR") != "1":
