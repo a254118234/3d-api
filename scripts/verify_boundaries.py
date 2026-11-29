@@ -6,9 +6,11 @@ Run before every commit (automatically invoked by .git/hooks/pre-commit):
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,12 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WORKSPACE_DIR = ROOT_DIR.parent
 sys.path.insert(0, str(ROOT_DIR))
+
+# Run boundary audit against an isolated temporary SQLite DB so it never collides with live 8090 uvicorn
+_AUDIT_TMP_DIR = Path(tempfile.mkdtemp(prefix="twin_boundary_audit_"))
+atexit.register(lambda: shutil.rmtree(_AUDIT_TMP_DIR, ignore_errors=True))
+os.environ.setdefault("TB_MOCK_DB_PATH", str(_AUDIT_TMP_DIR / "boundary_audit.db"))
+os.environ.setdefault("DISABLE_SIMULATOR", "1")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.db import get_conn, init_db, seed_db  # noqa: E402
@@ -38,6 +46,7 @@ def verify_handover_docs_and_hygiene() -> None:
         ROOT_DIR / "scripts" / "install_git_hooks.sh",
         ROOT_DIR / "scripts" / "twin_asset_cli.py",
         ROOT_DIR / "app" / "services" / "template_package_service.py",
+        ROOT_DIR / "app" / "services" / "scene_skill_chat_service.py",
     ]
     for p in required_docs:
         if not p.is_file() or p.stat().st_size < 300:
@@ -91,6 +100,8 @@ def verify_frontend_js_and_redlines() -> None:
         "handleImportTemplateZipFile",
         "openTemplateSyncModal",
         "refreshInstanceTemplateSyncBadge",
+        "sendSceneChatMessage",
+        "renderSceneChatContextAndMessages",
     ):
         if token not in html:
             _fail(f"index.html missing core 3D feature token: {token}")

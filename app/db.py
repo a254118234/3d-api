@@ -293,6 +293,21 @@ CREATE TABLE IF NOT EXISTS tenant_widget_library (
 
 CREATE INDEX IF NOT EXISTS idx_code_override_dash ON dashboard_code_override (dashboard_id, updated_time DESC);
 CREATE INDEX IF NOT EXISTS idx_code_rev_dash ON dashboard_code_revision (dashboard_id, file_path, revision DESC);
+
+-- 6. Conversational Scene Co-Creation Chat & Skill Evolution Layer
+CREATE TABLE IF NOT EXISTS scene_chat_message (
+    id TEXT PRIMARY KEY,
+    dashboard_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+    content TEXT NOT NULL,
+    action_json TEXT DEFAULT '{}',
+    skill_delta_json TEXT DEFAULT '{}',
+    created_time INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_scene_chat_dash_time
+    ON scene_chat_message (dashboard_id, created_time ASC);
 """
 
 

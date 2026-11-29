@@ -928,9 +928,15 @@ def promote_instance_to_template(
     actor: str,
 ) -> Dict[str, Any]:
     """
-    Reverse Flywheel: Strip all customer/site/device IDs from a customized instance
-    and save as a reusable readonly Baseline Template.
+    Reverse Flywheel with Downward Skill Inheritance:
+    1. Strip all customer/site/device IDs from a customized instance.
+    2. Desensitize & compile all accumulated `inheritedSkills + learnedSkills` (plus 3D bindings & L2 micro-widgets)
+       directly into the new template's `ngxTemplateMeta.evolvedSkills`, `SKILL.md`, and `PROMPT-模板提示词.md`
+       so downstream derived instances automatically inherit all evolved domain knowledge!
     """
+    from app.routers.tb_energy_ngx import _default_template_markdown_files, _merged_template_text_files
+    from app.services.scene_skill_chat_service import compile_template_inherited_skill_files
+
     ts = now_ms()
     with get_conn() as conn:
         row = conn.execute(
@@ -940,16 +946,65 @@ def promote_instance_to_template(
         if not row:
             raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
 
-        cfg = copy.deepcopy(json.loads(row["configuration"]))
+        overrides = conn.execute(
+            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
+            (dashboard_id, tenant_id),
+        ).fetchall()
+
+        raw_cfg = json.loads(row["configuration"])
+        cfg = copy.deepcopy(raw_cfg)
+        inst_extra = dict(raw_cfg.get("ngxTopologyMeta") or {})
+        obj_bindings = copy.deepcopy(raw_cfg.get("objectBindings") or [])
         tpl_id = f"dash-tpl-{uuid.uuid4().hex[:8]}"
 
+        src_tpl_id = row["source_template_id"] or (raw_cfg.get("meta") or {}).get("sourceTemplateId")
+        parent_tpl_row = None
+        if src_tpl_id:
+            parent_tpl_row = conn.execute(
+                "SELECT * FROM dashboard WHERE id = ? AND tenant_id = ? AND kind = 'template'",
+                (src_tpl_id, tenant_id),
+            ).fetchone()
+
+        if parent_tpl_row:
+            parent_tpl_cfg = json.loads(parent_tpl_row["configuration"] or "{}")
+            parent_texts = _merged_template_text_files(parent_tpl_row["id"], parent_tpl_row, parent_tpl_cfg)
+            parent_evolved = list((parent_tpl_cfg.get("ngxTemplateMeta") or {}).get("evolvedSkills") or [])
+        else:
+            hint = "tpl-chiller-unit" if "chiller" in str(src_tpl_id or dashboard_id) else "tpl-sx5h-campus"
+            parent_texts = _default_template_markdown_files(title.strip(), description or "", hint)
+            parent_evolved = []
+
+        inherited_from_inst = parent_evolved + list(inst_extra.get("inheritedSkills") or [])
+        learned_on_inst = list(inst_extra.get("learnedSkills") or [])
+
+        scenes_list = (cfg.get("scene3d") or {}).get("scenes") or []
+        lead_hvs = list((scenes_list[0].get("hitVolumes") if scenes_list else None) or [])
+
+        merged_evolved_skills, evolved_text_files = compile_template_inherited_skill_files(
+            parent_text_files=parent_texts,
+            new_tpl_title=title.strip(),
+            source_instance_id=dashboard_id,
+            source_instance_title=row["title"],
+            inherited_skills=inherited_from_inst,
+            learned_skills=learned_on_inst,
+            object_bindings=obj_bindings,
+            hit_volumes=lead_hvs,
+            l2_overrides=[dict(o) for o in overrides],
+        )
+
         prev_policy = str(
-            (cfg.get("ngxTopologyMeta") or {}).get("assetPolicy")
+            inst_extra.get("assetPolicy")
             or (cfg.get("meta") or {}).get("assetPolicy")
             or "pure-glb"
         )
         if prev_policy not in {"pure-glb", "hybrid-3dgs-glb"}:
             prev_policy = "pure-glb"
+
+        style_pack = str(inst_extra.get("stylePack") or "hvac-hud-v1@1.0.0")
+        lead_murl = str((scenes_list[0].get("modelUrl") if scenes_list else "") or "/models/tianjiao.glb")
+        glb_fname = Path(lead_murl).name or "tianjiao.glb"
+
+        cfg.pop("ngxTopologyMeta", None)
         cfg["meta"] = {
             "id": tpl_id,
             "name": title.strip(),
@@ -957,11 +1012,26 @@ def promote_instance_to_template(
             "assetPolicy": prev_policy,
             "readonly": True,
             "revision": 1,
-            "sourceTemplateId": row["source_template_id"] or dashboard_id,
-            "description": (description or "").strip() or f"由实例「{row['title']}」脱敏沉淀的可复用基线模板",
-            "tags": ["promoted-template"],
+            "sourceTemplateId": src_tpl_id or dashboard_id,
+            "description": (description or "").strip()
+            or f"由实例「{row['title']}」脱敏沉淀的可复用母本（含 {len(merged_evolved_skills)} 项演进场景 Skills）",
+            "tags": ["promoted-template", "skill-evolved"],
         }
-        cfg.setdefault("ngxTemplateMeta", {})["assetPolicy"] = prev_policy
+        ngx_tpl_meta = {
+            "templateVersion": "1.0.0",
+            "assetPolicy": prev_policy,
+            "stylePack": style_pack,
+            "packId": style_pack.split("@")[0],
+            "packVersion": style_pack.split("@")[1] if "@" in style_pack else "1.0.0",
+            "hasModel": True,
+            "glbObjectKey": f"scene-template/{tenant_id}/{tpl_id}/{glb_fname}",
+            "glbFileName": glb_fname,
+            "evolvedSkills": merged_evolved_skills,
+            "textFiles": {
+                k: v for k, v in evolved_text_files.items() if k not in {"manifest.json", "template.json"}
+            },
+        }
+        cfg["ngxTemplateMeta"] = ngx_tpl_meta
         cfg["scope"] = {"siteId": None, "siteName": None, "rootAssetId": None, "regionLabel": "全区总览"}
         cfg.setdefault("dataSources", {})
         cfg["dataSources"]["realBindings"] = []
@@ -981,6 +1051,9 @@ def promote_instance_to_template(
                     hv["targetDashboardId"] = None
 
         validated = DashboardConfig.model_validate(cfg).model_dump()
+        validated["ngxTemplateMeta"] = ngx_tpl_meta
+        if obj_bindings:
+            validated["objectBindings"] = obj_bindings
 
         conn.execute(
             """
@@ -990,10 +1063,6 @@ def promote_instance_to_template(
             (tpl_id, tenant_id, title.strip(), dashboard_id, json.dumps(validated, ensure_ascii=False), ts),
         )
 
-        overrides = conn.execute(
-            "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
-            (dashboard_id, tenant_id),
-        ).fetchall()
         for ov in overrides:
             conn.execute(
                 """
@@ -1021,6 +1090,7 @@ def promote_instance_to_template(
         "source_instance_id": dashboard_id,
         "copied_widget_count": len(validated.get("widgets", [])),
         "copied_l2_plugin_count": len(overrides),
+        "inherited_skill_count": len(merged_evolved_skills),
         "readonly": True,
     }
 

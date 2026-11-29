@@ -499,6 +499,14 @@ def import_template_package_zip(
             else str(manifest.get("glbFileName") or (tpl_json.get("ngxTemplateMeta") or {}).get("glbFileName") or "tianjiao.glb")
         )
 
+        evolved_from_pkg = list((tpl_json.get("ngxTemplateMeta") or {}).get("evolvedSkills") or [])
+        if not evolved_from_pkg and "SCENE-EVOLVED-SKILLS.json" in text_files:
+            try:
+                parsed_sk = json.loads(text_files["SCENE-EVOLVED-SKILLS.json"])
+                if isinstance(parsed_sk, list):
+                    evolved_from_pkg = parsed_sk
+            except Exception:
+                pass
         ngx_tpl_meta = {
             "templateVersion": final_ver,
             "assetPolicy": asset_policy,
@@ -508,6 +516,7 @@ def import_template_package_zip(
             "glbObjectKey": f"scene-template/{tenant_id}/{final_tpl_id}/{glb_fname}",
             "glbFileName": glb_fname,
             "hasModel": True,
+            "evolvedSkills": evolved_from_pkg,
             "textFiles": text_files,
         }
         new_cfg: Dict[str, Any] = {
@@ -898,6 +907,8 @@ def sync_instance_with_source_template(
         inst_extra = inst_cfg.setdefault("ngxTopologyMeta", {})
         inst_extra["sourceTemplateRevision"] = latest_rev
         inst_extra["templateVersion"] = latest_ver
+        if tpl_extra.get("evolvedSkills"):
+            inst_extra["inheritedSkills"] = copy.deepcopy(list(tpl_extra["evolvedSkills"]))
         if tpl_extra.get("stylePack"):
             inst_extra["stylePack"] = tpl_extra["stylePack"]
             inst_extra["packId"] = tpl_extra["stylePack"].split("@")[0]

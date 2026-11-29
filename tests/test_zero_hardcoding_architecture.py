@@ -765,4 +765,117 @@ def test_template_package_zip_sha256_lock_and_lossless_instance_upgrade(client: 
     assert "inst-only-custom-card" in rb_w_ids
 
 
+def test_template_skill_chat_co_creation_evolution_and_downward_inheritance(client: TestClient):
+    """
+    Validate the full 4-stage Skill-Driven Chat Co-Creation Flywheel:
+    1. Derive Gen-1 instance from `tpl-chiller-unit` -> `GET /chat/context` initializes from template `SKILL.md`
+       and bound semantic roles (`heat_pump_units: 9`).
+    2. Conversational business iteration in a single Chat box (`POST /chat/turn`):
+       - Turn A: Teach a domain threshold rule ("记住：本院冬季板换防冻裕度底线按 8.5K 考核，水侧压降超过 88kPa 预警")
+         -> automatically distills `learnedSkills` with `antifreezeMarginMinK=8.5`.
+       - Turn B: Request a widget ("按本场景防冻经验，帮我在右侧做一个冬季板换防冻裕度核查卡片")
+         -> generated sandbox micro-widget automatically honors `8.5` (`minMargin < 8.5`) without manual L1/L2 track selection,
+            mounts on `right`, and distills the widget recipe into `learnedSkills`.
+    3. Save Gen-1 instance as a new template (`POST /promote-template`) -> `inherited_skill_count >= 2`,
+       and the new template's `SKILL.md` & `PROMPT-模板提示词.md` embed the evolved `8.5K` domain skill (zero concrete device IDs).
+    4. Derive Gen-2 instance from the promoted template -> `GET /chat/context` immediately inherits `inheritedSkills`
+       (`mergedRuleParams["antifreezeMarginMinK"] == 8.5`), proving downward skill inheritance across generations!
+    """
+    h = _tenant_headers(client)
+
+    # 1. Create Gen-1 instance from `tpl-chiller-unit` and inspect initialized Chat context
+    inst1 = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": "tpl-chiller-unit",
+            "name": "五院一期的冷热站共创实例",
+            "siteId": "asset-park-001",
+            "groupKind": "space",
+            "roots": ["asset-hvac-001"],
+            "sceneInstance": True,
+        },
+    ).json()
+    inst1_id = inst1["id"]
+
+    ctx0 = client.get(f"/api/ai-studio/topologies/{inst1_id}/chat/context", headers=h).json()
+    assert ctx0["sourceTemplate"]["id"] == "tpl-chiller-unit"
+    assert len(ctx0["sourceTemplate"]["highlights"]) >= 2
+    assert ctx0["roleSummary"]["heat_pump_units"] == 9
+    assert len(ctx0["learnedSkills"]) == 0
+
+    # 2A. Teach site domain knowledge via natural chat
+    t1 = client.post(
+        f"/api/ai-studio/topologies/{inst1_id}/chat/turn",
+        headers=h,
+        json={"message": "记住：本院冬季板换防冻裕度底线按 8.5K 考核，水侧压降超过 88kPa 提示清洗滤网"},
+    )
+    assert t1.status_code == 200, t1.text
+    t1_data = t1.json()
+    assert t1_data["assistantMessage"]["action"]["intent"] == "teach_skill"
+    assert t1_data["context"]["mergedRuleParams"]["antifreezeMarginMinK"] == 8.5
+    assert t1_data["context"]["mergedRuleParams"]["platePressureDropWarnKpa"] == 88.0
+    assert len(t1_data["context"]["learnedSkills"]) == 1
+
+    # 2B. Build antifreeze diagnostic widget via chat -> automatically applies learned `8.5K` threshold!
+    t2 = client.post(
+        f"/api/ai-studio/topologies/{inst1_id}/chat/turn",
+        headers=h,
+        json={"message": "按本场景的防冻经验，帮我在右侧做一个冬季板换防冻裕度核查卡片"},
+    )
+    assert t2.status_code == 200, t2.text
+    t2_data = t2.json()
+    assert t2_data["assistantMessage"]["action"]["applied"] is True
+    assert t2_data["assistantMessage"]["action"]["slot"] == "right"
+    assert len(t2_data["context"]["learnedSkills"]) >= 2
+
+    ov_list = client.get(f"/api/ai-studio/topologies/{inst1_id}/code/overrides", headers=h).json()
+    af_ov = next((o for o in ov_list if "Antifreeze" in o["file_path"]), None)
+    assert af_ov is not None
+    assert "minMargin < 8.5" in af_ov["source_code"]
+
+    # 3. Promote Gen-1 instance to a new reusable template -> solidifies evolved skills into `SKILL.md`
+    prom = client.post(
+        f"/api/ai-studio/topologies/{inst1_id}/promote-template",
+        headers=h,
+        json={"title": "高寒地区医院热泵冷站标准母本 v2", "description": "固化 8.5K 防冻底线与压降判据"},
+    )
+    assert prom.status_code == 200, prom.text
+    prom_data = prom.json()
+    new_tpl_id = prom_data["template_id"]
+    assert prom_data["inherited_skill_count"] >= 2
+
+    tpl_skill_md = client.get(
+        f"/api/energy/scene-templates/{new_tpl_id}/files/content",
+        params={"name": "SKILL.md"},
+        headers=h,
+    ).json()["content"]
+    assert "antifreezeMarginMinK=8.5" in tpl_skill_md
+    assert "dev-chiller-001" not in tpl_skill_md
+
+    # 4. Derive Gen-2 instance from `new_tpl_id` -> automatically inherits all evolved skills into initial Chat context!
+    inst2 = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": new_tpl_id,
+            "name": "五院二期新院区继承母本实例",
+            "siteId": "asset-park-001",
+            "groupKind": "space",
+            "roots": ["asset-hvac-001"],
+            "sceneInstance": True,
+        },
+    ).json()
+    inst2_id = inst2["id"]
+
+    ctx_gen2 = client.get(f"/api/ai-studio/topologies/{inst2_id}/chat/context", headers=h).json()
+    assert ctx_gen2["sourceTemplate"]["id"] == new_tpl_id
+    assert len(ctx_gen2["inheritedSkills"]) >= 2
+    assert ctx_gen2["mergedRuleParams"]["antifreezeMarginMinK"] == 8.5
+    assert "8.5" in ctx_gen2["effectiveSkillMarkdown"]
+
+
+
 

@@ -1553,12 +1553,16 @@ def create_energy_topology(
                 or (base_cfg.get("ngxTemplateMeta") or {}).get("templateVersion")
                 or (f"1.{int(tpl_row['revision'] or 1)}.0" if tpl_row else "1.0.0")
             ),
+            "inheritedSkills": copy.deepcopy(list((base_cfg.get("ngxTemplateMeta") or {}).get("evolvedSkills") or [])),
+            "learnedSkills": [],
             "glb": payload.get("glb") or {
                 "objectKey": f"topology/{auth.tenant_id}/{new_id}/{resolved_fname}",
                 "fileName": resolved_fname,
                 "url": resolved_murl,
             },
         }
+        if base_cfg.get("objectBindings") and not bound_cfg.get("objectBindings"):
+            bound_cfg["objectBindings"] = copy.deepcopy(base_cfg["objectBindings"])
         conn.execute(
             """
             INSERT INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time)

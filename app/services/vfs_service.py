@@ -35,6 +35,7 @@ CHILLER_VFS_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/temp
 
 def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -> Dict[str, str]:
     from app.routers.tb_energy_ngx import _default_template_markdown_files
+    from app.services.scene_skill_chat_service import get_scene_skill_chat_context
 
     title = str((cfg.get("meta") or {}).get("name") or dashboard_id)
     desc = str((cfg.get("meta") or {}).get("description") or "")
@@ -42,7 +43,22 @@ def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -
         "tianjiao" in str(s.get("modelUrl") or "") for s in cfg.get("scene3d", {}).get("scenes", [])
     )
     tpl_hint = "tpl-chiller-unit" if is_chiller else "tpl-sx5h-campus"
-    return _default_template_markdown_files(title, desc, tpl_hint)
+    files = dict(_default_template_markdown_files(title, desc, tpl_hint))
+    saved_texts = dict((cfg.get("ngxTemplateMeta") or {}).get("textFiles") or {})
+    files.update(saved_texts)
+    try:
+        ctx = get_scene_skill_chat_context(dashboard_id, "tenant-001")
+        if ctx.get("effectiveSkillMarkdown"):
+            files["SKILL.md"] = ctx["effectiveSkillMarkdown"]
+        if ctx.get("learnedSkills") or ctx.get("inheritedSkills"):
+            files["SCENE-EVOLVED-SKILLS.json"] = json.dumps(
+                {"inheritedSkills": ctx.get("inheritedSkills", []), "learnedSkills": ctx.get("learnedSkills", [])},
+                ensure_ascii=False,
+                indent=2,
+            )
+    except Exception:
+        pass
+    return files
 
 
 def get_vfs_tree(dashboard_id: str) -> VfsTreeNode:

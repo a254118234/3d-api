@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3d-ngx 数字孪生大屏平台（零硬编码模板 + 语义角色 + AI 双轨构建）</title>
+  <title>3d-ngx 数字孪生大屏平台（模板 Skills 驱动 + AI 场景对话共创 + 技能演进继承）</title>
   <style>
     :root {
       --bg: #020617;
@@ -717,7 +717,7 @@
     <div class="login-card">
       <div>
         <div class="login-title">3d-ngx 数字孪生大屏平台</div>
-        <div class="login-sub">基于声明式模板 + 语义角色自动绑定 + AI 双轨构建（L1 JSON Patch 编排 &amp; L2 隔离沙箱微件），跨客户零硬编码复用。</div>
+        <div class="login-sub">基于模板 Skills 上下文初始化 + AI 对话式业务共创 + 场景 Skills 持续演进与新母本向下继承闭环。</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <input id="loginUser" class="login-input" placeholder="用户名（tenant@126.com / zh / kh）" value="tenant@126.com" />
@@ -729,7 +729,7 @@
         <div class="quick-accounts">
           <button class="quick-acct" data-u="tenant@126.com" data-p="12345678">
             <div>
-              <div style="font-weight:600;color:#4ade80;">租户管理员（双 GLB 模板库 · 22 款微件库 · AI 双轨构建）</div>
+              <div style="font-weight:600;color:#4ade80;">租户管理员（双 GLB 模板库 · 模板 Skills 对话共创 · 技能演进继承）</div>
               <div style="font-size:11px;color:#94a3b8;">山西省第五人民医院院区总览 &amp; 风冷热泵冷热机柜组（亦支持 zh / 123456）</div>
             </div>
             <span class="badge">tenant@126.com</span>
@@ -912,12 +912,13 @@
   <!-- Promote Instance to Template Modal -->
   <div id="promoteModal" class="modal-mask" style="display:none;">
     <div class="modal-box">
-      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:8px;">📦 脱敏升格为新基线模板</div>
-      <div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:12px;">系统将自动剥离当前实例中的客户、场站与具体设备 ID，保留全部声明式区域卡片与 L2 沙箱微件，存入租户模板库供所有客户复用。</div>
-      <div class="form-row"><label>新模板名称</label><input id="promoteTplTitle" placeholder="例如：医院与园区冷热站精选模板 v2" /></div>
-      <div class="form-row"><label>模板适用说明</label><input id="promoteTplDesc" placeholder="包含定制电费核算与群控卡片，适配任意台数主机" /></div>
+      <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:8px;">🧬 保存为新场景母本（连同演进 Skills 向下继承）</div>
+      <div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:10px;">系统将自动剥离当前实例中的客户、场站与具体设备 ID，并将对话开发过程中沉淀的全部<strong>新增场景 Skills、判据规则、声明式卡片、沙箱微件与三维绑定契约</strong>一并固化进新母本的 <code>SKILL.md</code>，供下一代派生实例直接继承作为初始 AI 上下文。</div>
+      <div id="promoteSkillSummaryBox" style="background:rgba(16,185,129,0.1);border:1px solid rgba(52,211,153,0.35);border-radius:8px;padding:8px 10px;font-size:11.5px;color:#a7f3d0;margin-bottom:10px;line-height:1.5;">正在统计当前场景演进沉淀的 Skills...</div>
+      <div class="form-row"><label>新母本名称</label><input id="promoteTplTitle" placeholder="例如：医院冷热站精益诊断模板 v2" /></div>
+      <div class="form-row"><label>母本适用说明</label><input id="promoteTplDesc" placeholder="固化本院共创沉淀的防冻判据、电费折算与三维角色映射，派生新院区自动继承" /></div>
       <div style="display:flex;gap:8px;margin-top:14px;">
-        <button id="btnConfirmPromote" class="btn-green" style="flex:1;padding:8px;font-weight:600;">确认沉淀至模板库</button>
+        <button id="btnConfirmPromote" class="btn-green" style="flex:1;padding:8px;font-weight:600;">🧬 确认保存母本并固化 Skills</button>
         <button id="btnCancelPromote" style="padding:8px 16px;">取消</button>
       </div>
     </div>
@@ -1061,7 +1062,7 @@
     <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
     <button class="btn-amber tenant-only" id="btnSyncFromTpl" style="display:none;font-weight:700;" title="来源母本发布了新版本，点击预览差异并无损同步">⬆ 母本有新版</button>
     <button class="btn-primary tenant-only" id="btnToggleWidgetLib" style="margin-left:auto;">📚 微件库 (<span id="widgetLibCount">0</span>)</button>
-    <button class="btn-purple tenant-only" id="btnToggleStudio">✨ AI 双轨构建</button>
+    <button class="btn-purple tenant-only" id="btnToggleStudio" title="打开基于母本 Skills 初始化上下文的 AI 场景对话共创框">💬 AI 场景共创 <span id="topChatSkillBadge" style="font-size:10px;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,0.18);margin-left:2px;">Skills</span></button>
     <span class="badge" id="wsBadge" style="color:#4ade80;">连接中</span>
     <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;">--</span>
     <button id="btnLogout" style="background:#334155;">退出</button>
@@ -1170,26 +1171,44 @@
     <div class="glass-col glass-left" id="leftGlassCol"></div>
     <div class="glass-col glass-right" id="rightGlassCol"></div>
 
-    <!-- Unified Tenant Dual-Track AI Studio Drawer (L1 JSON Patch + L2 Isolated Sandbox Widget + Library) -->
-    <div class="col tenant-only" id="studioRightCol">
-      <div class="card" style="flex:1;background:rgba(10,18,34,0.95);border-color:#7c3aed;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <strong style="font-size:14px;color:#c084fc;">✨ AI 双轨构建（L1 编排 + L2 沙箱微件）</strong>
-          <button id="btnCloseStudio" style="padding:3px 8px;background:#1e293b;">✕</button>
+    <!-- Unified Skill-Driven AI Scene Co-Creation Chat Drawer (Template Skills Init -> Chat Dev -> Scene Skill Evolution -> Template Inheritance) -->
+    <div class="col tenant-only" id="studioRightCol" style="width:392px;">
+      <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0;background:rgba(9,16,32,0.96);border-color:rgba(139,92,246,0.55);padding:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:8px;border-bottom:1px solid rgba(51,65,85,0.65);">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <strong style="font-size:13.5px;color:#e9d5ff;white-space:nowrap;">💬 AI 场景共创</strong>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" id="btnToggleChatSkills" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-weight:600;" title="查看母本初始化 Skills 与当前场景对话沉淀的新增技能">📘 Skills (<span id="chatLearnedSkillCount">0</span>)</button>
+            <button type="button" id="btnChatPromoteTpl" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;font-weight:600;" title="将本场景及演进沉淀的新 Skills 保存为新母本向下继承">🧬 存母本</button>
+            <button type="button" id="btnToggleSpatialTools" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(51,65,85,0.55);border:1px solid #334155;color:#cbd5e1;" title="展开或收起三维构件绑定、碰撞盒标定与修订历史辅助工具">🛠 工具</button>
+            <button type="button" id="btnCloseStudio" style="padding:3px 7px;background:#1e293b;">✕</button>
+          </div>
         </div>
-        <div class="scroll-box" style="gap:9px;">
-          <div style="font-size:11px;color:#94a3b8;line-height:1.45;">
-            <strong>L1 声明式编排</strong>：增删改移整屏卡片、切场景（零代码 JSON Patch）<br/>
-            <strong>L2 隔离沙箱微件</strong>：基于语义角色（<code>roles</code>）与场站属性（<code>siteAttrs</code>）生成定制卡片，运行于无同源权限 <code>iframe sandbox</code>
+
+        <!-- Initialized Source Template Skill Context Capsule -->
+        <div id="sceneChatCtxBar" style="margin-top:7px;padding:6px 9px;border-radius:8px;background:linear-gradient(90deg,rgba(30,41,59,0.85),rgba(46,16,101,0.45));border:1px solid rgba(124,58,237,0.32);font-size:11px;color:#cbd5e1;line-height:1.45;">
+          🧠 正在从来源母本加载核心 Skills 上下文...
+        </div>
+
+        <!-- Collapsible Live Scene Skills Knowledge Base & Evolution Inspector -->
+        <div id="chatSkillsDrawerPanel" style="display:none;margin-top:7px;max-height:245px;overflow-y:auto;padding:8px 9px;border-radius:8px;background:rgba(2,6,23,0.92);border:1px solid rgba(52,211,153,0.38);font-size:11px;flex-shrink:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="color:#6ee7b7;">📘 场景 Skills 上下文与演进沉淀</strong>
+            <div style="display:flex;gap:5px;">
+              <button type="button" id="btnToggleRawSkillMd" style="font-size:10px;padding:2px 6px;background:#1e293b;color:#93c5fd;">📄 完整 SKILL.md</button>
+              <button type="button" id="btnClearSceneChat" style="font-size:10px;padding:2px 6px;background:#1e293b;color:#94a3b8;">清空对话</button>
+            </div>
           </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="新增风冷热泵水力温差 ΔT 与防冻保护卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 水力防冻卡</button>
-            <button class="wc-tpl-btn" data-track="l1_patch" data-prompt="新增压缩机冷媒回路与手册故障排障卡片" style="font-size:11px;padding:4px 7px;border-color:#0284c7;">🧩 L1 冷媒故障卡</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个风冷热泵压缩机排气过热度与变频驱动 IPM 母线健康微件" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">🧊 L2 压缩机驱动微件</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个风冷热泵手册故障码自动联查与复位条件排障微件" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">📖 L2 手册故障联查</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个冷热源群控能效诊断微件，聚合全部主机 COP 对比场站基准并支持调优控台" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">⚡ L2 群控节能微件</button>
-            <button class="wc-tpl-btn" data-track="l2_widget" data-prompt="写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率" style="font-size:11px;padding:4px 7px;border-color:#7c3aed;">💰 L2 峰谷电费微件</button>
-          </div>
+          <div id="chatSkillsDrawerBody" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <pre id="chatFullSkillMdPre" style="display:none;margin-top:6px;padding:7px;border-radius:6px;background:#090d16;border:1px solid #1e293b;color:#cbd5e1;font-size:10px;white-space:pre-wrap;max-height:160px;overflow:auto;"></pre>
+        </div>
+
+        <!-- Primary Conversational Stream -->
+        <div id="sceneChatMessages" style="flex:1;min-height:180px;overflow-y:auto;margin-top:8px;padding-right:3px;display:flex;flex-direction:column;gap:8px;"></div>
+
+        <!-- Collapsible Secondary Spatial & Revision Tools (Hidden by default so Chat stays 100% clean) -->
+        <div id="studioSpatialToolsWrap" style="display:none;max-height:280px;overflow-y:auto;margin-top:8px;padding-top:8px;border-top:1px solid #334155;flex-direction:column;gap:8px;flex-shrink:0;">
           <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:5px 7px;">
             <span style="font-size:10px;color:#94a3b8;">手册故障模拟:</span>
             <button class="sim-fault-btn" data-fault-code="SW754" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">SW754 高压</button>
@@ -1198,23 +1217,11 @@
             <button class="sim-fault-btn" data-fault-code="WT787" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">WT787 板换防冻</button>
             <button class="sim-fault-btn" data-fault-code="WP804" style="font-size:10px;padding:2px 6px;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(239,68,68,0.35);">WP804 滤网脏堵</button>
           </div>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select id="aiTrackSelect" style="flex:1;">
-              <option value="auto">智能路由（自动选择 L1 编排 / L2 微件）</option>
-              <option value="l1_patch">强制 L1：声明式 JSON Patch 编排</option>
-              <option value="l2_widget">强制 L2：隔离沙箱语义微件</option>
-            </select>
-          </div>
-          <textarea id="wcPrompt" rows="3" placeholder="输入整屏布局修改或定制业务微件需求...">写一个峰谷电价与实时电费折算微件，自动读取场站电价属性与语义角色功率</textarea>
-          <button class="btn-purple" id="btnWcPropose" style="padding:8px;font-weight:600;">✨ AI 构建并实时热预览</button>
-          <div id="wcProposalContainer"></div>
-
-          <div style="border-top:1px solid #1e293b;padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;flex-direction:column;gap:6px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <span style="font-size:11px;color:#7dd3fc;font-weight:700;">🔗 三维构件语义绑定器（零改码挂接）</span>
+              <span style="font-size:11px;color:#7dd3fc;font-weight:700;">🔗 三维构件语义绑定器</span>
               <button type="button" id="btnToggleMeshPickMode" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;">🎯 点选构件：关</button>
             </div>
-            <div style="font-size:10.5px;color:#94a3b8;line-height:1.4;">任意新 <code>.glb</code> 模型可通过视口点选或下拉选择节点，绑定设备角色、楼宇抽屉或无声过场跳转。</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
               <select id="objBindNodeSelect" title="选择 GLB 可交互构件节点" style="font-size:11px;"></select>
               <input id="objBindLabel" placeholder="显示名称（如 1#热泵主机）" style="font-size:11px;" />
@@ -1236,16 +1243,14 @@
               </select>
               <select id="objBindTargetDash" style="display:none;font-size:11px;"></select>
             </div>
-            <button type="button" id="btnSaveObjBinding" class="btn-primary" style="padding:6px;font-size:11px;font-weight:600;">💾 保存构件绑定（实时生效）</button>
+            <button type="button" id="btnSaveObjBinding" class="btn-primary" style="padding:6px;font-size:11px;font-weight:600;">💾 保存构件绑定</button>
             <div id="objBindSavedList" style="display:flex;flex-direction:column;gap:4px;"></div>
           </div>
-
-          <div style="border-top:1px solid #1e293b;padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="border-top:1px solid #1e293b;padding-top:7px;display:flex;flex-direction:column;gap:6px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <span style="font-size:11px;color:#34d399;font-weight:700;">📦 3DGS 透明空间碰撞盒标定器（零扎点隐形热区）</span>
-              <button type="button" id="btnHitVolFromCam" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;" title="将当前三维相机焦点填入碰撞盒中心坐标">🎯 焦点取位</button>
+              <span style="font-size:11px;color:#34d399;font-weight:700;">📦 3DGS 透明空间碰撞盒标定器</span>
+              <button type="button" id="btnHitVolFromCam" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;">🎯 焦点取位</button>
             </div>
-            <div style="font-size:10.5px;color:#94a3b8;line-height:1.4;">面向 3DGS 实景或混合场景标定隐形 AABB 热区：常态 100% 透明无气泡扎点，悬停浮现 12 棱发光透视线框并支持点击开抽屉或过场跳转。</div>
             <div style="display:grid;grid-template-columns:0.85fr 1.15fr;gap:5px;">
               <input id="hvIdInput" placeholder="热区ID (如 hv-hp-1)" style="font-size:11px;" />
               <input id="hvLabelInput" placeholder="热区名称 (如 1#热泵实景热区)" style="font-size:11px;" />
@@ -1276,15 +1281,30 @@
             <button type="button" id="btnSaveHitVolume" class="btn-green" style="padding:6px;font-size:11px;font-weight:600;">💾 保存透明空间碰撞盒</button>
             <div id="hvSavedList" style="display:flex;flex-direction:column;gap:4px;"></div>
           </div>
-
-          <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">当前实例已挂载 L2 沙箱微件（可沉淀复用）</div>
-            <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;"></div>
-          </div>
-
-          <div style="border-top:1px solid #1e293b;padding-top:8px;">
-            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">版本历史与一键回滚（L1 布局 &amp; L2 微件）</div>
+          <div style="border-top:1px solid #1e293b;padding-top:7px;">
+            <div style="font-size:11px;color:#cbd5e1;font-weight:600;margin-bottom:5px;">已挂载定制微件与历史回滚栈</div>
+            <div id="wcSavedList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:6px;"></div>
             <div id="wcRevList" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+          <div style="display:none;">
+            <select id="aiTrackSelect"><option value="auto">auto</option></select>
+            <textarea id="wcPrompt"></textarea>
+            <button id="btnWcPropose" type="button"></button>
+            <div id="wcProposalContainer"></div>
+          </div>
+        </div>
+
+        <!-- Natural Quick Prompts & Unified Chat Input -->
+        <div style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(51,65,85,0.65);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+          <div id="sceneChatQuickRow" style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="chat-quick-chip" data-msg="帮我在右侧开发一个峰谷电价与冷热源实时电费折算卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(167,139,250,0.38);color:#ddd6fe;">💰 峰谷电费折算卡</button>
+            <button type="button" class="chat-quick-chip" data-msg="记住：本院冬季板换防冻裕度底线按 8.5K 考核，水侧压降超过 88kPa 提示清洗滤网" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(16,185,129,0.15);border:1px solid rgba(52,211,153,0.38);color:#a7f3d0;">📘 沉淀防冻与压降经验</button>
+            <button type="button" class="chat-quick-chip" data-msg="按本场景的防冻考核经验，做一个冬季板换防冻裕度核查卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(14,165,233,0.15);border:1px solid rgba(56,189,248,0.38);color:#bae6fd;">❄️ 按场景Skills生成防冻卡</button>
+            <button type="button" class="chat-quick-chip" data-msg="做一个手册故障码自动联查与 40057 复位指引卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.38);color:#fde68a;">🔧 故障码联查指引</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:flex-end;">
+            <textarea id="sceneChatInput" rows="2" placeholder="直接描述你要开发的业务功能、调整布局或记录现场运维经验（Enter 发送）..." style="flex:1;resize:none;font-size:12px;line-height:1.45;padding:7px 9px;border-radius:8px;background:#020617;border:1px solid #334155;color:#f8fafc;"></textarea>
+            <button type="button" class="btn-purple" id="btnSendSceneChat" style="padding:9px 13px;font-weight:700;border-radius:8px;white-space:nowrap;">发送 ↑</button>
           </div>
         </div>
       </div>
@@ -4620,19 +4640,175 @@
       try {
         state.codeOverrides = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/overrides`);
         if (state.role === "TENANT_ADMIN") {
-          const [cRevs, lRevs, wLib] = await Promise.all([
+          const [cRevs, lRevs, wLib, chatCtx] = await Promise.all([
             api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/revisions`),
             api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/revisions`),
             api("/api/ai-studio/widget-library"),
+            api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => null),
           ]);
           state.codeRevisions = cRevs;
           state.layoutRevisions = lRevs;
           state.widgetLibrary = wLib;
+          if (chatCtx) {
+            state.sceneChatCtx = chatCtx;
+            renderSceneChatContextAndMessages();
+          }
           renderStudioLists();
         }
         renderBuildProposal();
         renderGlassColumns();
       } catch {}
+    }
+
+    function formatChatMarkdownLite(text) {
+      const esc = escapeHtml(String(text || ""));
+      return esc
+        .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#f8fafc;">$1</strong>')
+        .replace(/`([^`]+)`/g, '<code style="padding:1px 4px;border-radius:4px;background:rgba(15,23,42,0.85);color:#7dd3fc;font-size:11px;">$1</code>')
+        .replace(/\n/g, "<br/>");
+    }
+
+    function renderSceneChatContextAndMessages() {
+      const ctx = state.sceneChatCtx;
+      if (!ctx) return;
+      const inh = ctx.inheritedSkills || [];
+      const lrn = ctx.learnedSkills || [];
+      const evolvedTotal = inh.length + lrn.length;
+      const cntEl = document.getElementById("chatLearnedSkillCount");
+      if (cntEl) cntEl.textContent = String(evolvedTotal);
+      const topBadge = document.getElementById("topChatSkillBadge");
+      if (topBadge) topBadge.textContent = evolvedTotal > 0 ? `Skills +${evolvedTotal}` : "Skills";
+
+      const ctxBar = document.getElementById("sceneChatCtxBar");
+      if (ctxBar) {
+        const st = ctx.sourceTemplate || {};
+        const roleEntries = Object.entries(ctx.roleSummary || {}).filter(([, n]) => n > 0);
+        const roleStr = roleEntries.length ? roleEntries.map(([k, n]) => `${escapeHtml(k)}×${n}`).join(" · ") : "语义角色槽位";
+        ctxBar.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span>🧠 母本上下文：<strong style="color:#e9d5ff;">${escapeHtml(st.title || "标准母本")}</strong> <code style="color:#93c5fd;font-size:10px;">v${escapeHtml(st.version || "1.0.0")}</code></span>
+            <span style="color:#6ee7b7;font-size:10.5px;">${inh.length ? `继承 ${inh.length} · ` : ""}本场景习得 +${lrn.length}</span>
+          </div>
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">已识别角色：${roleStr}${ctx.readonly ? ' · <span style="color:#fbbf24;">只读母本预览模式</span>' : ""}</div>
+        `;
+      }
+
+      const skBody = document.getElementById("chatSkillsDrawerBody");
+      if (skBody) {
+        const hlHtml = ((ctx.sourceTemplate && ctx.sourceTemplate.highlights) || []).slice(0, 4).map((h) => `<div style="color:#94a3b8;line-height:1.4;">• ${escapeHtml(h)}</div>`).join("");
+        const inhHtml = inh.map((s) => `
+          <div style="padding:5px 7px;border-radius:6px;background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.28);">
+            <div style="color:#7dd3fc;font-weight:600;">🧬 [母本传承 · ${escapeHtml(s.category || "技能")}] ${escapeHtml(s.title || "")}</div>
+            <div style="color:#cbd5e1;font-size:10.5px;margin-top:2px;">${escapeHtml(s.rule || "")}</div>
+          </div>
+        `).join("");
+        const lrnHtml = lrn.map((s) => `
+          <div style="padding:5px 7px;border-radius:6px;background:rgba(16,185,129,0.1);border:1px solid rgba(52,211,153,0.32);display:flex;justify-content:space-between;gap:6px;align-items:flex-start;">
+            <div style="min-width:0;">
+              <div style="color:#6ee7b7;font-weight:600;">✨ [${escapeHtml(s.category || "本场景演进")}] ${escapeHtml(s.title || "")}</div>
+              <div style="color:#cbd5e1;font-size:10.5px;margin-top:2px;line-height:1.4;">${escapeHtml(s.rule || "")}</div>
+            </div>
+            ${!ctx.readonly && s.id ? `<button type="button" data-del-skill="${escapeHtml(s.id)}" style="font-size:10px;padding:1px 5px;background:#1e293b;color:#fca5a5;flex-shrink:0;">删</button>` : ""}
+          </div>
+        `).join("");
+        skBody.innerHTML = `
+          <div><div style="color:#cbd5e1;font-weight:600;margin-bottom:3px;">母本初始化核心约束：</div>${hlHtml}</div>
+          ${inhHtml ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:4px;"><div style="color:#7dd3fc;font-weight:600;">上级母本向下继承技能 (${inh.length})：</div>${inhHtml}</div>` : ""}
+          <div style="margin-top:4px;display:flex;flex-direction:column;gap:4px;">
+            <div style="color:#6ee7b7;font-weight:600;">当前场景共创演进技能 (${lrn.length})：</div>
+            ${lrnHtml || '<div style="color:#64748b;">在下方对话框开发业务或输入“记住：...”即可自动提炼沉淀新技能。</div>'}
+          </div>
+        `;
+        skBody.querySelectorAll("[data-del-skill]").forEach((btn) => {
+          btn.onclick = async () => {
+            const sid = btn.getAttribute("data-del-skill");
+            if (!sid) return;
+            state.sceneChatCtx = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/skills/${encodeURIComponent(sid)}`, { method: "DELETE" });
+            renderSceneChatContextAndMessages();
+          };
+        });
+      }
+      const mdPre = document.getElementById("chatFullSkillMdPre");
+      if (mdPre) mdPre.textContent = ctx.effectiveSkillMarkdown || "";
+
+      const msgBox = document.getElementById("sceneChatMessages");
+      if (msgBox) {
+        msgBox.innerHTML = (ctx.messages || []).map((m) => {
+          const isUser = m.role === "user";
+          const act = m.action || {};
+          const skAdd = (m.skillDelta && m.skillDelta.added) || null;
+          let undoBtn = "";
+          if (!isUser && act.applied && act.track === "l1_patch" && act.rollbackRevision) {
+            undoBtn = `<button type="button" class="chat-undo-l1" data-rb-rev="${act.rollbackRevision}" style="font-size:10px;padding:2px 7px;background:#1e293b;color:#cbd5e1;border-radius:5px;">↩ 撤回至 r${act.rollbackRevision}</button>`;
+          } else if (!isUser && act.applied && act.track === "l2_widget" && act.file_path) {
+            undoBtn = `<button type="button" class="chat-undo-l2" data-fp="${escapeHtml(act.file_path)}" data-prev-rev="${act.prevCodeRevision || 0}" style="font-size:10px;padding:2px 7px;background:#1e293b;color:#cbd5e1;border-radius:5px;">↩ 撤回此微件</button>`;
+          }
+          return `
+            <div style="display:flex;flex-direction:column;align-items:${isUser ? "flex-end" : "flex-start"};">
+              <div style="max-width:92%;padding:8px 10px;border-radius:${isUser ? "12px 12px 3px 12px" : "12px 12px 12px 3px"};background:${isUser ? "linear-gradient(135deg,#0284c7,#4f46e5)" : "rgba(15,23,42,0.92)"};border:1px solid ${isUser ? "rgba(56,189,248,0.45)" : "rgba(71,85,105,0.55)"};font-size:12px;line-height:1.5;color:#e2e8f0;">
+                <div>${formatChatMarkdownLite(m.content)}</div>
+                ${skAdd ? `<div style="margin-top:6px;padding:4px 7px;border-radius:6px;background:rgba(16,185,129,0.13);border:1px solid rgba(52,211,153,0.35);font-size:10.5px;color:#6ee7b7;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span>📘 已演进场景 Skill：<strong>${escapeHtml(skAdd.title || "")}</strong></span>${undoBtn}</div>` : (undoBtn ? `<div style="margin-top:6px;">${undoBtn}</div>` : "")}
+              </div>
+            </div>
+          `;
+        }).join("");
+        msgBox.scrollTop = msgBox.scrollHeight;
+
+        msgBox.querySelectorAll(".chat-undo-l1").forEach((b) => {
+          b.onclick = async () => {
+            const targetRev = Number(b.getAttribute("data-rb-rev") || 1);
+            await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/rollback`, {
+              method: "POST",
+              body: JSON.stringify({ target_revision: targetRev, reason: "对话内一键撤回布局变更" }),
+            });
+            showToast(`已撤回大屏编排至修订 r${targetRev}`);
+            await loadDashboard(state.dashboardId, { pushHistory: false });
+          };
+        });
+        msgBox.querySelectorAll(".chat-undo-l2").forEach((b) => {
+          b.onclick = async () => {
+            const fp = b.getAttribute("data-fp");
+            const prevRev = Number(b.getAttribute("data-prev-rev") || 0);
+            if (!fp) return;
+            if (prevRev > 0) {
+              await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/rollback`, {
+                method: "POST",
+                body: JSON.stringify({ file_path: fp, target_revision: prevRev }),
+              });
+            } else {
+              await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/code/overrides?file_path=${encodeURIComponent(fp)}`, { method: "DELETE" });
+            }
+            showToast(`已撤回微件变更 (${fp})`);
+            await loadStudioArtifacts();
+          };
+        });
+      }
+    }
+
+    async function sendSceneChatMessage(overrideText = null) {
+      const inp = document.getElementById("sceneChatInput");
+      const btn = document.getElementById("btnSendSceneChat");
+      const text = (overrideText !== null ? overrideText : (inp ? inp.value : "")).trim();
+      if (!text || !state.dashboardId) return;
+      if (inp && overrideText === null) inp.value = "";
+      if (btn) { btn.disabled = true; btn.textContent = "思考中..."; }
+      try {
+        const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/turn`, {
+          method: "POST",
+          body: JSON.stringify({ message: text, auto_apply: true }),
+        });
+        state.sceneChatCtx = res.context;
+        renderSceneChatContextAndMessages();
+        if (res.assistantMessage?.action?.reloadDashboard) {
+          const detail = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/config`);
+          state.config = detail.configuration;
+          await loadStudioArtifacts();
+        }
+      } catch (err) {
+        showToast(`AI 对话执行失败：${err.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "发送 ↑"; }
+      }
     }
 
     function renderBuildProposal() {
@@ -6483,17 +6659,61 @@
 
     // Event Wiring
     document.getElementById("btnCloseDrawer").onclick = closeDeviceDrawer;
-    document.getElementById("btnToggleStudio").onclick = () => {
+    document.getElementById("btnToggleStudio").onclick = async () => {
       const col = document.getElementById("studioRightCol");
       const openNow = col.classList.toggle("open");
-      if (openNow) { refreshStudioObjectBinder(); refreshStudioHitVolumeCalibrator(); }
-      else { state.meshPickBindMode = false; state._previewHitVolume = null; }
+      if (openNow) {
+        refreshStudioObjectBinder();
+        refreshStudioHitVolumeCalibrator();
+        if (state.dashboardId && state.role === "TENANT_ADMIN") {
+          state.sceneChatCtx = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => state.sceneChatCtx);
+          renderSceneChatContextAndMessages();
+        }
+        document.getElementById("sceneChatInput")?.focus();
+      } else {
+        state.meshPickBindMode = false;
+        state._previewHitVolume = null;
+      }
     };
     document.getElementById("btnCloseStudio").onclick = () => {
       state.meshPickBindMode = false;
       state._previewHitVolume = null;
       document.getElementById("studioRightCol").classList.remove("open");
     };
+    document.getElementById("btnToggleChatSkills")?.addEventListener("click", () => {
+      const p = document.getElementById("chatSkillsDrawerPanel");
+      if (p) p.style.display = p.style.display === "none" ? "block" : "none";
+    });
+    document.getElementById("btnToggleRawSkillMd")?.addEventListener("click", () => {
+      const pre = document.getElementById("chatFullSkillMdPre");
+      if (pre) pre.style.display = pre.style.display === "none" ? "block" : "none";
+    });
+    document.getElementById("btnClearSceneChat")?.addEventListener("click", async () => {
+      if (!state.dashboardId) return;
+      state.sceneChatCtx = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/history`, { method: "DELETE" });
+      renderSceneChatContextAndMessages();
+    });
+    document.getElementById("btnToggleSpatialTools")?.addEventListener("click", () => {
+      const wrap = document.getElementById("studioSpatialToolsWrap");
+      if (!wrap) return;
+      const show = wrap.style.display === "none";
+      wrap.style.display = show ? "flex" : "none";
+      if (show) { refreshStudioObjectBinder(); refreshStudioHitVolumeCalibrator(); }
+    });
+    document.getElementById("btnSendSceneChat")?.addEventListener("click", () => sendSceneChatMessage());
+    document.getElementById("sceneChatInput")?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        sendSceneChatMessage();
+      }
+    });
+    document.querySelectorAll(".chat-quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const m = chip.getAttribute("data-msg");
+        if (m) sendSceneChatMessage(m);
+      });
+    });
+
     const toggleWidgetLibDrawer = () => document.getElementById("widgetLibDrawer").classList.toggle("open");
     document.getElementById("btnToggleWidgetLib").onclick = toggleWidgetLibDrawer;
     document.getElementById("btnWidgetLibTab").onclick = toggleWidgetLibDrawer;
@@ -6517,7 +6737,7 @@
         method: "POST",
         body: JSON.stringify({ title: `${state.config.meta.name}-实例-${Date.now().toString().slice(-4)}`, customer_id: targetCust }),
       });
-      showToast(`已基于模板派生客户实例并完成拓扑绑定：${res.title}`);
+      showToast(`已基于模板派生客户实例并挂载母本 Skills 上下文：${res.title}`);
       await loadDashboard(res.id);
     };
 
@@ -6534,24 +6754,37 @@
       showToast(`已将「${cur.title}」设为该客户登录默认大屏`);
     };
 
-    document.getElementById("btnPromoteTpl").onclick = () => {
-      document.getElementById("promoteTplTitle").value = `${state.config?.meta?.name || "精选大屏"}（可复用模板）`;
+    const openPromoteTemplateModal = async () => {
+      if (state.config?.meta?.readonly) {
+        showToast("当前已是只读模板，请在客户实例场景上保存为新母本", true);
+        return;
+      }
+      document.getElementById("promoteTplTitle").value = `${state.config?.meta?.name || "精选大屏"}（演进母本）`;
       document.getElementById("promoteTplDesc").value = "";
+      const sumBox = document.getElementById("promoteSkillSummaryBox");
+      if (sumBox && state.dashboardId) {
+        const ctx = state.sceneChatCtx || await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => null);
+        const inhCnt = (ctx?.inheritedSkills || []).length;
+        const lrnCnt = (ctx?.learnedSkills || []).length;
+        sumBox.innerHTML = `📘 将自动合并并向下传承：<strong>母本基础 SKILL</strong> + 上级传承技能 <strong>${inhCnt}</strong> 项 + 本场景对话演进新技能 <strong>${lrnCnt}</strong> 项 + 当前挂载微件 <strong>${(state.codeOverrides || []).length}</strong> 个。`;
+      }
       document.getElementById("promoteModal").style.display = "flex";
     };
+    document.getElementById("btnPromoteTpl").onclick = openPromoteTemplateModal;
+    document.getElementById("btnChatPromoteTpl")?.addEventListener("click", openPromoteTemplateModal);
     document.getElementById("btnCancelPromote").onclick = () => { document.getElementById("promoteModal").style.display = "none"; };
     document.getElementById("btnConfirmPromote").onclick = async () => {
       const title = document.getElementById("promoteTplTitle").value.trim();
-      if (!title) { showToast("请输入新模板名称", true); return; }
+      if (!title) { showToast("请输入新母本名称", true); return; }
       try {
         const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/promote-template`, {
           method: "POST",
           body: JSON.stringify({ title, description: document.getElementById("promoteTplDesc").value.trim() }),
         });
         document.getElementById("promoteModal").style.display = "none";
-        showToast(`已剥离具体设备 ID 沉淀为模板「${res.title}」（含 ${res.copied_widget_count} 张声明式卡 + ${res.copied_l2_plugin_count} 个微件）`);
+        showToast(`✓ 已保存新母本「${res.title}」（固化 ${res.inherited_skill_count ?? 0} 项演进 Skills + ${res.copied_widget_count} 张卡片 + ${res.copied_l2_plugin_count} 个微件，派生新实例自动继承）`);
       } catch (err) {
-        showToast(`沉淀模板失败：${err.message}`, true);
+        showToast(`保存新母本失败：${err.message}`, true);
       }
     };
 

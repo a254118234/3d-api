@@ -44,6 +44,9 @@
 7. **标准模板包 ZIP（`sha256` 哈希锁）导出/导入与实例无损升版同步**：
    - 母本导出/导入：`GET /api/energy/scene-templates/{id}/export-zip` 打包 `manifest.json`（逐文件 `bytes` + `sha256` 锁）与完整契约套件，`POST /api/energy/scene-templates/import-zip`（及 `scripts/twin_asset_cli.py export-template | verify-template-zip | import-template`）严格校验哈希完整性与 `assetPolicy`，阻断任何篡改或基线保护母本覆盖。
    - 实例无损升版：`GET /api/energy/topologies/{id}/template-upgrade-check` 与 `POST /api/energy/topologies/{id}/sync-template` 自动检测来源母本版本演进，在 100% 保留实例场站/设备角色绑定、`objectBindings`、`hitVolumes[]` 及专属 L1/L2 定制微件的前提下增量合并新版母本卡片与微件，并写入 `dashboard_revision` 支持一键回滚。
+8. **模板 Skills 驱动的单一 AI 场景对话共创与技能向下继承飞轮**：
+   - 摒弃繁琐的手工 L1/L2 双轨切换表单，顶栏 `💬 AI 场景共创` 默认打开单一连贯 Chat 框（三维构件与碰撞盒工具按需折叠于 `🛠 工具`）。
+   - `GET /api/ai-studio/topologies/{id}/chat/context` 自动挂载来源母本的 `SKILL.md`、`PROMPT-模板提示词.md`、历代传承 `inheritedSkills` 与当前语义角色初始化 AI 上下文；`POST /api/ai-studio/topologies/{id}/chat/turn` 在多轮业务开发与运维经验对话中自动提炼脱敏 `learnedSkills`；通过 `promote-template` 保存为新母本时，所有演进沉淀的新知识技能自动固化进新母本 `SKILL.md` 并向下一代派生实例完整继承。
 
 ## 4. 每次修改后的强制校验命令
 

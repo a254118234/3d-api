@@ -333,3 +333,54 @@ def remove_code_override(
 ) -> Dict[str, Any]:
     from app.services.webcoding_service import delete_code_override
     return delete_code_override(dashboard_id, file_path)
+
+
+# --- Unified Skill-Driven Scene Chat & Continuous Skill Evolution Endpoints ---
+
+
+@router.get("/topologies/{dashboard_id}/chat/context")
+def get_scene_chat_context_endpoint(
+    dashboard_id: str,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.scene_skill_chat_service import get_scene_skill_chat_context
+    return get_scene_skill_chat_context(dashboard_id, auth.tenant_id)
+
+
+@router.post("/topologies/{dashboard_id}/chat/turn")
+async def run_scene_chat_turn_endpoint(
+    dashboard_id: str,
+    req: Dict[str, Any] = Body(...),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.scene_skill_chat_service import run_scene_skill_chat_turn
+    return await run_scene_skill_chat_turn(
+        dashboard_id=dashboard_id,
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+        message=str(req.get("message") or req.get("prompt") or ""),
+        auto_apply=bool(req.get("auto_apply", True)),
+        llm_api_key=req.get("llm_api_key") or None,
+        llm_base_url=req.get("llm_base_url") or None,
+        llm_model=req.get("llm_model") or None,
+    )
+
+
+@router.delete("/topologies/{dashboard_id}/chat/history")
+def clear_scene_chat_history_endpoint(
+    dashboard_id: str,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.scene_skill_chat_service import clear_scene_chat_history
+    return clear_scene_chat_history(dashboard_id, auth.tenant_id)
+
+
+@router.delete("/topologies/{dashboard_id}/skills/{skill_id}")
+def delete_learned_scene_skill_endpoint(
+    dashboard_id: str,
+    skill_id: str,
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.scene_skill_chat_service import remove_learned_scene_skill
+    return remove_learned_scene_skill(dashboard_id, auth.tenant_id, skill_id)
+
