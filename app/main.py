@@ -17,9 +17,11 @@ from app.services.simulator_service import energy_simulator
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_INDEX = STATIC_DIR / "index.html"
-NGX_PUBLIC_MODELS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models")
-NGX_PUBLIC_DOCS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/docs")
-NGX_PUBLIC_PACKS_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs")
+WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR") or Path(__file__).resolve().parent.parent.parent)
+NGX_REPO_DIR = Path(os.environ.get("NGX_REPO_DIR") or (WORKSPACE_DIR / "3d-ngx"))
+NGX_PUBLIC_MODELS_DIR = NGX_REPO_DIR / "apps" / "web" / "public" / "models"
+NGX_PUBLIC_DOCS_DIR = NGX_REPO_DIR / "apps" / "web" / "public" / "docs"
+NGX_PUBLIC_PACKS_DIR = NGX_REPO_DIR / "apps" / "web" / "public" / "template-packs"
 
 
 @asynccontextmanager
@@ -53,8 +55,8 @@ app.include_router(tb_core.router)
 app.include_router(tb_energy_ngx.router)
 app.include_router(ai_studio.router)
 app.include_router(ws_telemetry.router)
-CAMPUS_CAD_PDF = Path("/Volumes/Data/workspace/平面图/提取自空调机房改造图纸.pdf")
-YDPQ200_MANUAL_PDF = Path("/Volumes/Data/workspace/设备文档/YDPQ200电能质量分析仪-雅达技术说明书.pdf")
+CAMPUS_CAD_PDF = WORKSPACE_DIR / "平面图" / "提取自空调机房改造图纸.pdf"
+YDPQ200_MANUAL_PDF = WORKSPACE_DIR / "设备文档" / "YDPQ200电能质量分析仪-雅达技术说明书.pdf"
 
 
 @app.get("/docs/campus-cad-plan.pdf", include_in_schema=False)

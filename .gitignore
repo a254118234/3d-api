@@ -8,4 +8,6 @@ __pycache__/
 data/tb_mock.db
 data/tb_mock.db-shm
 data/tb_mock.db-wal
-data/object_store/
+data/object_store/*
+!data/object_store/custom_models.json
+!data/object_store/*.asset-manifest.json

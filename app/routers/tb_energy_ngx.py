@@ -5,6 +5,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import re
 import uuid
 from pathlib import Path
@@ -35,8 +36,10 @@ from app.services.topology_service import (
 
 router = APIRouter(prefix="/api", tags=["Guard-Energy & 3D-NGX Native Scene/Topology APIs"])
 
-CAMPUS_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models/shanxi_5th_hospital.glb")
-CHILLER_GLB_PATH = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models/tianjiao.glb")
+WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR") or Path(__file__).resolve().parents[3])
+NGX_REPO_DIR = Path(os.environ.get("NGX_REPO_DIR") or (WORKSPACE_DIR / "3d-ngx"))
+CAMPUS_GLB_PATH = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "shanxi_5th_hospital.glb"
+CHILLER_GLB_PATH = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "tianjiao.glb"
 DEFAULT_GLB_PATH = CHILLER_GLB_PATH
 
 
@@ -148,7 +151,7 @@ def _template_card_from_row(row: Any, tenant_id: str, include_keys: bool = True)
     return card
 
 
-CHILLER_TEMPLATE_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs/tpl-chiller-unit")
+CHILLER_TEMPLATE_PACK_DIR = NGX_REPO_DIR / "apps" / "web" / "public" / "template-packs" / "tpl-chiller-unit"
 
 CHILLER_PACK_ORDERED_FILES: List[str] = [
     "PROMPT-模板提示词.md",
@@ -1126,7 +1129,7 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
         })
     is_campus = "campus" in template_id or "院区" in (row["title"] or "")
     if is_campus:
-        cad_p = Path("/Volumes/Data/workspace/平面图/提取自空调机房改造图纸.pdf")
+        cad_p = WORKSPACE_DIR / "平面图" / "提取自空调机房改造图纸.pdf"
         if cad_p.is_file():
             files.append({
                 "name": "提取自空调机房改造图纸.pdf",
@@ -1137,7 +1140,7 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
                 "downloadUrl": "/docs/campus-cad-plan.pdf",
             })
     else:
-        pdf_p = Path("/Volumes/Data/workspace/设备文档/30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf")
+        pdf_p = WORKSPACE_DIR / "设备文档" / "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf"
         if pdf_p.is_file():
             files.append({
                 "name": "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf",
@@ -1147,7 +1150,7 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
                 "editable": False,
                 "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
             })
-    pq_pdf = Path("/Volumes/Data/workspace/设备文档/YDPQ200电能质量分析仪-雅达技术说明书.pdf")
+    pq_pdf = WORKSPACE_DIR / "设备文档" / "YDPQ200电能质量分析仪-雅达技术说明书.pdf"
     if pq_pdf.is_file():
         files.append({
             "name": "YDPQ200电能质量分析仪-雅达技术说明书.pdf",

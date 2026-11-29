@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "1.0.0",
+  "manifestType": "twin-asset-manifest",
+  "fileName": "tianjiao.glb",
+  "format": "glb",
+  "gltfVersion": "2.0",
+  "fileSizeBytes": 10113456,
+  "sha256": "5d275a1e867b46fc7b622854c72394a2e8efe57177fe774240082b473b341258",
+  "recommendedPolicy": "pure-glb",
+  "stats": {
+    "nodeCount": 1942,
+    "meshCount": 1549,
+    "materialCount": 371,
+    "animationCount": 94,
+    "interactiveCount": 3,
+    "fanCount": 18,
+    "pipeCount": 368
+  },
+  "bounds": {
+    "min": [
+      -0.746,
+      -0.103,
+      -7.501
+    ],
+    "max": [
+      6.225,
+      2.181,
+      16.096
+    ],
+    "center": [
+      2.739,
+      1.039,
+      4.297
+    ],
+    "size": [
+      6.971,
+      2.284,
+      23.597
+    ]
+  },
+  "originHealth": {
+    "status": "ok",
+    "offsetMeters": 5.1
+  },
+  "recommendedCamera": {
+    "position": [
+      2.74,
+      16.33,
+      36.16
+    ],
+    "target": [
+      2.74,
+      1.04,
+      4.3
+    ],
+    "fov": 45.0
+  },
+  "interactiveNodes": [
+    {
+      "nodeName": "天骄科技园",
+      "depth": 0
+    },
+    {
+      "nodeName": "设备",
+      "depth": 1
+    },
+    {
+      "nodeName": "管线",
+      "depth": 1
+    }
+  ],
+  "fans": [
+    "1_spin_fan",
+    "1_spin_fan_2",
+    "2_spin_fan",
+    "2_spin_fan_2",
+    "3_spin_fan",
+    "3_spin_fan_2",
+    "4_spin_fan",
+    "4_spin_fan_2",
+    "5_spin_fan",
+    "5_spin_fan_2",
+    "6_spin_fan",
+    "6_spin_fan_2",
+    "7_spin_fan",
+    "7_spin_fan_2",
+    "8_spin_fan",
+    "8_spin_fan_2",
+    "9_spin_fan",
+    "9_spin_fan_2"
+  ],
+  "pipes": [
+    "三通",
+    "三通_model",
+    "三通_joint-run",
+    "三通_joint-bead-ra",
+    "三通_joint-bead-rb",
+    "三通_joint-b1",
+    "三通_joint-bead-b1",
+    "三通_joint-hub",
+    "三通_2",
+    "三通_2_model",
+    "三通_2_joint-run",
+    "三通_2_joint-bead-ra",
+    "三通_2_joint-bead-rb",
+    "三通_2_joint-b1",
+    "三通_2_joint-bead-b1",
+    "三通_2_joint-hub",
+    "三通_3",
+    "三通_3_model",
+    "三通_3_joint-run",
+    "三通_3_joint-bead-ra",
+    "三通_3_joint-bead-rb",
+    "三通_3_joint-b1",
+    "三通_3_joint-bead-b1",
+    "三通_3_joint-hub",
+    "三通_4",
+    "三通_4_model",
+    "三通_4_joint-run",
+    "三通_4_joint-bead-ra",
+    "三通_4_joint-bead-rb",
+    "三通_4_joint-b1",
+    "三通_4_joint-bead-b1",
+    "三通_4_joint-hub"
+  ]
+}

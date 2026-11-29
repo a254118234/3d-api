@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.0.0",
+  "manifestType": "twin-asset-manifest",
+  "fileName": "shanxi_5th_hospital.glb",
+  "format": "glb",
+  "gltfVersion": "2.0",
+  "fileSizeBytes": 461396,
+  "sha256": "0f0893dd89326c2c643b8fe50215428c4fa37c38f516008f2368f0b7173e1c36",
+  "recommendedPolicy": "pure-glb",
+  "stats": {
+    "nodeCount": 10,
+    "meshCount": 10,
+    "materialCount": 21,
+    "animationCount": 0,
+    "interactiveCount": 8,
+    "fanCount": 0,
+    "pipeCount": 1
+  },
+  "bounds": {
+    "min": [
+      -106.0,
+      -0.7,
+      -107.0
+    ],
+    "max": [
+      106.0,
+      45.8,
+      111.0
+    ],
+    "center": [
+      0.0,
+      22.55,
+      2.0
+    ],
+    "size": [
+      212.0,
+      46.5,
+      218.0
+    ]
+  },
+  "originHealth": {
+    "status": "ok",
+    "offsetMeters": 2.0
+  },
+  "recommendedCamera": {
+    "position": [
+      0.0,
+      163.81,
+      296.3
+    ],
+    "target": [
+      0.0,
+      22.55,
+      2.0
+    ],
+    "fov": 45.0
+  },
+  "interactiveNodes": [
+    {
+      "nodeName": "Bldg_NW_11F住院主楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_NE_北翼综合楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_Curve_4F弧形医技门诊楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_MidE_6号医技综合楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_MidW_综合业务楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_South_1号康复门诊主楼",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_HVAC_冷热源风冷热泵机房",
+      "depth": 0
+    },
+    {
+      "nodeName": "Bldg_HYD_板式换热与水力输配站",
+      "depth": 0
+    }
+  ],
+  "fans": [],
+  "pipes": [
+    "Pipe_HVAC_室外空调供回水管网"
+  ]
+}

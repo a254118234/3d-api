@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -21,6 +22,7 @@ from app.services.heat_pump_dictionary import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "tb_mock.db"
+SEED_DB_PATH = BASE_DIR / "data" / "tb_mock.seed.db"
 
 
 def get_db_path() -> Path:
@@ -32,6 +34,8 @@ def get_db_path() -> Path:
 def get_conn() -> Iterator[sqlite3.Connection]:
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    if db_path == DEFAULT_DB_PATH and not db_path.exists() and SEED_DB_PATH.is_file():
+        shutil.copy2(SEED_DB_PATH, db_path)
     conn = sqlite3.connect(str(db_path), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")

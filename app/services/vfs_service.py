@@ -28,9 +28,12 @@ def _get_dashboard_and_snapshot(dashboard_id: str) -> tuple[Dict[str, Any], Dict
     return cfg, snapshot, bool(row["readonly"]), int(row["revision"])
 
 
+import os
 from pathlib import Path
 
-CHILLER_VFS_PACK_DIR = Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/template-packs/tpl-chiller-unit")
+_WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR") or Path(__file__).resolve().parents[3])
+_NGX_REPO_DIR = Path(os.environ.get("NGX_REPO_DIR") or (_WORKSPACE_DIR / "3d-ngx"))
+CHILLER_VFS_PACK_DIR = _NGX_REPO_DIR / "apps" / "web" / "public" / "template-packs" / "tpl-chiller-unit"
 
 
 def _chiller_skill_files_for_dashboard(dashboard_id: str, cfg: Dict[str, Any]) -> Dict[str, str]:
