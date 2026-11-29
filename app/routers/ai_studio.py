@@ -284,9 +284,10 @@ async def propose_code(
         prompt=str(req.get("prompt") or ""),
         slot=str(req.get("slot") or "left"),
         file_path=req.get("file_path") or None,
-        llm_api_key=req.get("llm_api_key") or None,
+        llm_provider=req.get("llm_provider") or req.get("provider") or None,
+        llm_api_key=req.get("llm_api_key") or req.get("api_key") or None,
         llm_base_url=req.get("llm_base_url") or None,
-        llm_model=req.get("llm_model") or None,
+        llm_model=req.get("default_text_model") or req.get("llm_model") or None,
     )
 
 
@@ -347,6 +348,21 @@ def get_scene_chat_context_endpoint(
     return get_scene_skill_chat_context(dashboard_id, auth.tenant_id)
 
 
+@router.post("/llm/test")
+async def test_llm_connection_endpoint(
+    req: Dict[str, Any] = Body(default={}),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.webcoding_service import test_llm_connection
+    return await test_llm_connection(
+        tenant_id=auth.tenant_id,
+        llm_provider=req.get("llm_provider") or req.get("provider") or None,
+        llm_api_key=req.get("llm_api_key") or req.get("api_key") or None,
+        llm_base_url=req.get("llm_base_url") or None,
+        llm_model=req.get("default_text_model") or req.get("llm_model") or None,
+    )
+
+
 @router.post("/topologies/{dashboard_id}/chat/turn")
 async def run_scene_chat_turn_endpoint(
     dashboard_id: str,
@@ -360,9 +376,10 @@ async def run_scene_chat_turn_endpoint(
         actor=auth.actor,
         message=str(req.get("message") or req.get("prompt") or ""),
         auto_apply=bool(req.get("auto_apply", True)),
-        llm_api_key=req.get("llm_api_key") or None,
+        llm_provider=req.get("llm_provider") or req.get("provider") or None,
+        llm_api_key=req.get("llm_api_key") or req.get("api_key") or None,
         llm_base_url=req.get("llm_base_url") or None,
-        llm_model=req.get("llm_model") or None,
+        llm_model=req.get("default_text_model") or req.get("llm_model") or None,
     )
 
 

@@ -975,9 +975,12 @@ def get_attributes(
         t_info = json.loads(tenant_row["additional_info"] or "{}")
         t_settings = t_info.get("settings") or {}
         defaults = {
+            "llm_provider": t_settings.get("llm_provider", t_settings.get("provider", "deepseek")),
+            "provider": t_settings.get("provider", t_settings.get("llm_provider", "deepseek")),
+            "default_text_model": t_settings.get("default_text_model", t_settings.get("llm_model", "deepseek-flash")),
             "llm_base_url": t_settings.get("llm_base_url", "https://api.deepseek.com/v1"),
             "llm_api_key": t_settings.get("llm_api_key", ""),
-            "llm_model": t_settings.get("llm_model", "deepseek-chat"),
+            "llm_model": t_settings.get("llm_model", t_settings.get("default_text_model", "deepseek-flash")),
         }
         for k, v in defaults.items():
             if k not in seen_keys and (not wanted or k in wanted):
@@ -995,8 +998,21 @@ def save_attributes(
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
     ts = now_ms()
+    expanded_payload = dict(payload)
+    if entity_type == EntityType.TENANT and scope == AttributeScope.SERVER_SCOPE:
+        prov_val = expanded_payload.get("llm_provider") or expanded_payload.get("provider")
+        if prov_val is not None:
+            expanded_payload["llm_provider"] = str(prov_val).strip()
+            expanded_payload["provider"] = str(prov_val).strip()
+        model_val = expanded_payload.get("default_text_model") or expanded_payload.get("llm_model")
+        if model_val is not None:
+            expanded_payload["default_text_model"] = str(model_val).strip()
+            expanded_payload["llm_model"] = str(model_val).strip()
+        if "api_key" in expanded_payload and "llm_api_key" not in expanded_payload and expanded_payload["api_key"] is not None:
+            expanded_payload["llm_api_key"] = str(expanded_payload["api_key"]).strip()
+
     with get_conn() as conn:
-        for key, val in payload.items():
+        for key, val in expanded_payload.items():
             typed = split_typed_value(val)
             conn.execute(
                 """
@@ -1011,14 +1027,14 @@ def save_attributes(
             if t_row:
                 t_info = json.loads(t_row["additional_info"] or "{}")
                 t_settings = t_info.get("settings") or {}
-                for k in ("llm_base_url", "llm_api_key", "llm_model"):
-                    if k in payload and payload[k] is not None:
-                        t_settings[k] = str(payload[k]).strip()
-                if "sceneTransitionConfig" in payload and payload["sceneTransitionConfig"] is not None:
-                    t_settings["sceneTransitionConfig"] = payload["sceneTransitionConfig"]
+                for k in ("llm_provider", "provider", "default_text_model", "llm_base_url", "llm_api_key", "llm_model"):
+                    if k in expanded_payload and expanded_payload[k] is not None:
+                        t_settings[k] = str(expanded_payload[k]).strip()
+                if "sceneTransitionConfig" in expanded_payload and expanded_payload["sceneTransitionConfig"] is not None:
+                    t_settings["sceneTransitionConfig"] = expanded_payload["sceneTransitionConfig"]
                 t_info["settings"] = t_settings
                 conn.execute("UPDATE tenant SET additional_info = ? WHERE id = ?", (json.dumps(t_info, ensure_ascii=False), entity_id))
-    return {"status": "ok", "entityType": entity_type.value, "entityId": entity_id, "updatedKeys": list(payload.keys()), "ts": ts}
+    return {"status": "ok", "entityType": entity_type.value, "entityId": entity_id, "updatedKeys": list(expanded_payload.keys()), "ts": ts}
 
 
 def _query_history_range(

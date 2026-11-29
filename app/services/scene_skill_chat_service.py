@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from fastapi import HTTPException
 
-from app.db import get_conn, now_ms
+from app.db import extract_typed_value, get_conn, now_ms
 from app.models.dashboard import JsonPatchOp
 from app.services.ai_service import generate_ai_proposal
 from app.services.patch_service import apply_patch
@@ -18,6 +18,8 @@ from app.services.webcoding_service import (
     WEBCODING_SYSTEM_PROMPT,
     _offline_synthesize_code,
     apply_code_override,
+    post_openai_chat_completion,
+    resolve_tenant_llm_config,
     validate_override_code,
 )
 
@@ -370,6 +372,17 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
             tpl_texts.get("SKILL.md", ""),
             tpl_texts.get("PROMPT-模板提示词.md", ""),
         )
+        kb_row = conn.execute(
+            """
+            SELECT * FROM attribute_kv
+            WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'instanceKnowledgeFiles'
+            """,
+            (dashboard_id,),
+        ).fetchone()
+        inst_kb_map = extract_typed_value(kb_row) if kb_row else {}
+        if not isinstance(inst_kb_map, dict):
+            inst_kb_map = {}
+
         effective_md = compile_effective_skill_markdown(
             base_skill_md=tpl_texts.get("SKILL.md", ""),
             source_tpl_id=src_tpl_id,
@@ -378,12 +391,21 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
             learned_skills=learned_skills,
             role_summary=role_summary,
         )
+        if inst_kb_map:
+            kb_snippets: List[str] = ["", "## 当前实例知识库专属覆写与本地导入规程（仅作用于本实例）", ""]
+            for fname, meta in list(inst_kb_map.items())[:8]:
+                if isinstance(meta, dict) and meta.get("content"):
+                    tag = "本地导入/自定义" if meta.get("custom") else "母本覆写"
+                    snippet = str(meta.get("content") or "").strip()[:900]
+                    kb_snippets.append(f"### [{tag}] `{fname}`\n{snippet}\n")
+            effective_md = effective_md.rstrip() + "\n" + "\n".join(kb_snippets)
 
         msg_rows = conn.execute(
             "SELECT * FROM scene_chat_message WHERE dashboard_id = ? AND tenant_id = ? ORDER BY created_time ASC",
             (dashboard_id, tenant_id),
         ).fetchall()
 
+    llm_cfg = resolve_tenant_llm_config(tenant_id=tenant_id)
     messages: List[Dict[str, Any]] = []
     for mr in msg_rows:
         messages.append({
@@ -406,12 +428,17 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
             if inherited_skills
             else ""
         )
+        llm_note = (
+            f"（当前已连接在线大模型 `{llm_cfg['provider']} / {llm_cfg['model']}`）"
+            if llm_cfg["configured"]
+            else ""
+        )
         welcome = (
-            f"已挂载来源母本「**{tpl_title}** (`v{tpl_ver}` · `{asset_policy}`)」的核心 Skills 上下文{inherited_note}，"
+            f"已挂载来源母本「**{tpl_title}** (`v{tpl_ver}` · `{asset_policy}`)」的核心 Skills 上下文{inherited_note}{llm_note}，"
             f"识别当前场景绑定：{role_txt}。\n\n"
             f"你可以直接用自然语言告诉我：\n"
             f"- **开发业务卡片/诊断逻辑**（如：“在右侧加一个峰谷电费与冷热源占比卡片”、“做一个冬季防冻裕度预警微件”）\n"
-            f"- **调整大屏布局**（如：“新增水力温差与压降包络卡”、“把告警卡移到左边”）\n"
+            f"- **工况分析与知识库问答**（如：“结合当前实时测点分析热泵运行工况并给出调优建议？”）\n"
             f"- **沉淀现场运维经验**（如：“记住：本院冬季防冻裕度底线按 8.5K 考核，水压降超 88kPa 提示清洗滤网”）\n\n"
             f"每次迭代产生的新经验都会自动沉淀进当前场景的 **Skills**；当你将本场景**保存为新模板**时，这些新技能会完整向下继承给下一代实例。"
         )
@@ -430,6 +457,13 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
         "dashboardTitle": row["title"],
         "kind": row["kind"],
         "readonly": bool(row["readonly"]),
+        "llmEngine": {
+            "configured": llm_cfg["configured"],
+            "provider": llm_cfg["provider"],
+            "model": llm_cfg["model"],
+            "baseUrl": llm_cfg["base_url"],
+            "maskedKey": llm_cfg["masked_key"],
+        },
         "sourceTemplate": {
             "id": src_tpl_id,
             "title": tpl_title,
@@ -438,6 +472,7 @@ def get_scene_skill_chat_context(dashboard_id: str, tenant_id: str) -> Dict[str,
             "highlights": highlights,
         },
         "roleSummary": role_summary,
+        "instanceKbCount": len(inst_kb_map),
         "inheritedSkills": inherited_skills if not is_tpl else [],
         "learnedSkills": learned_skills,
         "totalActiveSkillCount": len(highlights) + (len(inherited_skills) if not is_tpl else 0) + len(learned_skills),
@@ -551,44 +586,119 @@ export function render(ctx) {{
     return file_path, title, code, summary, chosen_slot, manifest
 
 
+def _collect_live_scene_telemetry_digest(dashboard_id: str, tenant_id: str) -> str:
+    """Build a compact real-time telemetry & active alarm digest for LLM scene Q&A."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT configuration FROM dashboard WHERE id = ? AND tenant_id = ?", (dashboard_id, tenant_id)).fetchone()
+        if not row:
+            return "暂无实时测点快照"
+        cfg = json.loads(row["configuration"] or "{}")
+        role_bindings = (cfg.get("dataSources") or {}).get("roleBindings") or {}
+        dev_ids: List[str] = []
+        for ids in role_bindings.values():
+            if isinstance(ids, list):
+                for did in ids:
+                    if did not in dev_ids:
+                        dev_ids.append(did)
+        lines: List[str] = []
+        wanted_keys = (
+            "running", "sys_run_state", "power_total", "active_power_kw", "cop",
+            "water_out_temp", "water_in_temp", "water_delta_t_c", "water_pressure_drop_kpa",
+            "discharge_temp_c", "antifreeze_margin_c", "pump_freq", "ambient_temp", "alarm_code",
+        )
+        for did in dev_ids[:8]:
+            d_row = conn.execute("SELECT name FROM device WHERE id = ?", (did,)).fetchone()
+            dname = d_row["name"] if d_row else did
+            kv_rows = conn.execute(
+                f"SELECT * FROM ts_kv_latest WHERE entity_id = ? AND key IN ({','.join('?' for _ in wanted_keys)})",
+                [did, *wanted_keys],
+            ).fetchall()
+            if kv_rows:
+                kvs = ", ".join(f"{r['key']}={extract_typed_value(r)}" for r in kv_rows)
+                lines.append(f"- {dname} ({did}): {kvs}")
+        alarms = conn.execute(
+            "SELECT type, severity, status, details FROM alarm WHERE tenant_id = ? AND status LIKE 'ACTIVE%' ORDER BY start_ts DESC LIMIT 4",
+            (tenant_id,),
+        ).fetchall()
+        if alarms:
+            lines.append("当前活跃告警:")
+            for a in alarms:
+                try:
+                    msg = json.loads(a["details"] or "{}").get("message") or a["type"]
+                except Exception:
+                    msg = a["type"]
+                lines.append(f"- [{a['severity']}/{a['type']}] {msg}")
+    return "\n".join(lines) if lines else "当前未采集到设备实时测点"
+
+
+async def _call_skill_enriched_qa_llm(
+    prompt: str,
+    effective_skill_md: str,
+    telemetry_digest: str,
+    llm_cfg: Dict[str, Any],
+) -> Tuple[str, Dict[str, Any]]:
+    sys_prompt = (
+        "你是「智慧医院风冷热泵冷热站数字孪生平台」的场景共创专家智能体。\n"
+        "请结合当前场景挂载的母本 Skills、实例专属知识库规程以及下方实时遥测与告警快照，"
+        "用专业、凝练、条理清晰的中文直接回答用户问题（控制在 120~280 字以内，给出具体数值判据与可执行建议，不要输出多余寒暄）。\n\n"
+        f"### 当前场景实时遥测与告警快照\n{telemetry_digest}\n\n"
+        f"### 当前场景生效 Skills 与实例知识库上下文\n{effective_skill_md[:5500]}"
+    )
+    return await post_openai_chat_completion(
+        messages=[
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": prompt},
+        ],
+        api_key=llm_cfg["api_key"],
+        base_url=llm_cfg["base_url"],
+        model=llm_cfg["model"],
+        provider=llm_cfg["provider"],
+        temperature=0.25,
+        max_tokens=1536,
+    )
+
+
 async def _call_skill_enriched_llm(
     prompt: str,
     effective_skill_md: str,
     api_key: str,
     base_url: str,
     model: str,
-) -> Tuple[str, str, str, str, str, Dict[str, Any]]:
+    provider: str = "deepseek",
+) -> Tuple[str, str, str, str, str, Dict[str, Any], Dict[str, Any]]:
     sys_prompt = (
         WEBCODING_SYSTEM_PROMPT
-        + "\n\n### 4. 当前场景已挂载的母本与演进 Skills 上下文（开发时必须严格遵循其中的领域判据与阈值）\n"
+        + "\n\n### 4. 当前场景已挂载的母本、演进 Skills 与实例知识库上下文（开发时必须严格遵循其中的领域判据与阈值）\n"
         + effective_skill_md[:6000]
     )
-    url = base_url.rstrip("/") + "/chat/completions"
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            url,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "temperature": 0.2,
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": f"用户对话开发需求：{prompt}"},
-                ],
-            },
-        )
-        resp.raise_for_status()
-        raw = resp.json()["choices"][0]["message"]["content"].strip()
-        m = re.search(r"\{[\s\S]*\}", raw)
-        parsed = json.loads(m.group(0) if m else raw)
-        return (
-            str(parsed.get("file_path") or "overrides/CustomSceneSkillWidget.js"),
-            str(parsed.get("title") or "场景共创业务微件"),
-            str(parsed.get("source_code") or ""),
-            str(parsed.get("summary") or "基于场景 Skills 上下文生成的零硬编码微件"),
-            str(parsed.get("slot") or "right"),
-            dict(parsed.get("manifest") or {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"]}),
-        )
+    raw, meta = await post_openai_chat_completion(
+        messages=[
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": f"用户对话开发需求：{prompt}\n请只输出符合上述契约的纯 JSON 对象。"},
+        ],
+        api_key=api_key,
+        base_url=base_url,
+        model=model,
+        provider=provider,
+        temperature=0.2,
+        max_tokens=4096,
+    )
+    m = re.search(r"\{[\s\S]*\}", raw)
+    parsed = json.loads(m.group(0) if m else raw)
+    raw_fp = str(parsed.get("file_path") or "overrides/CustomSceneSkillWidget.js").strip()
+    if not raw_fp.startswith("overrides/"):
+        raw_fp = "overrides/" + raw_fp.split("/")[-1]
+    if not raw_fp.endswith(".js"):
+        raw_fp += ".js"
+    return (
+        raw_fp,
+        str(parsed.get("title") or "场景共创业务微件"),
+        str(parsed.get("source_code") or ""),
+        str(parsed.get("summary") or "基于场景 Skills 上下文生成的零硬编码微件"),
+        str(parsed.get("slot") or "right"),
+        dict(parsed.get("manifest") or {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"]}),
+        meta,
+    )
 
 
 def _append_learned_skill_to_instance(
@@ -636,13 +746,14 @@ async def run_scene_skill_chat_turn(
     actor: str,
     message: str,
     auto_apply: bool = True,
+    llm_provider: Optional[str] = None,
     llm_api_key: Optional[str] = None,
     llm_base_url: Optional[str] = None,
     llm_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Unified Conversational Co-Creation Turn:
-    1. Initializes context from the instance's source template `SKILL.md` + `inheritedSkills` + `learnedSkills`.
+    1. Initializes context from the instance's source template `SKILL.md` + `inheritedSkills` + `learnedSkills` + `instanceKnowledgeFiles`.
     2. Understands user message in a single Chat box (domain rule teaching, context Q&A, layout change, or custom widget build).
     3. Applies valid changes cleanly (recording revision snapshots for 1-click undo) AND automatically distills
        reusable, desensitized `learnedSkills` onto the scene so they evolve continuously and inherit downward
@@ -653,6 +764,13 @@ async def run_scene_skill_chat_turn(
         raise HTTPException(status_code=400, detail="请输入对话内容")
 
     ctx_before = get_scene_skill_chat_context(dashboard_id, tenant_id)
+    llm_cfg = resolve_tenant_llm_config(
+        tenant_id=tenant_id,
+        llm_provider=llm_provider,
+        llm_api_key=llm_api_key,
+        llm_base_url=llm_base_url,
+        llm_model=llm_model,
+    )
     ts_user = now_ms()
     user_msg_id = f"cmsg-{uuid.uuid4().hex[:10]}"
 
@@ -670,7 +788,6 @@ async def run_scene_skill_chat_turn(
             """,
             (user_msg_id, dashboard_id, tenant_id, prompt, ts_user),
         )
-        t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = ?", (tenant_id,)).fetchone()
 
     is_readonly = bool(dash_row["readonly"])
     intent = _classify_chat_intent(prompt)
@@ -691,23 +808,40 @@ async def run_scene_skill_chat_turn(
         action_payload = {"intent": intent, "applied": False, "readonlyBlocked": True}
 
     elif intent == "explain_context":
-        src = ctx_before["sourceTemplate"]
-        inh_cnt = len(ctx_before["inheritedSkills"])
-        lrn_cnt = len(ctx_before["learnedSkills"])
-        role_str = "、".join(f"`{k}`({v}台)" for k, v in ctx_before["roleSummary"].items() if v > 0) or "暂无已绑定设备"
-        param_str = (
-            "、".join(f"`{k}={v}`" for k, v in merged_params.items())
-            if merged_params
-            else "使用母本默认标准工况包络（ΔT 2.8~8.0°C、防冻裕度 ≥5K、压降 40~85kPa）"
-        )
-        reply_text = (
-            f"当前场景基于母本「**{src['title']}** (`v{src['version']}`)」初始化上下文：\n"
-            f"- **已挂载语义角色**：{role_str}\n"
-            f"- **母本传承演进技能**：{inh_cnt} 项 · **本场景新增习得技能**：{lrn_cnt} 项\n"
-            f"- **当前生效领域判据**：{param_str}\n\n"
-            f"你可以直接告诉我需要新增的指标卡片或现场经验，我会自动结合上述上下文生成并持续更新本场景的 Skills。"
-        )
-        action_payload = {"intent": "explain_context", "applied": False}
+        if llm_cfg["configured"]:
+            try:
+                tele_digest = _collect_live_scene_telemetry_digest(dashboard_id, tenant_id)
+                qa_reply, qa_meta = await _call_skill_enriched_qa_llm(
+                    prompt, ctx_before["effectiveSkillMarkdown"], tele_digest, llm_cfg
+                )
+                if qa_reply:
+                    reply_text = qa_reply
+                    action_payload = {
+                        "intent": "explain_context",
+                        "applied": False,
+                        "engine": f"{llm_cfg['provider']}/{qa_meta.get('model') or llm_cfg['model']}",
+                        "latencyMs": qa_meta.get("latencyMs"),
+                    }
+            except Exception:
+                reply_text = ""
+        if not reply_text:
+            src = ctx_before["sourceTemplate"]
+            inh_cnt = len(ctx_before["inheritedSkills"])
+            lrn_cnt = len(ctx_before["learnedSkills"])
+            role_str = "、".join(f"`{k}`({v}台)" for k, v in ctx_before["roleSummary"].items() if v > 0) or "暂无已绑定设备"
+            param_str = (
+                "、".join(f"`{k}={v}`" for k, v in merged_params.items())
+                if merged_params
+                else "使用母本默认标准工况包络（ΔT 2.8~8.0°C、防冻裕度 ≥5K、压降 40~85kPa）"
+            )
+            reply_text = (
+                f"当前场景基于母本「**{src['title']}** (`v{src['version']}`)」初始化上下文：\n"
+                f"- **已挂载语义角色**：{role_str}\n"
+                f"- **母本传承演进技能**：{inh_cnt} 项 · **本场景新增习得技能**：{lrn_cnt} 项\n"
+                f"- **当前生效领域判据**：{param_str}\n\n"
+                f"你可以直接告诉我需要新增的指标卡片或现场经验，我会自动结合上述上下文生成并持续更新本场景的 Skills。"
+            )
+            action_payload = {"intent": "explain_context", "applied": False, "engine": "builtin-offline"}
 
     elif intent == "teach_skill":
         clean_rule = desensitize_skill_text(prompt)
@@ -781,16 +915,26 @@ async def run_scene_skill_chat_turn(
 
     else:
         # `sandbox_widget`: Skill-initialized zero-hardcoding micro-widget build
-        t_settings = (json.loads(t_row["additional_info"] or "{}") if t_row else {}).get("settings") or {}
-        resolved_key = (llm_api_key or t_settings.get("llm_api_key") or os.environ.get("LLM_API_KEY") or "").strip()
-        resolved_base = (llm_base_url or t_settings.get("llm_base_url") or os.environ.get("LLM_BASE_URL") or "https://api.deepseek.com/v1").strip()
-        resolved_model = (llm_model or t_settings.get("llm_model") or os.environ.get("LLM_MODEL") or "deepseek-chat").strip()
-
-        if resolved_key:
+        used_engine = "builtin-l2-sandbox"
+        latency_ms: Optional[int] = None
+        if llm_cfg["configured"]:
             try:
-                file_path, title, source_code, summary, chosen_slot, manifest = await _call_skill_enriched_llm(
-                    prompt, ctx_before["effectiveSkillMarkdown"], resolved_key, resolved_base, resolved_model
+                file_path, title, source_code, summary, chosen_slot, manifest, llm_meta = await _call_skill_enriched_llm(
+                    prompt,
+                    ctx_before["effectiveSkillMarkdown"],
+                    llm_cfg["api_key"],
+                    llm_cfg["base_url"],
+                    llm_cfg["model"],
+                    provider=llm_cfg["provider"],
                 )
+                ok_llm, _ = validate_override_code(source_code)
+                if ok_llm:
+                    used_engine = f"{llm_cfg['provider']}/{llm_meta.get('model') or llm_cfg['model']}"
+                    latency_ms = llm_meta.get("latencyMs")
+                else:
+                    file_path, title, source_code, summary, chosen_slot, manifest = _synthesize_skill_aware_widget(
+                        prompt, merged_params, all_skills
+                    )
             except Exception:
                 file_path, title, source_code, summary, chosen_slot, manifest = _synthesize_skill_aware_widget(
                     prompt, merged_params, all_skills
@@ -846,6 +990,8 @@ async def run_scene_skill_chat_turn(
                 "summary": summary,
                 "codeRevision": applied["revision"],
                 "prevCodeRevision": prev_ov_rev,
+                "engine": used_engine,
+                "latencyMs": latency_ms,
             }
             reply_text = (
                 f"已结合母本与场景 Skills 为你构建并挂载 **「{title}」**（位于{'左侧' if chosen_slot == 'left' else '右侧'}栏，`{file_path}`）。\n"

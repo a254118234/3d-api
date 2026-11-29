@@ -825,11 +825,24 @@
           <div id="transAnimGrid" class="card-grid"></div>
         </div>
         <div class="settings-panel">
-          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI 构建大模型配置（兼容 OpenAI 接口）</div>
-          <div class="form-row"><label>API Base URL（未填 Key 时自动走内置 L1+L2 双轨引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
+          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI 场景共创与构建大模型配置（兼容 DeepSeek / OpenAI 接口）</div>
+          <div class="form-row">
+            <label>服务商（provider）</label>
+            <select id="setLlmProvider">
+              <option value="deepseek">deepseek · DeepSeek 官方网关 (api.deepseek.com)</option>
+              <option value="qwen">qwen · 阿里百炼 DashScope 兼容网关</option>
+              <option value="openai">openai · OpenAI 官方兼容网关</option>
+              <option value="custom">custom · 自定义 OpenAI 兼容网关</option>
+            </select>
+          </div>
+          <div class="form-row"><label>默认文本模型（default_text_model / Model）</label><input id="setLlmModel" placeholder="deepseek-flash / deepseek-chat / qwen-coder-plus" /></div>
+          <div class="form-row"><label>API Base URL（未填 Key 时自动回退内置零硬编码引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
           <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
-          <div class="form-row"><label>模型名称（Model）</label><input id="setLlmModel" placeholder="deepseek-chat / qwen-coder-plus / gpt-4o" /></div>
-          <button id="btnSaveSettings" class="btn-green" style="margin-top:10px;padding:8px 20px;font-weight:600;">保存大模型设置</button>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+            <button id="btnSaveSettings" class="btn-green" style="padding:8px 18px;font-weight:600;">💾 保存大模型设置</button>
+            <button id="btnTestLlmConn" type="button" class="btn-primary" style="padding:8px 16px;font-weight:600;">🔌 测试模型连通性</button>
+          </div>
+          <div id="llmConnTestResult" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;background:rgba(2,6,23,0.82);border:1px solid #334155;"></div>
         </div>
       </section>
     </main>
@@ -4739,14 +4752,21 @@
       const ctxBar = document.getElementById("sceneChatCtxBar");
       if (ctxBar) {
         const st = ctx.sourceTemplate || {};
+        const eng = ctx.llmEngine || {};
         const roleEntries = Object.entries(ctx.roleSummary || {}).filter(([, n]) => n > 0);
         const roleStr = roleEntries.length ? roleEntries.map(([k, n]) => `${escapeHtml(k)}×${n}`).join(" · ") : "语义角色槽位";
+        const llmPill = eng.configured
+          ? `<span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;" title="已连接在线推理模型 (${escapeHtml(eng.maskedKey || '')})">🟢 ${escapeHtml(eng.provider || 'llm')} · ${escapeHtml(eng.model || '')}</span>`
+          : `<span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(148,163,184,0.14);color:#94a3b8;">⚪ 内置离线引擎</span>`;
         ctxBar.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <span>🧠 母本上下文：<strong style="color:#e9d5ff;">${escapeHtml(st.title || "标准母本")}</strong> <code style="color:#93c5fd;font-size:10px;">v${escapeHtml(st.version || "1.0.0")}</code></span>
-            <span style="color:#6ee7b7;font-size:10.5px;">${inh.length ? `继承 ${inh.length} · ` : ""}本场景习得 +${lrn.length}</span>
+            ${llmPill}
           </div>
-          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">已识别角色：${roleStr}${ctx.readonly ? ' · <span style="color:#fbbf24;">只读母本预览模式</span>' : ""}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:10.5px;color:#94a3b8;margin-top:3px;">
+            <span>角色：${roleStr}${ctx.readonly ? ' · <span style="color:#fbbf24;">只读母本预览</span>' : ""}</span>
+            <span style="color:#6ee7b7;">${inh.length ? `继承 ${inh.length} · ` : ""}本场景习得 +${lrn.length}</span>
+          </div>
         `;
       }
 
@@ -4800,9 +4820,14 @@
           } else if (!isUser && act.applied && act.track === "l2_widget" && act.file_path) {
             undoBtn = `<button type="button" class="chat-undo-l2" data-fp="${escapeHtml(act.file_path)}" data-prev-rev="${act.prevCodeRevision || 0}" style="font-size:10px;padding:2px 7px;background:#1e293b;color:#cbd5e1;border-radius:5px;">↩ 撤回此微件</button>`;
           }
+          const isOnlineEng = !isUser && act.engine && !String(act.engine).startsWith("builtin");
+          const engBadge = isOnlineEng
+            ? `<div style="font-size:10px;color:#38bdf8;margin-bottom:4px;display:flex;align-items:center;gap:5px;"><span>⚡ 在线模型实时推理：<code>${escapeHtml(act.engine)}</code></span>${act.latencyMs ? `<span style="color:#94a3b8;">(${(Number(act.latencyMs) / 1000).toFixed(2)}s)</span>` : ""}</div>`
+            : "";
           return `
             <div style="display:flex;flex-direction:column;align-items:${isUser ? "flex-end" : "flex-start"};">
               <div style="max-width:92%;padding:8px 10px;border-radius:${isUser ? "12px 12px 3px 12px" : "12px 12px 12px 3px"};background:${isUser ? "linear-gradient(135deg,#0284c7,#4f46e5)" : "rgba(15,23,42,0.92)"};border:1px solid ${isUser ? "rgba(56,189,248,0.45)" : "rgba(71,85,105,0.55)"};font-size:12px;line-height:1.5;color:#e2e8f0;">
+                ${engBadge}
                 <div>${formatChatMarkdownLite(m.content)}</div>
                 ${skAdd ? `<div style="margin-top:6px;padding:4px 7px;border-radius:6px;background:rgba(16,185,129,0.13);border:1px solid rgba(52,211,153,0.35);font-size:10.5px;color:#6ee7b7;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span>📘 已演进场景 Skill：<strong>${escapeHtml(skAdd.title || "")}</strong></span>${undoBtn}</div>` : (undoBtn ? `<div style="margin-top:6px;">${undoBtn}</div>` : "")}
               </div>
@@ -7356,11 +7381,16 @@
     }
     async function loadAndRenderSettings() {
       const tid = state.tenantId || "tenant-001";
-      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_base_url,llm_api_key,llm_model,sceneTransitionConfig`);
+      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_provider,provider,default_text_model,llm_base_url,llm_api_key,llm_model,sceneTransitionConfig`);
       const kv = Object.fromEntries((attrs || []).map((a) => [a.key, a.value]));
+      const provEl = document.getElementById("setLlmProvider");
+      const resolvedProv = kv.llm_provider || kv.provider || "deepseek";
+      if (provEl) {
+        provEl.value = ["deepseek", "qwen", "openai", "custom"].includes(resolvedProv) ? resolvedProv : "custom";
+      }
       document.getElementById("setLlmBaseUrl").value = kv.llm_base_url || "https://api.deepseek.com/v1";
       document.getElementById("setLlmApiKey").value = kv.llm_api_key || "";
-      document.getElementById("setLlmModel").value = kv.llm_model || "deepseek-chat";
+      document.getElementById("setLlmModel").value = kv.default_text_model || kv.llm_model || "deepseek-flash";
       if (kv.sceneTransitionConfig && typeof kv.sceneTransitionConfig === "object") {
         normalizeLoadedTransitionCfg(kv.sceneTransitionConfig);
       }
@@ -8439,22 +8469,80 @@
       await saveTransitionCfgToServer();
       renderTransitionSettingsGrid();
     };
+    document.getElementById("setLlmProvider")?.addEventListener("change", (ev) => {
+      const p = ev.target.value;
+      const baseEl = document.getElementById("setLlmBaseUrl");
+      const modEl = document.getElementById("setLlmModel");
+      const presets = {
+        deepseek: { base: "https://api.deepseek.com/v1", model: "deepseek-flash" },
+        qwen: { base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-coder-plus" },
+        openai: { base: "https://api.openai.com/v1", model: "gpt-4o" },
+      };
+      if (presets[p]) {
+        if (baseEl) baseEl.value = presets[p].base;
+        if (modEl && (!modEl.value.trim() || ["deepseek-flash", "deepseek-chat", "qwen-coder-plus", "gpt-4o"].includes(modEl.value.trim()))) {
+          modEl.value = presets[p].model;
+        }
+      }
+    });
+
     document.getElementById("btnSaveSettings").onclick = async () => {
       try {
         const tid = state.tenantId || "tenant-001";
+        const prov = (document.getElementById("setLlmProvider")?.value || "deepseek").trim();
+        const mdl = (document.getElementById("setLlmModel")?.value || "deepseek-flash").trim();
         await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, {
           method: "POST",
           body: JSON.stringify({
+            llm_provider: prov,
+            provider: prov,
+            default_text_model: mdl,
+            llm_model: mdl,
             llm_base_url: document.getElementById("setLlmBaseUrl").value.trim(),
             llm_api_key: document.getElementById("setLlmApiKey").value.trim(),
-            llm_model: document.getElementById("setLlmModel").value.trim(),
           }),
         });
-        showToast("系统大模型配置已写入租户服务端属性");
+        showToast(`已保存大模型配置：${prov} / ${mdl}`);
       } catch (err) {
         showToast(`保存失败：${err.message}`, true);
       }
     };
+
+    document.getElementById("btnTestLlmConn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("btnTestLlmConn");
+      const box = document.getElementById("llmConnTestResult");
+      const prov = (document.getElementById("setLlmProvider")?.value || "deepseek").trim();
+      const mdl = (document.getElementById("setLlmModel")?.value || "deepseek-flash").trim();
+      const base = document.getElementById("setLlmBaseUrl").value.trim();
+      const key = document.getElementById("setLlmApiKey").value.trim();
+      if (btn) { btn.disabled = true; btn.textContent = "测试中..."; }
+      if (box) {
+        box.style.display = "block";
+        box.style.borderColor = "#38bdf8";
+        box.style.color = "#bae6fd";
+        box.textContent = `正在呼叫 ${prov} (${mdl}) 在线网关...`;
+      }
+      try {
+        const res = await api("/api/ai-studio/llm/test", {
+          method: "POST",
+          body: JSON.stringify({ provider: prov, default_text_model: mdl, llm_base_url: base, api_key: key }),
+        });
+        if (box) {
+          box.style.borderColor = "#10b981";
+          box.style.color = "#a7f3d0";
+          box.innerHTML = `✓ <strong>连通成功</strong> · <code>${escapeHtml(res.provider)} / ${escapeHtml(res.model)}</code> · 耗时 <strong>${(Number(res.latencyMs || 0) / 1000).toFixed(2)}s</strong><br/><span style="color:#cbd5e1;">模型响应：${escapeHtml(res.reply || '')}</span>`;
+        }
+        showToast(`大模型连通成功 (${(Number(res.latencyMs || 0) / 1000).toFixed(2)}s)`);
+      } catch (err) {
+        if (box) {
+          box.style.borderColor = "#ef4444";
+          box.style.color = "#fca5a5";
+          box.textContent = `✗ 连通失败：${err.message}`;
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔌 测试模型连通性"; }
+      }
+    });
 
     document.getElementById("btnBackConsole").onclick = () => openTenantConsole(tenantState.selectedCustomerId ? "customer-dashboards" : "customers");
     document.getElementById("btnConsoleLogout").onclick = () => document.getElementById("btnLogout").click();

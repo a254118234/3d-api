@@ -56,8 +56,9 @@ WEBCODING_SYSTEM_PROMPT = """你是一个专注于「ThingsBoard 风冷热泵冷
 - `ctx.roleSum(role, key)` / `ctx.roleAvg(role, key, onlyRunning=true)` / `ctx.formatNum(value, digits=1)`。
 - `ctx.siteAttrs`：来自 ThingsBoard `SERVER_SCOPE attribute_kv`（`tariff`, `baselineCop`, `ratedCoolingKw`, `dischargeTempLimitC`, `ipmTempLimitC`, `highPressureSwitchKpa`）。
 
-### 3. 沙箱隔离交互白名单与视觉规范
-- 微件运行在无 `allow-same-origin` 的 `<iframe sandbox="allow-scripts">` 隔离沙箱内。
+### 3. 沙箱隔离交互白名单与视觉规范（违反将触发静态安全熔断）
+- 微件必须导出 `export function render(ctx) { return `...`; }`，返回深色半透明玻璃风紧凑 HTML 字符串（字号 10~15px）。
+- 严禁在 `source_code`（包括注释和字符串）中出现以下禁用词：`window`、`document`、`eval`、`new Function`、`localStorage`、`sessionStorage`、`cookie`、`fetch`、`XMLHttpRequest`、`WebSocket`、`script`、`import(`、`globalThis`、`self`、`process`、`require` 以及任何 `onclick=`、`onload=`、`onmouseover=` 内联事件。
 - 打开设备底部控台请使用：`data-action="open_drawer" data-role="heat_pump_units" data-index="0"`。"""
 
 
@@ -326,6 +327,224 @@ export function render(ctx) {
     return file_path, title, code, summary, chosen_slot, manifest
 
 
+LLM_PROVIDER_PRESETS: Dict[str, Dict[str, str]] = {
+    "deepseek": {"base_url": "https://api.deepseek.com/v1", "default_model": "deepseek-flash"},
+    "qwen": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "default_model": "qwen-coder-plus"},
+    "dashscope": {"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "default_model": "qwen-coder-plus"},
+    "openai": {"base_url": "https://api.openai.com/v1", "default_model": "gpt-4o"},
+}
+
+
+def _mask_api_key(key: str) -> str:
+    k = (key or "").strip()
+    if not k:
+        return ""
+    if len(k) <= 10:
+        return k[:3] + "***"
+    return f"{k[:7]}...{k[-4:]}"
+
+
+def resolve_tenant_llm_config(
+    tenant_id: str = "tenant-001",
+    llm_provider: Optional[str] = None,
+    llm_api_key: Optional[str] = None,
+    llm_base_url: Optional[str] = None,
+    llm_model: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Resolve unified LLM provider, default_text_model, base_url, and api_key from Tenant SERVER_SCOPE."""
+    t_settings: Dict[str, Any] = {}
+    attr_kv: Dict[str, Any] = {}
+    with get_conn() as conn:
+        t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = ?", (tenant_id,)).fetchone()
+        if t_row:
+            t_settings = (json.loads(t_row["additional_info"] or "{}")).get("settings") or {}
+        a_rows = conn.execute(
+            """
+            SELECT attribute_key, str_v, json_v FROM attribute_kv
+            WHERE entity_type = 'TENANT' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE'
+              AND attribute_key IN ('llm_provider', 'provider', 'default_text_model', 'llm_model', 'llm_base_url', 'llm_api_key', 'api_key')
+            """,
+            (tenant_id,),
+        ).fetchall()
+        for r in a_rows:
+            val = r["str_v"] if r["str_v"] is not None else r["json_v"]
+            if val is not None:
+                attr_kv[r["attribute_key"]] = str(val).strip()
+
+    provider = (
+        llm_provider
+        or attr_kv.get("llm_provider")
+        or attr_kv.get("provider")
+        or t_settings.get("llm_provider")
+        or t_settings.get("provider")
+        or os.environ.get("LLM_PROVIDER")
+        or "deepseek"
+    ).strip().lower()
+    preset = LLM_PROVIDER_PRESETS.get(provider, LLM_PROVIDER_PRESETS["deepseek"])
+
+    raw_base = (
+        llm_base_url
+        or attr_kv.get("llm_base_url")
+        or t_settings.get("llm_base_url")
+        or os.environ.get("LLM_BASE_URL")
+        or ""
+    ).strip()
+    base_url = raw_base or preset["base_url"]
+
+    model = (
+        llm_model
+        or attr_kv.get("default_text_model")
+        or attr_kv.get("llm_model")
+        or t_settings.get("default_text_model")
+        or t_settings.get("llm_model")
+        or os.environ.get("LLM_DEFAULT_TEXT_MODEL")
+        or os.environ.get("LLM_MODEL")
+        or preset["default_model"]
+    ).strip()
+
+    if os.environ.get("DISABLE_ONLINE_LLM_IN_TESTS") == "1" and not llm_api_key:
+        api_key = ""
+    else:
+        api_key = (
+            llm_api_key
+            or attr_kv.get("llm_api_key")
+            or attr_kv.get("api_key")
+            or t_settings.get("llm_api_key")
+            or os.environ.get("LLM_API_KEY")
+            or ""
+        ).strip()
+
+    return {
+        "provider": provider,
+        "base_url": base_url,
+        "model": model,
+        "default_text_model": model,
+        "api_key": api_key,
+        "configured": bool(api_key),
+        "masked_key": _mask_api_key(api_key),
+    }
+
+
+async def post_openai_chat_completion(
+    messages: List[Dict[str, str]],
+    api_key: str,
+    base_url: str,
+    model: str,
+    provider: str = "deepseek",
+    temperature: float = 0.2,
+    max_tokens: int = 4096,
+    timeout_sec: float = 55.0,
+) -> Tuple[str, Dict[str, Any]]:
+    """
+    Unified OpenAI-compatible chat completions caller with DeepSeek-V4.1-Flash (`deepseek-flash`)
+    low-latency `reasoning_effort='low'` optimization and automatic parameter fallback.
+    """
+    import time as _time
+
+    url = base_url.rstrip("/") + "/chat/completions"
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    body: Dict[str, Any] = {
+        "model": model,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "messages": messages,
+    }
+    m_low = model.lower()
+    use_low_effort = ("deepseek" in provider.lower() or "deepseek" in base_url.lower()) and ("flash" in m_low or "reasoner" in m_low or "v4" in m_low)
+    if use_low_effort:
+        body["reasoning_effort"] = "low"
+
+    t0 = _time.perf_counter()
+    # Bypass broken local proxy env vars (e.g. closed 127.0.0.1:7890) automatically
+    use_env_proxy = True
+    proxy_env = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY") or os.environ.get("all_proxy") or os.environ.get("ALL_PROXY") or ""
+    if "7890" in proxy_env:
+        import socket as _sock
+        s = _sock.socket()
+        s.settimeout(0.15)
+        try:
+            use_env_proxy = (s.connect_ex(("127.0.0.1", 7890)) == 0)
+        finally:
+            s.close()
+
+    last_exc: Optional[Exception] = None
+    data: Dict[str, Any] = {}
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=timeout_sec, trust_env=use_env_proxy) as client:
+                resp = await client.post(url, headers=headers, json=body)
+                if resp.status_code == 400 and "reasoning_effort" in body:
+                    fallback_body = {k: v for k, v in body.items() if k != "reasoning_effort"}
+                    resp = await client.post(url, headers=headers, json=fallback_body)
+                resp.raise_for_status()
+                data = resp.json()
+                last_exc = None
+                break
+        except httpx.TransportError as exc:
+            last_exc = exc
+            use_env_proxy = False
+            if attempt == 1:
+                raise
+    if last_exc:
+        raise last_exc
+
+    latency_ms = int((_time.perf_counter() - t0) * 1000)
+    choice_msg = ((data.get("choices") or [{}])[0]).get("message") or {}
+    content = str(choice_msg.get("content") or "").strip()
+    meta = {
+        "model": data.get("model") or model,
+        "provider": provider,
+        "latencyMs": latency_ms,
+        "usage": data.get("usage") or {},
+    }
+    return content, meta
+
+
+async def test_llm_connection(
+    tenant_id: str = "tenant-001",
+    llm_provider: Optional[str] = None,
+    llm_api_key: Optional[str] = None,
+    llm_base_url: Optional[str] = None,
+    llm_model: Optional[str] = None,
+) -> Dict[str, Any]:
+    cfg = resolve_tenant_llm_config(
+        tenant_id=tenant_id,
+        llm_provider=llm_provider,
+        llm_api_key=llm_api_key,
+        llm_base_url=llm_base_url,
+        llm_model=llm_model,
+    )
+    if not cfg["configured"]:
+        raise HTTPException(status_code=400, detail="尚未配置 API Key，请先填写密钥后再测试连通性")
+    try:
+        reply, meta = await post_openai_chat_completion(
+            messages=[
+                {"role": "system", "content": "你是智慧医院冷热源数字孪生平台的 AI 引擎。请用一句简短中文确认在线连接正常。"},
+                {"role": "user", "content": "请确认连接状态并报出你的模型准备就绪。"},
+            ],
+            api_key=cfg["api_key"],
+            base_url=cfg["base_url"],
+            model=cfg["model"],
+            provider=cfg["provider"],
+            temperature=0.2,
+            max_tokens=512,
+            timeout_sec=30.0,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"大模型连接测试失败：{exc}")
+    return {
+        "ok": True,
+        "provider": cfg["provider"],
+        "model": meta.get("model") or cfg["model"],
+        "configuredModel": cfg["model"],
+        "baseUrl": cfg["base_url"],
+        "maskedKey": cfg["masked_key"],
+        "latencyMs": meta["latencyMs"],
+        "reply": reply,
+        "usage": meta.get("usage") or {},
+    }
+
+
 async def _call_openai_compatible_llm(
     prompt: str,
     slot: str,
@@ -333,36 +552,33 @@ async def _call_openai_compatible_llm(
     api_key: str,
     base_url: str,
     model: str,
+    provider: str = "deepseek",
 ) -> Tuple[str, str, str, str, str, Dict[str, Any]]:
-    url = base_url.rstrip("/") + "/chat/completions"
     user_msg = f"租户需求：{prompt}\n期望侧栏：{slot}\n"
     if existing_code:
         user_msg += f"\n当前已有代码（请在此基础上修改优化）：\n```js\n{existing_code}\n```"
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            url,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "temperature": 0.2,
-                "messages": [
-                    {"role": "system", "content": WEBCODING_SYSTEM_PROMPT},
-                    {"role": "user", "content": user_msg},
-                ],
-            },
-        )
-        resp.raise_for_status()
-        raw = resp.json()["choices"][0]["message"]["content"].strip()
-        m = re.search(r"\{[\s\S]*\}", raw)
-        parsed = json.loads(m.group(0) if m else raw)
-        return (
-            str(parsed.get("file_path") or "overrides/CustomHeatPumpWidget.js"),
-            str(parsed.get("title") or "热泵定制微件"),
-            str(parsed.get("source_code") or ""),
-            str(parsed.get("summary") or "由外部大模型生成的热泵语义角色微件"),
-            str(parsed.get("slot") or "left"),
-            dict(parsed.get("manifest") or {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"]}),
-        )
+    raw, _ = await post_openai_chat_completion(
+        messages=[
+            {"role": "system", "content": WEBCODING_SYSTEM_PROMPT},
+            {"role": "user", "content": user_msg},
+        ],
+        api_key=api_key,
+        base_url=base_url,
+        model=model,
+        provider=provider,
+        temperature=0.2,
+        max_tokens=4096,
+    )
+    m = re.search(r"\{[\s\S]*\}", raw)
+    parsed = json.loads(m.group(0) if m else raw)
+    return (
+        str(parsed.get("file_path") or "overrides/CustomHeatPumpWidget.js"),
+        str(parsed.get("title") or "热泵定制微件"),
+        str(parsed.get("source_code") or ""),
+        str(parsed.get("summary") or "由外部大模型生成的热泵语义角色微件"),
+        str(parsed.get("slot") or "left"),
+        dict(parsed.get("manifest") or {"bundleAlias": "heat_pump_diagnostics", "requiredRoles": ["heat_pump_units"]}),
+    )
 
 
 def list_code_overrides(dashboard_id: str) -> List[Dict[str, Any]]:
@@ -402,12 +618,13 @@ async def propose_code_override(
     prompt: str,
     slot: str = "auto",
     file_path: Optional[str] = None,
+    llm_provider: Optional[str] = None,
     llm_api_key: Optional[str] = None,
     llm_base_url: Optional[str] = None,
     llm_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     with get_conn() as conn:
-        dash = conn.execute("SELECT id, readonly, kind FROM dashboard WHERE id = ?", (dashboard_id,)).fetchone()
+        dash = conn.execute("SELECT id, readonly, kind, tenant_id FROM dashboard WHERE id = ?", (dashboard_id,)).fetchone()
         if not dash:
             raise HTTPException(status_code=404, detail=f"Dashboard '{dashboard_id}' not found")
         existing_code = ""
@@ -418,21 +635,28 @@ async def propose_code_override(
             ).fetchone()
             if prev:
                 existing_code = prev["source_code"]
-        t_row = conn.execute("SELECT additional_info FROM tenant WHERE id = 'tenant-001'").fetchone()
 
-    t_settings = (json.loads(t_row["additional_info"] or "{}") if t_row else {}).get("settings") or {}
-    resolved_key = (llm_api_key or t_settings.get("llm_api_key") or os.environ.get("LLM_API_KEY") or "").strip()
-    resolved_base = (llm_base_url or t_settings.get("llm_base_url") or os.environ.get("LLM_BASE_URL") or "https://api.deepseek.com/v1").strip()
-    resolved_model = (llm_model or t_settings.get("llm_model") or os.environ.get("LLM_MODEL") or "deepseek-chat").strip()
-
+    llm_cfg = resolve_tenant_llm_config(
+        tenant_id=dash["tenant_id"] or "tenant-001",
+        llm_provider=llm_provider,
+        llm_api_key=llm_api_key,
+        llm_base_url=llm_base_url,
+        llm_model=llm_model,
+    )
     engine = "builtin-l2-sandbox"
     llm_warning: Optional[str] = None
-    if resolved_key:
+    if llm_cfg["configured"]:
         try:
             gen_path, title, source_code, summary, chosen_slot, manifest = await _call_openai_compatible_llm(
-                prompt, slot, existing_code, resolved_key, resolved_base, resolved_model
+                prompt,
+                slot,
+                existing_code,
+                llm_cfg["api_key"],
+                llm_cfg["base_url"],
+                llm_cfg["model"],
+                provider=llm_cfg["provider"],
             )
-            engine = f"llm:{resolved_model}"
+            engine = f"{llm_cfg['provider']}/{llm_cfg['model']}"
         except Exception as exc:
             llm_warning = f"外部模型调用失败（{exc}），已自动回退至内置热泵微件引擎"
             gen_path, title, source_code, summary, chosen_slot, manifest = _offline_synthesize_code(prompt, slot, existing_code)
