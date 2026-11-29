@@ -40,7 +40,10 @@
 3. **管道水流与独立开关**：隐藏 `_flow` 白锥网格，采用沿管轴 `uv.u` V 型流动着色器，由视口 `[⇢ 水流]` 独立控制水流相位，支持 `[实体 | 透明 | 剖面]` 与 `[⌖ 单体隔离]`。
 4. **三维大气天穹与全息罗盘画布**：WebGL2 `skyProg` 天穹 + `stageProg` 72 刻度全息罗盘底座，内置 `blueprint`、`dawn`、`aurora`、`studio` 四套主题一键切换。
 5. **无声游戏级过场动画（Zero Audio）**：严禁使用 `AudioContext` 播放任何过场声音；内置 6 套 3000ms WebGL2 过场（含 `city-cyan-rift`、`city-crimson-arc`、`city-emerald-vortex` 三套三维城市迷雾 + 不规则弯曲激光破雾过场，及三套智能装配过场）。
-6. **模板卡 ≤4 字按钮 & 传模/选模交互**：模板卡片按钮文案 ≤4 字不换行（`📂 文件`、`🚀 预览`、`🧬 派生`）；新建大屏支持直接上传本地 `.glb` 至模型目录，并通过带高清缩略图的弹出框选择模板。
+6. **模板卡 ≤4 字按钮 & 传模/选模交互**：模板卡片按钮文案 ≤4 字不换行（`🧬 派生`、`📂 文件`、`🚀 预览`、`⬇ 导出`）；新建大屏支持直接上传本地 `.glb` 至模型目录，并通过带高清缩略图的弹出框选择模板。
+7. **标准模板包 ZIP（`sha256` 哈希锁）导出/导入与实例无损升版同步**：
+   - 母本导出/导入：`GET /api/energy/scene-templates/{id}/export-zip` 打包 `manifest.json`（逐文件 `bytes` + `sha256` 锁）与完整契约套件，`POST /api/energy/scene-templates/import-zip`（及 `scripts/twin_asset_cli.py export-template | verify-template-zip | import-template`）严格校验哈希完整性与 `assetPolicy`，阻断任何篡改或基线保护母本覆盖。
+   - 实例无损升版：`GET /api/energy/topologies/{id}/template-upgrade-check` 与 `POST /api/energy/topologies/{id}/sync-template` 自动检测来源母本版本演进，在 100% 保留实例场站/设备角色绑定、`objectBindings`、`hitVolumes[]` 及专属 L1/L2 定制微件的前提下增量合并新版母本卡片与微件，并写入 `dashboard_revision` 支持一键回滚。
 
 ## 4. 每次修改后的强制校验命令
 

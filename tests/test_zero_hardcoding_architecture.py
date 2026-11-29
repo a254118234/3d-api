@@ -540,3 +540,229 @@ def test_twin_asset_cli_and_policy_governed_hybrid_3dgs_engine(client: TestClien
     assert client.delete(f"/api/energy/scene-catalog/{splat_scene['id']}", headers=h).status_code == 200
 
 
+def test_template_package_zip_sha256_lock_and_lossless_instance_upgrade(client: TestClient):
+    """
+    Validate Direction 1 end-to-end:
+    1. Export `tpl-chiller-unit` as a standard `.zip` package (`manifest.json` + per-file `sha256`).
+    2. Tampering 1 byte inside `template.json` in the ZIP is strictly blocked by `sha256` hash lock (`HTTP 400`).
+    3. Clean `.zip` imports as a `readonly=1` template (`mode=create`).
+    4. Instantiating a customer scene from the imported template, customizing `objectBindings`, `hitVolumes`,
+       an instance-only L1 widget, and an instance-only L2 sandbox widget.
+    5. Evolving the source template (adding a new template card + updating a card title + adding a template L2 widget)
+       flips `templateUpgradeAvailable` to `True` on the derived instance.
+    6. Executing `POST /api/energy/topologies/{id}/sync-template` merges the template's new/updated widgets & L2 plugin
+       while 100% preserving `roleBindings`, `objectBindings`, `hitVolumes`, instance-only L1 widget & instance-only L2 widget,
+       and supports 1-click rollback via `/api/ai-studio/topologies/{id}/rollback`!
+    """
+    import io
+    import json
+    import zipfile
+
+    h = _tenant_headers(client)
+
+    # 1. Export `tpl-chiller-unit` ZIP package
+    exp_res = client.get("/api/energy/scene-templates/tpl-chiller-unit/export-zip", headers=h)
+    assert exp_res.status_code == 200
+    assert exp_res.headers["content-type"] == "application/zip"
+    orig_zip_bytes = exp_res.content
+
+    with zipfile.ZipFile(io.BytesIO(orig_zip_bytes), "r") as zf:
+        names = set(zf.namelist())
+        assert {
+            "manifest.json",
+            "template.json",
+            "binding-plan.json",
+            "scene-form.json",
+            "object-binding.json",
+            "gaps.json",
+            "PROMPT-模板提示词.md",
+            "GOVERNANCE-权限与开发边界.md",
+            "SKILL.md",
+            "skills/SKILL.md",
+        }.issubset(names)
+        manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        assert manifest["packageFormat"] == "idt-twin-template-package/v3"
+        assert len(manifest["files"]) >= 10
+
+        # 2. Build a tampered ZIP where `template.json` has 1 altered character without updating `manifest.json`
+        tampered_buf = io.BytesIO()
+        with zipfile.ZipFile(tampered_buf, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            for item in zf.infolist():
+                raw = zf.read(item.filename)
+                if item.filename == "template.json":
+                    raw = raw + b"\n"
+                zout.writestr(item.filename, raw)
+
+    boundary = "----WebKitFormBoundaryTplZipTest"
+
+    def _wrap_mp_zip(raw_b: bytes, fname: str = "pkg.zip") -> bytes:
+        return (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+            f"Content-Type: application/zip\r\n\r\n"
+        ).encode("utf-8") + raw_b + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    bad_imp = client.post(
+        "/api/energy/scene-templates/import-zip",
+        headers={**h, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=_wrap_mp_zip(tampered_buf.getvalue(), "tampered.zip"),
+    )
+    assert bad_imp.status_code == 400
+    assert "sha256" in bad_imp.json()["detail"] or "字节长度" in bad_imp.json()["detail"]
+
+    # 3. Clean import creates a new reusable readonly template (leaving baseline `tpl-chiller-unit` untouched)
+    ok_imp = client.post(
+        "/api/energy/scene-templates/import-zip?mode=create&title=跨租户导入热泵标准母本",
+        headers={**h, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=_wrap_mp_zip(orig_zip_bytes, "tpl-chiller-unit.zip"),
+    )
+    assert ok_imp.status_code == 200, ok_imp.text
+    imp_data = ok_imp.json()
+    imp_tpl_id = imp_data["templateId"]
+    assert imp_tpl_id != "tpl-chiller-unit"
+    assert imp_data["verifiedFileCount"] == len(manifest["files"])
+
+    # 4. Instantiate a customer scene from `imp_tpl_id` and customize bindings + custom L1/L2 widgets
+    inst = client.post(
+        "/api/energy/topologies",
+        headers=h,
+        json={
+            "customerId": "customer-001",
+            "templateId": imp_tpl_id,
+            "name": "五院分院 · 导入母本派生机房",
+            "siteId": "asset-park-001",
+            "groupKind": "space",
+            "roots": ["asset-hvac-001"],
+            "sceneInstance": True,
+        },
+    ).json()
+    inst_id = inst["id"]
+    assert inst["templateUpgradeAvailable"] is False
+    assert inst["sourceTemplateRevision"] == 1
+
+    # Add custom 3D node binding, hitVolume, custom L1 widget, and custom L2 widget on the instance
+    assert (
+        client.put(
+            f"/api/energy/topologies/{inst_id}/object-bindings",
+            headers=h,
+            json={"bindings": [{"nodeName": "立式管道离心泵_1", "label": "一次冷冻主力泵", "action": "role_drawer", "hmiRole": "circulation_pumps", "hmiIndex": 0}]},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            f"/api/energy/topologies/{inst_id}/hit-volumes",
+            headers=h,
+            json={"hitVolumes": [{"id": "hv-pump-1", "label": "水泵巡检热区", "min": [-0.5, -0.5, -0.5], "max": [0.5, 0.5, 0.5], "action": "role_drawer", "hmiRole": "circulation_pumps", "hmiIndex": 0}]},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/ai-studio/topologies/{inst_id}/patch/apply",
+            headers=h,
+            json={
+                "confirmed": True,
+                "summary": "实例专属定制卡片",
+                "patch": [
+                    {
+                        "op": "add",
+                        "path": "/widgets/-",
+                        "value": {
+                            "id": "inst-only-custom-card",
+                            "type": "kpi",
+                            "title": "五院分院专属考核指标",
+                            "layout": {"slot": "right", "x": 18, "y": 18, "w": 6, "h": 4},
+                            "dataSourceIds": [],
+                            "props": {"role": "inlet_meter", "telemetryKey": "power_total", "unit": "kW"},
+                        },
+                    }
+                ],
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/ai-studio/topologies/{inst_id}/code/apply",
+            headers=h,
+            json={
+                "slot": "right",
+                "file_path": "overrides/HospitalCustomCard.js",
+                "title": "分院专属沙箱微件",
+                "source_code": "export function render(ctx) { return `<div>专属功率: ${ctx.roleSum('heat_pump_units', 'power_total')}</div>`; }",
+                "summary": "custom l2",
+                "manifest": {"requiredRoles": ["heat_pump_units"]},
+            },
+        ).status_code
+        == 200
+    )
+
+    # 5. Upgrade the source template `imp_tpl_id`: modify first widget title + add a brand-new template widget!
+    tpl_cfg_before = client.get(f"/api/energy/topologies/{imp_tpl_id}/config", headers=h).json()["configuration"]
+    evolved_widgets = list(tpl_cfg_before["widgets"])
+    evolved_widgets[0] = {**evolved_widgets[0], "title": f"{evolved_widgets[0]['title']}（v2 升级口径）"}
+    evolved_widgets.append(
+        {
+            "id": "tpl-v2-plate-dp-card",
+            "type": "kpi",
+            "title": "母本新增：板换水侧压降诊断",
+            "layout": {"slot": "left", "x": 0, "y": 20, "w": 6, "h": 4},
+            "dataSourceIds": [],
+            "props": {"role": "heat_pump_units", "telemetryKey": "water_pressure_drop_kpa", "unit": "kPa"},
+        }
+    )
+    upd_tpl = client.post(
+        f"/api/energy/scene-templates/{imp_tpl_id}",
+        headers=h,
+        json={"name": "跨租户导入热泵标准母本", "widgets": evolved_widgets},
+    )
+    assert upd_tpl.status_code == 200
+    assert upd_tpl.json()["revision"] == 2
+
+    # 6. Check instance upgrade detection (`GET /template-upgrade-check` & topology list card)
+    upg_check = client.get(f"/api/energy/topologies/{inst_id}/template-upgrade-check", headers=h).json()
+    assert upg_check["updateAvailable"] is True
+    assert upg_check["syncedTemplateRevision"] == 1
+    assert upg_check["latestTemplateRevision"] == 2
+    assert any(w["id"] == "tpl-v2-plate-dp-card" for w in upg_check["diff"]["addedWidgets"])
+    assert len(upg_check["diff"]["updatedWidgets"]) == 1
+    assert any(w["id"] == "inst-only-custom-card" for w in upg_check["diff"]["preservedCustomWidgets"])
+    assert upg_check["preservedBindings"]["objectBindingCount"] == 1
+    assert upg_check["preservedBindings"]["hitVolumeCount"] == 1
+    assert upg_check["preservedBindings"]["instanceOnlyL2Count"] == 1
+
+    # 7. Execute lossless sync (`POST /sync-template`) and verify zero binding/customization loss + 1-click rollback!
+    pre_sync_rev = client.get(f"/api/energy/topologies/{inst_id}/config", headers=h).json()["revision"]
+    sync_res = client.post(f"/api/energy/topologies/{inst_id}/sync-template", headers=h, json={"dryRun": False})
+    assert sync_res.status_code == 200, sync_res.text
+    sync_body = sync_res.json()
+    assert sync_body["syncedTemplateRevision"] == 2
+    assert sync_body["upgradeStatus"]["updateAvailable"] is False
+
+    after_cfg = client.get(f"/api/energy/topologies/{inst_id}/config", headers=h).json()["configuration"]
+    after_w_ids = {w["id"]: w for w in after_cfg["widgets"]}
+    assert "tpl-v2-plate-dp-card" in after_w_ids
+    assert "（v2 升级口径）" in after_w_ids[evolved_widgets[0]["id"]]["title"]
+    assert "inst-only-custom-card" in after_w_ids  # Instance-only L1 widget preserved!
+    assert len(after_cfg["objectBindings"]) == 1  # Object binding preserved!
+    assert len(after_cfg["scene3d"]["scenes"][0]["hitVolumes"]) == 1  # HitVolume preserved!
+    assert len(after_cfg["dataSources"]["roleBindings"]["heat_pump_units"]) == 9  # Device bindings preserved!
+
+    # Verify instance-only L2 sandbox widget is also preserved!
+    ov_items = client.get(f"/api/ai-studio/topologies/{inst_id}/code/overrides", headers=h).json()
+    assert any(o["file_path"] == "overrides/HospitalCustomCard.js" for o in ov_items)
+
+    # Verify 1-click rollback cleanly restores pre-sync state!
+    rb_res = client.post(
+        f"/api/ai-studio/topologies/{inst_id}/rollback",
+        headers=h,
+        json={"target_revision": pre_sync_rev, "reason": "验证母本同步回滚"},
+    )
+    assert rb_res.status_code == 200
+    rb_w_ids = {w["id"] for w in rb_res.json()["configuration"]["widgets"]}
+    assert "tpl-v2-plate-dp-card" not in rb_w_ids
+    assert "inst-only-custom-card" in rb_w_ids
+
+
+

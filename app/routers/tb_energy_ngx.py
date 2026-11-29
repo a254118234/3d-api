@@ -481,6 +481,41 @@ def _resolve_instance_scope(conn: Any, row: Any, cfg: Dict[str, Any]) -> Dict[st
     }
 
 
+def _resolve_card_template_sync_fields(conn: Any, row: Any, extra: Dict[str, Any]) -> Dict[str, Any]:
+    src_tpl_id = row["source_template_id"]
+    synced_rev = int(extra.get("sourceTemplateRevision") or 1)
+    if not src_tpl_id or row["kind"] != "instance":
+        return {
+            "sourceTemplateRevision": synced_rev,
+            "latestTemplateRevision": synced_rev,
+            "latestTemplateVersion": extra.get("templateVersion") or "1.0.0",
+            "templateUpgradeAvailable": False,
+        }
+    tpl_r = conn.execute(
+        "SELECT revision, configuration FROM dashboard WHERE id = ? AND kind = 'template'",
+        (src_tpl_id,),
+    ).fetchone()
+    if not tpl_r:
+        return {
+            "sourceTemplateRevision": synced_rev,
+            "latestTemplateRevision": synced_rev,
+            "latestTemplateVersion": extra.get("templateVersion") or "1.0.0",
+            "templateUpgradeAvailable": False,
+        }
+    latest_rev = int(tpl_r["revision"] or 1)
+    try:
+        tcfg = json.loads(tpl_r["configuration"] or "{}")
+        latest_ver = str((tcfg.get("ngxTemplateMeta") or {}).get("templateVersion") or f"1.{latest_rev}.0")
+    except Exception:
+        latest_ver = f"1.{latest_rev}.0"
+    return {
+        "sourceTemplateRevision": synced_rev,
+        "latestTemplateRevision": latest_rev,
+        "latestTemplateVersion": latest_ver,
+        "templateUpgradeAvailable": latest_rev > synced_rev,
+    }
+
+
 def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
     cfg = json.loads(row["configuration"] or "{}")
     extra = cfg.get("ngxTopologyMeta") or {}
@@ -527,6 +562,7 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
         "customerId": row["customer_id"],
         "roots": roots,
         "rootNames": root_names,
+        "revision": int(row["revision"] or 1),
         "packId": pack_id,
         "packVersion": pack_ver,
         "stylePack": style_pack,
@@ -534,6 +570,7 @@ def _topology_card_from_dashboard_row(conn: Any, row: Any) -> Dict[str, Any]:
         "publishState": extra.get("publishState") or "published",
         "templateId": row["source_template_id"] or "dash-tpl-energy-001",
         "templateVersion": extra.get("templateVersion") or "1.1.0",
+        **(_resolve_card_template_sync_fields(conn, row, extra)),
         "glb": glb_obj,
     }
 
@@ -729,6 +766,31 @@ def list_scene_template_options(
     return {"items": cards, "data": cards, "total": len(cards)}
 
 
+@router.post("/energy/scene-templates/import-zip")
+async def import_scene_template_zip(
+    request: Request,
+    mode: str = Query(default="create", description="create | upsert"),
+    targetTemplateId: Optional[str] = Query(default=None),
+    title: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.template_package_service import import_template_package_zip
+
+    raw_zip, _fname = await _extract_uploaded_bytes(request, "template_package.zip")
+    res = import_template_package_zip(
+        zip_bytes=raw_zip,
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+        mode=mode,
+        target_template_id=targetTemplateId,
+        title_override=title,
+    )
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (res["templateId"],)).fetchone()
+    card = _template_card_from_row(row, auth.tenant_id, include_keys=True) if row else {}
+    return {**res, "template": card}
+
+
 @router.get("/energy/scene-templates/{template_id}")
 def get_scene_template(template_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
     with get_conn() as conn:
@@ -824,18 +886,33 @@ def update_scene_template(
         meta["name"] = new_title
         if "description" in payload and payload["description"] is not None:
             meta["description"] = str(payload["description"])
+        from app.services.template_package_service import bump_semver_minor_or_patch
+
+        prev_ver = str(extra.get("templateVersion") or f"1.{int(row['revision'] or 1)}.0")
         for k in ("templateVersion", "stylePack", "packId", "packVersion", "styleFiles"):
             if k in payload and payload[k] is not None:
                 extra[k] = payload[k]
         if payload.get("assetPolicy") in {"pure-glb", "hybrid-3dgs-glb"}:
             meta["assetPolicy"] = payload["assetPolicy"]
             extra["assetPolicy"] = payload["assetPolicy"]
+        if isinstance(payload.get("widgets"), list):
+            cleaned_widgets = copy.deepcopy(payload["widgets"])
+            for w in cleaned_widgets:
+                if isinstance(w, dict):
+                    w["dataSourceIds"] = []
+                    if isinstance(w.get("props"), dict):
+                        w["props"].pop("entityId", None)
+            cfg["widgets"] = cleaned_widgets
+        if isinstance(payload.get("interfaces"), list):
+            cfg["interfaces"] = copy.deepcopy(payload["interfaces"])
         if isinstance(payload.get("glb"), dict) and payload["glb"].get("objectKey"):
             extra["glbObjectKey"] = payload["glb"]["objectKey"]
             extra["glbFileName"] = payload["glb"].get("fileName") or "model.glb"
             extra["hasModel"] = True
         next_rev = int(row["revision"] or 1) + 1
         meta["revision"] = next_rev
+        if "templateVersion" not in payload or payload.get("templateVersion") == prev_ver:
+            extra["templateVersion"] = bump_semver_minor_or_patch(prev_ver, next_rev)
         conn.execute(
             "UPDATE dashboard SET title = ?, revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
             (new_title, next_rev, json.dumps(cfg, ensure_ascii=False), ts, template_id),
@@ -1134,15 +1211,36 @@ def write_scene_template_file_content(
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail=f"Scene template '{template_id}' not found")
+        from app.services.template_package_service import bump_semver_minor_or_patch
+
         cfg = json.loads(row["configuration"] or "{}")
+        meta = cfg.setdefault("meta", {})
         extra = cfg.setdefault("ngxTemplateMeta", {})
-        text_files = extra.setdefault("textFiles", _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", "")))
+        text_files = extra.setdefault("textFiles", _default_template_markdown_files(row["title"], meta.get("description", ""), template_id))
         text_files[name] = content
+        if name == "template.json":
+            try:
+                parsed_tpl = json.loads(content)
+                if isinstance(parsed_tpl.get("widgets"), list):
+                    for w in parsed_tpl["widgets"]:
+                        if isinstance(w, dict):
+                            w["dataSourceIds"] = []
+                            if isinstance(w.get("props"), dict):
+                                w["props"].pop("entityId", None)
+                    cfg["widgets"] = parsed_tpl["widgets"]
+                if isinstance(parsed_tpl.get("interfaces"), list):
+                    cfg["interfaces"] = parsed_tpl["interfaces"]
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"template.json 格式错误: {exc}") from exc
+        next_rev = int(row["revision"] or 1) + 1
+        meta["revision"] = next_rev
+        prev_ver = str(extra.get("templateVersion") or f"1.{int(row['revision'] or 1)}.0")
+        extra["templateVersion"] = bump_semver_minor_or_patch(prev_ver, next_rev)
         conn.execute(
-            "UPDATE dashboard SET configuration = ?, updated_time = ? WHERE id = ?",
-            (json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
+            "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
+            (next_rev, json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
         )
-    return {"ok": True, "size": len(content.encode("utf-8"))}
+    return {"ok": True, "size": len(content.encode("utf-8")), "revision": next_rev, "templateVersion": extra["templateVersion"]}
 
 
 @router.post("/energy/scene-templates/{template_id}/files")
@@ -1151,6 +1249,8 @@ def create_scene_template_file(
     payload: Dict[str, Any] = Body(...),
     auth: AuthContext = Depends(require_tenant_admin),
 ) -> Dict[str, Any]:
+    from app.services.template_package_service import bump_semver_minor_or_patch
+
     name = str(payload.get("name") or "").strip()
     content = str(payload.get("content") or "")
     if not name:
@@ -1163,16 +1263,21 @@ def create_scene_template_file(
         if not row:
             raise HTTPException(status_code=404, detail=f"Scene template '{template_id}' not found")
         cfg = json.loads(row["configuration"] or "{}")
+        meta = cfg.setdefault("meta", {})
         extra = cfg.setdefault("ngxTemplateMeta", {})
-        text_files = extra.setdefault("textFiles", _default_template_markdown_files(row["title"], cfg.get("meta", {}).get("description", "")))
+        text_files = extra.setdefault("textFiles", _default_template_markdown_files(row["title"], meta.get("description", ""), template_id))
         if name in text_files:
             raise HTTPException(status_code=409, detail=f"文件 '{name}' 已存在")
         text_files[name] = content
+        next_rev = int(row["revision"] or 1) + 1
+        meta["revision"] = next_rev
+        prev_ver = str(extra.get("templateVersion") or f"1.{int(row['revision'] or 1)}.0")
+        extra["templateVersion"] = bump_semver_minor_or_patch(prev_ver, next_rev)
         conn.execute(
-            "UPDATE dashboard SET configuration = ?, updated_time = ? WHERE id = ?",
-            (json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
+            "UPDATE dashboard SET revision = ?, configuration = ?, updated_time = ? WHERE id = ?",
+            (next_rev, json.dumps(cfg, ensure_ascii=False), now_ms(), template_id),
         )
-    return {"ok": True, "size": len(content.encode("utf-8"))}
+    return {"ok": True, "size": len(content.encode("utf-8")), "revision": next_rev, "templateVersion": extra["templateVersion"]}
 
 
 @router.get("/energy/scene-template-options/{template_id}/model")
@@ -1442,7 +1547,12 @@ def create_energy_topology(
             "packId": payload.get("packId") or style_pack.split("@")[0],
             "packVersion": payload.get("packVersion") or (style_pack.split("@")[1] if "@" in style_pack else "1.0.0"),
             "publishState": payload.get("publishState") or "published",
-            "templateVersion": payload.get("templateVersion") or "1.0.0",
+            "sourceTemplateRevision": int(tpl_row["revision"] or 1) if tpl_row else 1,
+            "templateVersion": str(
+                payload.get("templateVersion")
+                or (base_cfg.get("ngxTemplateMeta") or {}).get("templateVersion")
+                or (f"1.{int(tpl_row['revision'] or 1)}.0" if tpl_row else "1.0.0")
+            ),
             "glb": payload.get("glb") or {
                 "objectKey": f"topology/{auth.tenant_id}/{new_id}/{resolved_fname}",
                 "fileName": resolved_fname,
@@ -1456,6 +1566,31 @@ def create_energy_topology(
             """,
             (new_id, auth.tenant_id, cid, name, tpl_id, json.dumps(bound_cfg, ensure_ascii=False), ts),
         )
+        if tpl_row:
+            tpl_ovs = conn.execute(
+                "SELECT * FROM dashboard_code_override WHERE dashboard_id = ? AND tenant_id = ?",
+                (tpl_row["id"], auth.tenant_id),
+            ).fetchall()
+            for ov in tpl_ovs:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO dashboard_code_override
+                    (id, dashboard_id, tenant_id, slot, file_path, title, manifest_json, source_code, revision, actor, updated_time)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    """,
+                    (
+                        f"ov-{uuid.uuid4().hex[:10]}",
+                        new_id,
+                        auth.tenant_id,
+                        ov["slot"],
+                        ov["file_path"],
+                        ov["title"],
+                        ov["manifest_json"] if "manifest_json" in ov.keys() else "{}",
+                        ov["source_code"],
+                        auth.actor,
+                        ts,
+                    ),
+                )
         created_row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (new_id,)).fetchone()
         card = _topology_card_from_dashboard_row(conn, created_row)
         card["title"] = name
@@ -2664,4 +2799,78 @@ def save_topology_hit_volumes(
         )
 
     return {"ok": True, "topologyId": topology_id, "revision": next_rev, "hitVolumes": cleaned}
+
+
+# =============================================================================
+# 7. Standard Template Package ZIP Export/Import (`sha256` Lock) &
+#    Lossless Template-to-Instance Upgrade Detection & Sync
+# =============================================================================
+
+
+@router.get("/energy/scene-templates/{template_id}/export-zip")
+def export_scene_template_zip(
+    template_id: str,
+    includeModel: bool = Query(default=False, description="Whether to bundle binary .glb/.splat inside the ZIP"),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Response:
+    from app.services.template_package_service import export_template_package_zip
+
+    zip_bytes, dl_filename, manifest = export_template_package_zip(
+        template_id=template_id,
+        tenant_id=auth.tenant_id,
+        include_model=bool(includeModel),
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{dl_filename}"',
+            "X-Template-Package-Format": str(manifest.get("packageFormat") or "idt-twin-template-package/v3"),
+            "X-Template-Version": str(manifest.get("templateVersion") or "1.0.0"),
+        },
+    )
+
+
+@router.get("/energy/topologies/{topology_id}/template-upgrade-check")
+def check_topology_template_upgrade(
+    topology_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    from app.services.template_package_service import compute_template_upgrade_status
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?",
+            (topology_id, auth.tenant_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        if row["kind"] != "instance":
+            return {
+                "topologyId": topology_id,
+                "status": "template_self",
+                "updateAvailable": False,
+                "sourceTemplateId": None,
+            }
+        return compute_template_upgrade_status(conn, row, auth.tenant_id)
+
+
+@router.post("/energy/topologies/{topology_id}/sync-template")
+def sync_topology_with_template(
+    topology_id: str,
+    payload: Dict[str, Any] = Body(default={}),
+    dryRun: Optional[bool] = Query(default=None),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.template_package_service import sync_instance_with_source_template
+
+    eff_dry_run = bool(dryRun) if dryRun is not None else bool((payload or {}).get("dryRun", False))
+    return sync_instance_with_source_template(
+        topology_id=topology_id,
+        tenant_id=auth.tenant_id,
+        actor=auth.actor,
+        dry_run=eff_dry_run,
+    )
 

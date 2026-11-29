@@ -766,7 +766,9 @@
             <h2>声明式基线模板库</h2>
             <p>所有模板仅定义「区域槽位 + 语义角色契约（Interfaces）」，不含任何具体设备 ID；支持高清三维缩略图预览与平台纯 GLB 模型上传入库。</p>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button id="btnImportTemplateZip" class="btn-green" style="padding:8px 14px;font-weight:600;white-space:nowrap;" title="导入带 manifest.json sha256 哈希锁校验的标准 .zip 模板包">📦 导入模板包 (.zip)</button>
+            <input type="file" id="importTplZipInput" accept=".zip" style="display:none;" />
             <button id="btnTplViewUploadGlb" class="btn-primary" style="padding:8px 14px;font-weight:600;white-space:nowrap;">⬆ 上传 3D 模型 (.glb)</button>
           </div>
         </div>
@@ -921,6 +923,24 @@
     </div>
   </div>
 
+  <!-- Lossless Template Upgrade Diff & Sync Modal -->
+  <div id="tplSyncModal" class="modal-mask" style="display:none;z-index:96;">
+    <div class="modal-box" style="width:620px;max-width:95vw;border-color:#f59e0b;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong style="font-size:16px;color:#fbbf24;">⬆ 母本新版检测与无损升版同步</strong>
+        <button type="button" id="btnCloseTplSyncModal" style="background:#1e293b;">关闭 ✕</button>
+      </div>
+      <div style="font-size:12px;color:#94a3b8;line-height:1.5;margin-bottom:10px;">
+        仅增量合并来源母本的新增/更新卡片槽位与沙箱微件；<strong style="color:#4ade80;">100% 保留当前实例已绑定的场站设备、三维构件映射、透明空间碰撞盒与实例专属微件</strong>，并自动写入版本快照支持随时一键回滚。
+      </div>
+      <div id="tplSyncDiffBody" style="background:#020617;border:1px solid #1e293b;border-radius:8px;padding:12px;font-size:12px;line-height:1.6;color:#cbd5e1;max-height:52vh;overflow-y:auto;">正在读取母本升版差异...</div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button id="btnConfirmTplSync" class="btn-amber" style="flex:1;padding:9px;font-weight:700;">✓ 确认无损同步母本新版</button>
+        <button id="btnCancelTplSync" style="padding:9px 16px;">暂不同步</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Add Custom Transition Animation Modal -->
   <div id="addTransModal" class="modal-mask" style="display:none;">
     <div class="modal-box" style="width:760px;max-width:94vw;border-color:#38bdf8;">
@@ -1039,6 +1059,7 @@
     <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生客户实例</button>
     <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
     <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
+    <button class="btn-amber tenant-only" id="btnSyncFromTpl" style="display:none;font-weight:700;" title="来源母本发布了新版本，点击预览差异并无损同步">⬆ 母本有新版</button>
     <button class="btn-primary tenant-only" id="btnToggleWidgetLib" style="margin-left:auto;">📚 微件库 (<span id="widgetLibCount">0</span>)</button>
     <button class="btn-purple tenant-only" id="btnToggleStudio">✨ AI 双轨构建</button>
     <span class="badge" id="wsBadge" style="color:#4ade80;">连接中</span>
@@ -3533,7 +3554,7 @@
         document.getElementById("btnClone").style.display = isTenant && detail.readonly ? "" : "none";
         document.getElementById("btnPromoteTpl").style.display = isTenant && !detail.readonly ? "" : "none";
 
-        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadStudioArtifacts(), refreshAlarms(), refreshPeerGroupNavigation(state.peerNavCtx.groupKind)]);
+        await Promise.all([loadActiveSceneSplat(), connectDataBus(), loadStudioArtifacts(), refreshAlarms(), refreshPeerGroupNavigation(state.peerNavCtx.groupKind), refreshInstanceTemplateSyncBadge()]);
         renderGlassColumns();
       } catch (err) {
         showToast(`加载大屏失败：${err.message}`, true);
@@ -5323,6 +5344,11 @@
           kind: "instance",
           readonly: false,
           source_template_id: item.templateId || null,
+          templateVersion: item.templateVersion || "1.0.0",
+          sourceTemplateRevision: Number(item.sourceTemplateRevision || 1),
+          latestTemplateRevision: Number(item.latestTemplateRevision || 1),
+          latestTemplateVersion: item.latestTemplateVersion || item.templateVersion || "1.0.0",
+          templateUpgradeAvailable: Boolean(item.templateUpgradeAvailable),
           revision: Number(item.revision || 1),
           updated_time: Date.now(),
         });
@@ -5643,10 +5669,11 @@
           </div>
           <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:8px 0 4px;">${escapeHtml(t.title)}</div>
           <div style="font-size:12px;color:#94a3b8;line-height:1.5;flex:1;">${escapeHtml(desc)}</div>
-          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:nowrap;">
-            <button class="btn-primary" style="flex:1;white-space:nowrap;" data-tpl-use="${escapeHtml(t.id)}" title="基于此模板新建客户大屏">新建大屏</button>
-            <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" title="查看模板文件资源与 SKILL 套件" style="flex:1;white-space:nowrap;border-color:rgba(56,189,248,0.55);color:#7dd3fc;">文件资源</button>
-            <button data-tpl-prev="${escapeHtml(t.id)}" title="进入三维骨架预览" style="flex:1;white-space:nowrap;">预览模板</button>
+          <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:nowrap;">
+            <button class="btn-primary" style="flex:1;white-space:nowrap;padding:6px 6px;" data-tpl-use="${escapeHtml(t.id)}" title="基于此模板派生客户实例">🧬 派生</button>
+            <button data-tpl-files="${escapeHtml(t.id)}" data-tpl-title="${escapeHtml(t.title)}" title="查看模板文件资源与 SKILL 套件" style="flex:1;white-space:nowrap;padding:6px 6px;border-color:rgba(56,189,248,0.55);color:#7dd3fc;">📂 文件</button>
+            <button data-tpl-prev="${escapeHtml(t.id)}" title="进入三维骨架预览" style="flex:1;white-space:nowrap;padding:6px 6px;">🚀 预览</button>
+            <button data-tpl-export="${escapeHtml(t.id)}" data-tpl-ver="${escapeHtml(ver)}" title="导出带 sha256 哈希锁的标准 .zip 模板包" style="flex:1;white-space:nowrap;padding:6px 6px;border-color:rgba(74,222,128,0.5);color:#86efac;">⬇ 导出</button>
           </div>
         </div>`;
       }).join("") || `<div style="color:#94a3b8;">暂无基线模板</div>`;
@@ -5660,6 +5687,117 @@
       grid.querySelectorAll("[data-tpl-files]").forEach((b) => {
         b.onclick = () => openTemplateFilesModal(b.dataset.tplFiles, b.dataset.tplTitle);
       });
+      grid.querySelectorAll("[data-tpl-export]").forEach((b) => {
+        b.onclick = () => downloadTemplatePackageZip(b.dataset.tplExport, b.dataset.tplVer, false);
+      });
+    }
+
+    async function downloadTemplatePackageZip(templateId, ver = "1.0.0", includeModel = false) {
+      if (!templateId) return;
+      showToast(`正在打包导出模板「${templateId}」并生成 sha256 校验锁...`);
+      try {
+        const resp = await fetch(`/api/energy/scene-templates/${encodeURIComponent(templateId)}/export-zip?includeModel=${includeModel ? "true" : "false"}`, {
+          headers: authHeaders(),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${templateId}-v${ver || "1.0.0"}.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        showToast(`✓ 已导出标准模板包 ${templateId}-v${ver}.zip`);
+      } catch (err) {
+        showToast(`导出模板包失败：${err.message}`, true);
+      }
+    }
+
+    async function handleImportTemplateZipFile(file) {
+      if (!file) return;
+      if (!/\.zip$/i.test(file.name || "")) {
+        showToast("请选择 .zip 格式的标准模板包", true);
+        return;
+      }
+      const btn = document.getElementById("btnImportTemplateZip");
+      if (btn) { btn.disabled = true; btn.textContent = "校验导入中..."; }
+      try {
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        const headers = { ...authHeaders() };
+        delete headers["Content-Type"];
+        const resp = await fetch("/api/energy/scene-templates/import-zip?mode=upsert", { method: "POST", headers, body: fd });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        await refreshTenantData();
+        renderTemplatesView();
+        showToast(`✓ sha256 哈希锁校验通过！已${data.action === "updated" ? "升版更新" : "导入新建"}模板「${data.title}」(v${data.templateVersion} · 校验 ${data.verifiedFileCount} 份文件)`);
+      } catch (err) {
+        showToast(`模板包导入被拦截：${err.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "📦 导入模板包 (.zip)"; }
+      }
+    }
+
+    let _pendingSyncTopologyId = null;
+
+    async function refreshInstanceTemplateSyncBadge() {
+      const btn = document.getElementById("btnSyncFromTpl");
+      if (!btn) return;
+      if (state.role !== "TENANT_ADMIN" || !state.dashboardId || state.config?.meta?.readonly) {
+        btn.style.display = "none";
+        return;
+      }
+      try {
+        const info = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/template-upgrade-check`);
+        if (info?.updateAvailable) {
+          btn.style.display = "inline-block";
+          btn.textContent = `⬆ 母本升版 (v${info.latestTemplateVersion})`;
+          btn.onclick = () => openTemplateSyncModal(state.dashboardId);
+        } else {
+          btn.style.display = "none";
+        }
+      } catch {
+        btn.style.display = "none";
+      }
+    }
+
+    async function openTemplateSyncModal(topologyId) {
+      _pendingSyncTopologyId = topologyId;
+      const modal = document.getElementById("tplSyncModal");
+      const body = document.getElementById("tplSyncDiffBody");
+      const confirmBtn = document.getElementById("btnConfirmTplSync");
+      if (!modal || !body) return;
+      modal.style.display = "flex";
+      body.innerHTML = `<span style="color:#38bdf8;">正在对比实例与来源母本最新版本的声明式差异...</span>`;
+      if (confirmBtn) confirmBtn.disabled = true;
+      try {
+        const plan = await api(`/api/energy/topologies/${encodeURIComponent(topologyId)}/template-upgrade-check`);
+        const d = plan.diff || {};
+        const p = plan.preservedBindings || {};
+        const addList = (d.addedWidgets || []).map((w) => `<li style="color:#4ade80;">＋ 新增卡片：<b>${escapeHtml(w.title)}</b> (<code>${escapeHtml(w.type)}</code> · ${escapeHtml(w.slot)})</li>`).join("");
+        const updList = (d.updatedWidgets || []).map((w) => `<li style="color:#38bdf8;">↻ 更新卡片：<b>${escapeHtml(w.oldTitle)}</b> → <b>${escapeHtml(w.newTitle)}</b> (${escapeHtml(w.slot)})</li>`).join("");
+        const l2List = [...(d.addedL2Overrides || []), ...(d.updatedL2Overrides || [])].map((o) => `<li style="color:#c084fc;">⚡ 同步母本沙箱微件：<b>${escapeHtml(o.title)}</b> (<code>${escapeHtml(o.file_path)}</code>)</li>`).join("");
+        const changeHtml = (addList || updList || l2List)
+          ? `<ul style="margin:6px 0;padding-left:18px;">${addList}${updList}${l2List}</ul>`
+          : `<div style="color:#94a3b8;margin:6px 0;">• 母本修订号与契约文档升级（r${plan.syncedTemplateRevision} → r${plan.latestTemplateRevision}，卡片结构一致，同步后对齐版本号）</div>`;
+        body.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:8px;border-bottom:1px solid #1e293b;">
+            <div>实例：<strong style="color:#f8fafc;">${escapeHtml(plan.topologyTitle || topologyId)}</strong></div>
+            <div>母本：<code style="color:#7dd3fc;">${escapeHtml(plan.sourceTemplateTitle || plan.sourceTemplateId)}</code> <span style="color:#fbbf24;font-weight:700;">v${escapeHtml(plan.syncedTemplateVersion)} (r${plan.syncedTemplateRevision}) → v${escapeHtml(plan.latestTemplateVersion)} (r${plan.latestTemplateRevision})</span></div>
+          </div>
+          <div style="margin-top:8px;font-weight:700;color:#e2e8f0;">1. 即将合并的母本增量变更：</div>
+          ${changeHtml}
+          <div style="margin-top:8px;padding:8px 10px;border-radius:6px;background:rgba(16,185,129,0.10);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;">
+            <strong>2. 无损保留的客户现场绑定（零丢失承诺）：</strong><br/>
+            • 已绑定真实设备：<b>${p.boundDeviceCount ?? 0}</b> 台（角色槽位映射 <b>${p.roleBindingCount ?? 0}</b> 项）<br/>
+            • 三维构件自定义绑定：<b>${p.objectBindingCount ?? 0}</b> 项 · 3DGS 透明空间碰撞盒：<b>${p.hitVolumeCount ?? 0}</b> 个<br/>
+            • 实例专属定制卡片：L1 <b>${p.instanceOnlyWidgetCount ?? 0}</b> 张 · L2 沙箱微件 <b>${p.instanceOnlyL2Count ?? 0}</b> 个
+          </div>
+        `;
+        if (confirmBtn) confirmBtn.disabled = false;
+      } catch (err) {
+        body.innerHTML = `<span style="color:#f87171;">获取升版差异失败：${escapeHtml(err.message)}</span>`;
+      }
     }
 
     async function openTemplateFilesModal(templateId, title) {
@@ -5848,16 +5986,21 @@
       const grid = document.getElementById("customerDashGrid");
       grid.innerHTML = list.map((d) => {
         const isDef = cust.default_dashboard_id === d.id;
+        const hasUpg = Boolean(d.templateUpgradeAvailable);
         return `
-          <div class="entity-card" style="${isDef ? "border-color:#0284c7;" : ""}">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              ${isDef ? `<span class="badge" style="color:#fbbf24;border-color:#d97706;">⭐ 客户默认首页</span>` : `<span class="badge">实例大屏</span>`}
+          <div class="entity-card" style="${isDef ? "border-color:#0284c7;" : (hasUpg ? "border-color:#f59e0b;" : "")}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:5px;align-items:center;">
+                ${isDef ? `<span class="badge" style="color:#fbbf24;border-color:#d97706;">⭐ 客户默认首页</span>` : `<span class="badge">实例大屏</span>`}
+                ${hasUpg ? `<span class="badge" style="color:#fde047;border-color:#f59e0b;background:rgba(245,158,11,0.16);">⬆ 母本有新版 v${escapeHtml(d.latestTemplateVersion)}</span>` : ""}
+              </div>
               <span style="font-size:11px;color:#64748b;">v${d.revision}</span>
             </div>
             <div style="font-size:15px;font-weight:700;color:#f8fafc;margin:10px 0 6px;">${escapeHtml(d.title)}</div>
-            <div style="font-size:11px;color:#94a3b8;flex:1;">模板来源：${escapeHtml(d.source_template_id || "--")}</div>
+            <div style="font-size:11px;color:#94a3b8;flex:1;">模板来源：${escapeHtml(d.source_template_id || "--")} (r${d.sourceTemplateRevision || 1})</div>
             <div style="display:flex;gap:6px;margin-top:12px;">
               <button class="btn-purple" style="flex:1;" data-enter-design="${escapeHtml(d.id)}">✨ 进入设计</button>
+              ${hasUpg ? `<button class="btn-amber" data-sync-tpl="${escapeHtml(d.id)}" title="无损合并母本新版并保留全部设备与空间绑定">⬆ 升版</button>` : ""}
               ${!isDef ? `<button data-set-def="${escapeHtml(d.id)}">设为默认</button>` : ""}
               <button class="btn-red" data-del-dash="${escapeHtml(d.id)}">删</button>
             </div>
@@ -5865,6 +6008,7 @@
       }).join("") || `<div style="color:#94a3b8;">该客户暂无大屏实例，点击右上角「+ 新建大屏」按真实场站拓扑一键生成。</div>`;
 
       grid.querySelectorAll("[data-enter-design]").forEach((b) => { b.onclick = () => enterDesignDashboard(b.dataset.enterDesign); });
+      grid.querySelectorAll("[data-sync-tpl]").forEach((b) => { b.onclick = () => openTemplateSyncModal(b.dataset.syncTpl); });
       grid.querySelectorAll("[data-set-def]").forEach((b) => {
         b.onclick = async () => {
           await api(`/api/energy/customers/${encodeURIComponent(cust.id)}/default-scene`, { method: "PUT", body: JSON.stringify({ topologyId: b.dataset.setDef }) });
@@ -6410,6 +6554,49 @@
         showToast(`沉淀模板失败：${err.message}`, true);
       }
     };
+
+    document.getElementById("btnImportTemplateZip")?.addEventListener("click", () => {
+      const inp = document.getElementById("importTplZipInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    document.getElementById("importTplZipInput")?.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (f) handleImportTemplateZipFile(f);
+    });
+    const closeTplSyncModal = () => {
+      _pendingSyncTopologyId = null;
+      const m = document.getElementById("tplSyncModal");
+      if (m) m.style.display = "none";
+    };
+    document.getElementById("btnCloseTplSyncModal")?.addEventListener("click", closeTplSyncModal);
+    document.getElementById("btnCancelTplSync")?.addEventListener("click", closeTplSyncModal);
+    document.getElementById("tplSyncModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "tplSyncModal") closeTplSyncModal();
+    });
+    document.getElementById("btnConfirmTplSync")?.addEventListener("click", async () => {
+      const tid = _pendingSyncTopologyId;
+      if (!tid) return;
+      const btn = document.getElementById("btnConfirmTplSync");
+      if (btn) { btn.disabled = true; btn.textContent = "正在无损合并母本新版..."; }
+      try {
+        const res = await api(`/api/energy/topologies/${encodeURIComponent(tid)}/sync-template`, {
+          method: "POST",
+          body: JSON.stringify({ dryRun: false }),
+        });
+        closeTplSyncModal();
+        showToast(`✓ ${res.summary || "已完成母本无损升版同步"}`);
+        if (document.getElementById("tenantConsole")?.style.display !== "none") {
+          await refreshTenantData();
+          renderCustomerDashboardsView();
+        } else if (state.dashboardId === tid) {
+          await loadDashboard(tid, { pushHistory: false });
+        }
+      } catch (err) {
+        showToast(`母本无损升版失败：${err.message}`, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✓ 确认无损同步母本新版"; }
+      }
+    });
 
     document.querySelectorAll(".wc-tpl-btn").forEach((b) => {
       b.onclick = () => {

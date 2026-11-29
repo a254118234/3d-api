@@ -659,6 +659,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_reg.add_argument("--label", type=str, default=None)
     p_reg.add_argument("--policy", type=str, choices=["pure-glb", "hybrid-3dgs-glb"], default=None)
 
+    p_exp_tpl = sub.add_parser("export-template", help="Export a scene template package (.zip) with sha256 manifest lock")
+    p_exp_tpl.add_argument("template_id", type=str)
+    p_exp_tpl.add_argument("-o", "--output", type=Path, required=True)
+    p_exp_tpl.add_argument("--include-model", action="store_true", help="Bundle binary .glb/.splat inside the ZIP")
+
+    p_ver_tpl = sub.add_parser("verify-template-zip", help="Verify sha256 integrity of a template package .zip")
+    p_ver_tpl.add_argument("zip_path", type=Path)
+
+    p_imp_tpl = sub.add_parser("import-template", help="Verify sha256 and import a template package .zip into SQLite")
+    p_imp_tpl.add_argument("zip_path", type=Path)
+    p_imp_tpl.add_argument("--mode", type=str, choices=["create", "upsert"], default="create")
+    p_imp_tpl.add_argument("--target-id", type=str, default=None)
+    p_imp_tpl.add_argument("--title", type=str, default=None)
+
     args = parser.parse_args(argv)
     if args.cmd == "inspect":
         res = inspect_any_asset(args.path, args.out)
@@ -685,6 +699,49 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.cmd == "register":
         res = register_local_asset(args.path, label=args.label, policy=args.policy)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.cmd == "export-template":
+        repo_root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(repo_root))
+        from app.db import init_db, seed_db
+        from app.services.template_package_service import export_template_package_zip
+
+        init_db()
+        seed_db()
+        zip_bytes, dl_name, manifest = export_template_package_zip(
+            template_id=args.template_id,
+            tenant_id="tenant-001",
+            include_model=bool(args.include_model),
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_bytes(zip_bytes)
+        print(json.dumps({"ok": True, "output": str(args.output), "fileName": dl_name, "manifest": manifest}, ensure_ascii=False, indent=2))
+        return 0
+    if args.cmd == "verify-template-zip":
+        repo_root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(repo_root))
+        from app.services.template_package_service import _extract_verified_zip_entries
+
+        manifest, entries = _extract_verified_zip_entries(args.zip_path.read_bytes())
+        print(json.dumps({"ok": True, "verifiedFiles": len(entries) - 1, "manifest": manifest}, ensure_ascii=False, indent=2))
+        return 0
+    if args.cmd == "import-template":
+        repo_root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(repo_root))
+        from app.db import init_db, seed_db
+        from app.services.template_package_service import import_template_package_zip
+
+        init_db()
+        seed_db()
+        res = import_template_package_zip(
+            zip_bytes=args.zip_path.read_bytes(),
+            tenant_id="tenant-001",
+            actor="twin_asset_cli",
+            mode=args.mode,
+            target_template_id=args.target_id,
+            title_override=args.title,
+        )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
     return 1

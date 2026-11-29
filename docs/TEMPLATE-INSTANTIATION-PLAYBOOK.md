@@ -61,9 +61,14 @@
 2. 通过 `validate_override_code` 安全扫描后调用 `/code/apply` 挂载至实例左侧或右侧栏。
 3. 若该微件适合推广给其他医院复用，调用 `POST /api/ai-studio/widget-library/publish` 发布至租户微件库。
 
-### Step 6：实例反哺升版为新模板（正反向飞轮闭环）
-当某个客户实例打磨成熟、希望作为后续同类项目的新标准母本时：
-- 调用 `POST /api/ai-studio/topologies/{instance_id}/promote-template`，系统会自动剥离具体客户 UUID 与私有绑定，生成 `readonly=1` 的新一代标准模板母本。
+### Step 6：模板包 ZIP 跨环境导出/导入与派生实例无损升版（正反向飞轮闭环）
+1. **实例反哺沉淀新母本**：当某个客户实例打磨成熟，调用 `POST /api/ai-studio/topologies/{instance_id}/promote-template` 剥离客户设备 UUID，生成 `readonly=1` 的新一代标准模板母本。
+2. **标准模板包 `.zip` 导出与 `sha256` 校验导入**：
+   - 在模板库点击卡片 `⬇ 导出`（调用 `GET /api/energy/scene-templates/{id}/export-zip?includeModel=false|true` 或 CLI `python scripts/twin_asset_cli.py export-template <id> -o pkg.zip`），自动打包 `manifest.json`（含逐文件 `sha256` 哈希锁与字节数）、`template.json`、`binding-plan.json`、`PROMPT-模板提示词.md`、`GOVERNANCE-权限与开发边界.md`、`SKILL.md` 及沙箱微件。
+   - 跨环境交付时点击 `📦 导入模板包 (.zip)`（调用 `POST /api/energy/scene-templates/import-zip` 或 CLI `verify-template-zip` / `import-template`），服务端逐文件校验 `sha256` 哈希锁（任何篡改或缺文件直接返回 `HTTP 400`）。
+3. **派生实例检测母本新版与无损升版同步**：
+   - 当母本迭代升版后，关联派生实例自动点亮 `⬆ 母本有新版` 徽标（`GET /api/energy/topologies/{id}/template-upgrade-check`）。
+   - 执行 `POST /api/energy/topologies/{id}/sync-template` 时，系统增量合并母本新增/更新的声明式卡片与 L2 微件，**100% 保留客户现场已绑定的设备角色、三维构件映射 `objectBindings`、3DGS 透明碰撞盒 `hitVolumes` 与实例专属微件**，并自动生成 `dashboard_revision` 快照支持随时一键回滚。
 
 ---
 

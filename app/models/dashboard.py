@@ -22,6 +22,9 @@ def _assert_no_embedded_scripts(obj: Any, path: str = "$") -> None:
     """Enforce Hard Constraint #2: 100% pure declarative JSON, zero hardcoded scripts."""
     if isinstance(obj, dict):
         for k, v in obj.items():
+            if path == "dashboard.ngxTemplateMeta.textFiles" and str(k).lower().endswith((".md", ".txt")):
+                # Documentation Markdown/TXT files in template packages legitimately mention `<script>` in governance rules
+                continue
             if k in FORBIDDEN_SCRIPT_KEYS:
                 raise ValueError(f"Forbidden imperative script key '{k}' at {path}.{k}")
             _assert_no_embedded_scripts(v, f"{path}.{k}")
