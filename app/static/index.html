@@ -1043,6 +1043,40 @@
     </div>
   </div>
 
+  <!-- Instance-Scoped Knowledge Base File Manager Modal (Copy-on-Write: Never Mutates Master Template!) -->
+  <div id="instKbModal" class="modal-mask" style="display:none;z-index:108;">
+    <div class="modal-box" style="width:1020px;max-width:96vw;height:84vh;display:flex;flex-direction:column;border-color:#a78bfa;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong id="instKbModalTitle" style="font-size:15px;color:#e9d5ff;">📂 场景实例知识库（实例化文件副本）</strong>
+            <span id="instKbSourceBadge" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(52,211,153,0.4);color:#6ee7b7;">🔒 实例隔离副本 · 不改母本</span>
+          </div>
+          <div style="font-size:11.5px;color:#94a3b8;margin-top:3px;">浏览来源母本全部知识资产；你的所有在线编辑与新建文档仅保存在<strong>当前场景实例专属属性</strong>中，母本库原始文件保持 100% 只读不受影响。</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+          <button type="button" id="btnToggleNewKbBar" class="btn-purple" style="padding:4px 10px;font-size:11.5px;font-weight:600;">➕ 新建实例文档</button>
+          <button type="button" id="btnCloseInstKb" style="background:#1e293b;">关闭 ✕</button>
+        </div>
+      </div>
+      <div id="instKbNewFileBar" style="display:none;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:rgba(30,27,75,0.55);border:1px solid rgba(167,139,250,0.45);align-items:center;gap:8px;">
+        <span style="font-size:11.5px;color:#ddd6fe;white-space:nowrap;">新建实例知识文件名：</span>
+        <input id="instKbNewFileName" placeholder="例如：notes/本院冬季运行规程.md 或 rules/水泵群控参数.json" style="flex:1;font-size:12px;padding:5px 8px;" />
+        <button type="button" id="btnConfirmCreateKbFile" class="btn-green" style="padding:4px 10px;font-size:11.5px;font-weight:600;">创建并编辑</button>
+        <button type="button" id="btnCancelCreateKbFile" style="padding:4px 9px;font-size:11.5px;">取消</button>
+      </div>
+      <div style="display:grid;grid-template-columns:315px 1fr;gap:12px;flex:1;min-height:0;">
+        <div id="instKbFileList" style="overflow-y:auto;border:1px solid #1e293b;border-radius:8px;padding:8px;background:#091122;display:flex;flex-direction:column;gap:5px;"></div>
+        <div style="display:flex;flex-direction:column;min-height:0;border:1px solid #1e293b;border-radius:8px;background:#060c18;overflow:hidden;">
+          <div id="instKbPreviewHead" style="padding:8px 12px;border-bottom:1px solid #1e293b;font-size:12px;color:#cbd5e1;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>选择左侧知识文件浏览或编辑实例副本</span>
+          </div>
+          <div id="instKbPreviewBody" style="margin:0;padding:14px;overflow:auto;flex:1;font-size:12px;line-height:1.55;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">加载中...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Header (3D Design / Pure Customer Runtime View) -->
   <header>
     <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;">← 返回控制台</button>
@@ -1294,7 +1328,7 @@
           </div>
         </div>
 
-        <!-- Natural Quick Prompts & Unified Chat Input -->
+        <!-- Natural Quick Prompts, Instance Knowledge Base Bar & Unified Chat Input -->
         <div style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(51,65,85,0.65);display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
           <div id="sceneChatQuickRow" style="display:flex;gap:4px;flex-wrap:wrap;">
             <button type="button" class="chat-quick-chip" data-msg="帮我在右侧开发一个峰谷电价与冷热源实时电费折算卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(167,139,250,0.38);color:#ddd6fe;">💰 峰谷电费折算卡</button>
@@ -1302,6 +1336,15 @@
             <button type="button" class="chat-quick-chip" data-msg="按本场景的防冻考核经验，做一个冬季板换防冻裕度核查卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(14,165,233,0.15);border:1px solid rgba(56,189,248,0.38);color:#bae6fd;">❄️ 按场景Skills生成防冻卡</button>
             <button type="button" class="chat-quick-chip" data-msg="做一个手册故障码自动联查与 40057 复位指引卡片" style="font-size:10.5px;padding:3px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.38);color:#fde68a;">🔧 故障码联查指引</button>
           </div>
+          <!-- 📂 Instance Knowledge Base Toolbar Directly Above Chat Input -->
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.22);">
+            <button type="button" id="btnOpenInstanceKb" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;background:rgba(139,92,246,0.18);border:1px solid rgba(167,139,250,0.45);color:#e9d5ff;cursor:pointer;" title="浏览从母本实例化的文件资源知识库；所有编辑仅保存在当前实例，绝不修改源母本">
+              <span>📂 实例知识库</span>
+              <span id="chatKbBadgeText" style="font-size:10px;padding:0 5px;border-radius:999px;background:rgba(15,23,42,0.75);color:#6ee7b7;">母本副本</span>
+            </button>
+            <button type="button" id="btnQuickNewKbDoc" style="padding:3px 8px;border-radius:6px;font-size:10.5px;background:#1e293b;border:1px solid #334155;color:#93c5fd;cursor:pointer;" title="在当前实例知识库中新建自定义文档">➕ 新建知识文档</button>
+          </div>
+          <div id="chatAttachedKbRow" style="display:none;gap:5px;flex-wrap:wrap;align-items:center;"></div>
           <div style="display:flex;gap:6px;align-items:flex-end;">
             <textarea id="sceneChatInput" rows="2" placeholder="直接描述你要开发的业务功能、调整布局或记录现场运维经验（Enter 发送）..." style="flex:1;resize:none;font-size:12px;line-height:1.45;padding:7px 9px;border-radius:8px;background:#020617;border:1px solid #334155;color:#f8fafc;"></textarea>
             <button type="button" class="btn-purple" id="btnSendSceneChat" style="padding:9px 13px;font-weight:700;border-radius:8px;white-space:nowrap;">发送 ↑</button>
@@ -4645,10 +4688,13 @@
             api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/revisions`),
             api("/api/ai-studio/widget-library"),
             api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => null),
+            loadInstanceKbOverrides(state.dashboardId),
           ]);
           state.codeRevisions = cRevs;
           state.layoutRevisions = lRevs;
           state.widgetLibrary = wLib;
+          state.attachedKbFiles = [];
+          renderAttachedKbChips();
           if (chatCtx) {
             state.sceneChatCtx = chatCtx;
             renderSceneChatContextAndMessages();
@@ -4785,17 +4831,320 @@
       }
     }
 
+    // =========================================================================
+    // Instance-Scoped Copy-on-Write Knowledge Base File Manager (Pure Frontend + Native TB Attributes)
+    // =========================================================================
+    state.instKbMapByDash = state.instKbMapByDash || {};
+    state.attachedKbFiles = state.attachedKbFiles || [];
+
+    function resolveCurrentSourceTemplateId() {
+      const curDash = (state.dashboards || []).find((d) => d.id === state.dashboardId);
+      if (state.config?.meta?.kind === "template") return state.dashboardId;
+      return (
+        state.sceneChatCtx?.sourceTemplate?.id ||
+        state.config?.meta?.sourceTemplateId ||
+        curDash?.source_template_id ||
+        (String(state.dashboardId || "").includes("campus") ? "tpl-sx5h-campus" : "tpl-chiller-unit")
+      );
+    }
+
+    async function loadInstanceKbOverrides(dashId) {
+      if (!dashId) return {};
+      try {
+        const rows = await api(`/api/plugins/telemetry/ASSET/${encodeURIComponent(dashId)}/values/attributes/SERVER_SCOPE?keys=instanceKnowledgeFiles`);
+        const hit = Array.isArray(rows) ? rows.find((r) => r.key === "instanceKnowledgeFiles") : null;
+        const val = hit && hit.value && typeof hit.value === "object" ? hit.value : {};
+        state.instKbMapByDash[dashId] = val;
+        syncChatKbBadge();
+        return val;
+      } catch {
+        const cached = state.instKbMapByDash[dashId] || {};
+        syncChatKbBadge();
+        return cached;
+      }
+    }
+
+    async function saveInstanceKbOverrides(dashId, mapObj) {
+      state.instKbMapByDash[dashId] = mapObj || {};
+      await api(`/api/plugins/telemetry/ASSET/${encodeURIComponent(dashId)}/attributes/SERVER_SCOPE`, {
+        method: "POST",
+        body: JSON.stringify({ instanceKnowledgeFiles: mapObj || {} }),
+      });
+      syncChatKbBadge();
+    }
+
+    function syncChatKbBadge() {
+      const badge = document.getElementById("chatKbBadgeText");
+      if (!badge || !state.dashboardId) return;
+      const ovMap = state.instKbMapByDash[state.dashboardId] || {};
+      const cnt = Object.keys(ovMap).length;
+      if (state.config?.meta?.readonly) {
+        badge.textContent = "只读母本";
+        badge.style.color = "#fbbf24";
+      } else if (cnt > 0) {
+        badge.textContent = `实例已编辑 ${cnt}`;
+        badge.style.color = "#4ade80";
+      } else {
+        badge.textContent = "实例副本";
+        badge.style.color = "#6ee7b7";
+      }
+    }
+
+    function renderAttachedKbChips() {
+      const row = document.getElementById("chatAttachedKbRow");
+      if (!row) return;
+      const list = state.attachedKbFiles || [];
+      if (!list.length) {
+        row.style.display = "none";
+        row.innerHTML = "";
+        return;
+      }
+      row.style.display = "flex";
+      row.innerHTML = list.map((it, idx) => `
+        <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;">
+          📎 引用实例知识：<strong>${escapeHtml(it.name)}</strong>
+          <button type="button" data-rm-kb="${idx}" style="padding:0 3px;background:transparent;border:none;color:#fca5a5;cursor:pointer;font-size:11px;">✕</button>
+        </span>
+      `).join("");
+      row.querySelectorAll("[data-rm-kb]").forEach((b) => {
+        b.onclick = () => {
+          const idx = Number(b.getAttribute("data-rm-kb"));
+          state.attachedKbFiles.splice(idx, 1);
+          renderAttachedKbChips();
+        };
+      });
+    }
+
+    async function openInstanceKnowledgeBaseModal({ openNewBar = false, selectFile = null } = {}) {
+      if (!state.dashboardId) return;
+      const modal = document.getElementById("instKbModal");
+      const listEl = document.getElementById("instKbFileList");
+      const headEl = document.getElementById("instKbPreviewHead");
+      const bodyEl = document.getElementById("instKbPreviewBody");
+      const newBar = document.getElementById("instKbNewFileBar");
+      const isReadonlyTpl = Boolean(state.config?.meta?.readonly);
+      const srcTplId = resolveCurrentSourceTemplateId();
+      const dashTitle = state.config?.meta?.name || state.dashboardId;
+
+      document.getElementById("instKbModalTitle").textContent = `📂 场景实例知识库 · ${dashTitle}`;
+      const srcBadge = document.getElementById("instKbSourceBadge");
+      if (srcBadge) {
+        srcBadge.textContent = isReadonlyTpl
+          ? `⚠ 当前为母本预览只读视图（派生实例后可自由编辑副本）`
+          : `🔒 实例独立副本（源母本 ${srcTplId} 保持只读不修改）`;
+      }
+      document.getElementById("btnToggleNewKbBar").style.display = isReadonlyTpl ? "none" : "";
+      if (newBar) newBar.style.display = (!isReadonlyTpl && openNewBar) ? "flex" : "none";
+      modal.style.display = "flex";
+      listEl.innerHTML = `<div style="color:#94a3b8;font-size:12px;padding:8px;">正在加载实例知识库文件清单...</div>`;
+      bodyEl.textContent = "加载中...";
+
+      try {
+        const [tplFilesRes, ovMap] = await Promise.all([
+          api(`/api/energy/scene-templates/${encodeURIComponent(srcTplId)}/files`).catch(() => ({ files: [] })),
+          loadInstanceKbOverrides(state.dashboardId),
+        ]);
+        const baseFiles = Array.isArray(tplFilesRes) ? tplFilesRes : (tplFilesRes?.files || []);
+        const mergedMap = new Map();
+        baseFiles.forEach((f) => {
+          const ov = ovMap[f.name];
+          mergedMap.set(f.name, {
+            ...f,
+            origin: ov ? "overridden" : "inherited",
+            size: ov ? new Blob([String(ov.content || "")]).size : f.size,
+          });
+        });
+        Object.entries(ovMap).forEach(([fname, meta]) => {
+          if (!mergedMap.has(fname)) {
+            const ext = (fname.split(".").pop() || "md").toLowerCase();
+            mergedMap.set(fname, {
+              name: fname,
+              ext,
+              kind: ext === "json" ? "json" : "markdown",
+              editable: true,
+              origin: "custom",
+              size: new Blob([String(meta?.content || "")]).size,
+            });
+          }
+        });
+        const allFiles = Array.from(mergedMap.values());
+
+        const fmtSize = (bytes) => {
+          const n = Number(bytes || 0);
+          if (!n) return "";
+          return n >= 1024 * 1024 ? ` · ${(n / (1024 * 1024)).toFixed(2)} MB` : ` · ${(n / 1024).toFixed(1)} KB`;
+        };
+
+        const resolveFileText = async (f) => {
+          const currOv = (state.instKbMapByDash[state.dashboardId] || {})[f.name];
+          if (currOv && typeof currOv.content === "string") return currOv.content;
+          if ((f.name === "SKILL.md" || f.name === "skills/SKILL.md") && state.sceneChatCtx?.effectiveSkillMarkdown) {
+            return state.sceneChatCtx.effectiveSkillMarkdown;
+          }
+          const cRes = await api(`/api/energy/scene-templates/${encodeURIComponent(srcTplId)}/files/content?name=${encodeURIComponent(f.name)}`);
+          return cRes?.content ?? "";
+        };
+
+        const openEditorForFile = (f, currentText) => {
+          bodyEl.style.padding = "10px";
+          bodyEl.innerHTML = `<textarea id="instKbEditorTextarea" style="width:100%;height:62vh;background:#020617;color:#e2e8f0;border:1px solid #a78bfa;border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:none;"></textarea>`;
+          const ta = document.getElementById("instKbEditorTextarea");
+          ta.value = currentText;
+          ta.focus();
+          headEl.innerHTML = `
+            <span>✏️ 编辑实例专属副本：<strong style="color:#e9d5ff;">${escapeHtml(f.name)}</strong> <span style="color:#6ee7b7;font-size:11px;">（仅写入当前实例，不改母本）</span></span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" id="btnSaveInstKbFile" class="btn-green" style="padding:3px 10px;font-size:11.5px;font-weight:600;">💾 保存至当前实例</button>
+              <button type="button" id="btnCancelInstKbEdit" style="padding:3px 9px;font-size:11.5px;">取消</button>
+            </div>
+          `;
+          document.getElementById("btnCancelInstKbEdit").onclick = () => selectAndPreview(f);
+          document.getElementById("btnSaveInstKbFile").onclick = async () => {
+            const nextText = ta.value;
+            const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+            nextMap[f.name] = {
+              content: nextText,
+              custom: f.origin === "custom",
+              updatedAt: Date.now(),
+            };
+            await saveInstanceKbOverrides(state.dashboardId, nextMap);
+            showToast(`✓ 已保存到当前实例知识库：${f.name}（母本文件未被修改）`);
+            await openInstanceKnowledgeBaseModal({ selectFile: f.name });
+          };
+        };
+
+        const selectAndPreview = async (f) => {
+          listEl.querySelectorAll("[data-kbname]").forEach((el) => {
+            const active = el.getAttribute("data-kbname") === f.name;
+            el.style.borderColor = active ? "#a78bfa" : "#1e293b";
+            el.style.background = active ? "rgba(139,92,246,0.18)" : "rgba(15,23,42,0.72)";
+          });
+          if (f.kind === "pdf") {
+            const pdfUrl = f.downloadUrl || "/docs/30RBRQ065-750VHS-manual.pdf";
+            headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · 随机组继承 PDF 技术手册${fmtSize(f.size)}</span>
+              <a href="${escapeHtml(pdfUrl)}" target="_blank" rel="noreferrer" style="color:#38bdf8;text-decoration:none;font-size:12px;">↗ 新窗口打开 PDF</a>`;
+            bodyEl.style.padding = "0";
+            bodyEl.innerHTML = `<iframe src="${escapeHtml(pdfUrl)}" style="width:100%;height:100%;min-height:62vh;border:none;background:#020617;"></iframe>`;
+            return;
+          }
+          bodyEl.style.padding = "14px";
+          if (f.kind === "glb") {
+            const glbUrl = f.downloadUrl || `/models/${encodeURIComponent(f.name)}`;
+            headEl.innerHTML = `<span><strong>${escapeHtml(f.name)}</strong> · 场景三维模型引用${fmtSize(f.size)}</span>
+              <a href="${escapeHtml(glbUrl)}" download="${escapeHtml(f.name)}" style="color:#38bdf8;text-decoration:none;font-size:12px;">⬇ 下载模型</a>`;
+            bodyEl.innerHTML = `<div style="padding:14px;color:#cbd5e1;line-height:1.8;">
+              <div style="font-size:14px;color:#f8fafc;font-weight:600;margin-bottom:6px;">🧊 实例关联三维模型资产：${escapeHtml(f.name)}</div>
+              <div>• 引用路径：<code>${escapeHtml(glbUrl)}</code></div>
+              <div>• 如需为当前实例单独更换三维模型而不影响母本，可在新建实例时选择或上传新模型。</div>
+            </div>`;
+            return;
+          }
+          headEl.innerHTML = `<span>正在读取 <strong>${escapeHtml(f.name)}</strong>...</span>`;
+          bodyEl.textContent = "正在读取知识库内容...";
+          const rawText = await resolveFileText(f);
+          bodyEl.textContent = rawText;
+
+          const statusTag = f.origin === "custom"
+            ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(168,85,247,0.2);color:#e9d5ff;font-size:10.5px;">实例新增文档</span>`
+            : f.origin === "overridden"
+            ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.2);color:#6ee7b7;font-size:10.5px;">已在当前实例编辑覆写</span>`
+            : `<span style="padding:1px 6px;border-radius:4px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-size:10.5px;">继承自母本默认副本</span>`;
+
+          headEl.innerHTML = `
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <strong>${escapeHtml(f.name)}</strong>
+              ${statusTag}
+              <span style="color:#64748b;font-size:11px;">${fmtSize(new Blob([rawText]).size)}</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="btnAttachKbToChat" style="padding:3px 9px;font-size:11px;background:rgba(14,165,233,0.18);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;">💬 引用到对话</button>
+              ${!isReadonlyTpl && f.editable !== false ? `<button type="button" id="btnEditInstKb" class="btn-purple" style="padding:3px 9px;font-size:11px;">✏️ 编辑实例副本</button>` : ""}
+              ${!isReadonlyTpl && f.origin === "overridden" ? `<button type="button" id="btnResetInstKb" style="padding:3px 8px;font-size:11px;color:#fbbf24;border-color:rgba(245,158,11,0.45);">↺ 还原母本初值</button>` : ""}
+              ${!isReadonlyTpl && f.origin === "custom" ? `<button type="button" id="btnDeleteInstKb" style="padding:3px 8px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">🗑 删除</button>` : ""}
+            </div>
+          `;
+
+          document.getElementById("btnEditInstKb")?.addEventListener("click", () => openEditorForFile(f, rawText));
+          document.getElementById("btnAttachKbToChat")?.addEventListener("click", () => {
+            state.attachedKbFiles = (state.attachedKbFiles || []).filter((x) => x.name !== f.name);
+            state.attachedKbFiles.push({ name: f.name, content: rawText.slice(0, 1600) });
+            renderAttachedKbChips();
+            modal.style.display = "none";
+            document.getElementById("sceneChatInput")?.focus();
+            showToast(`已将实例知识文档「${f.name}」挂载至对话输入框上方`);
+          });
+          document.getElementById("btnResetInstKb")?.addEventListener("click", async () => {
+            const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+            delete nextMap[f.name];
+            await saveInstanceKbOverrides(state.dashboardId, nextMap);
+            showToast(`已还原「${f.name}」为母本默认内容`);
+            await openInstanceKnowledgeBaseModal({ selectFile: f.name });
+          });
+          document.getElementById("btnDeleteInstKb")?.addEventListener("click", async () => {
+            const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+            delete nextMap[f.name];
+            await saveInstanceKbOverrides(state.dashboardId, nextMap);
+            showToast(`已从当前实例移除自定义文档「${f.name}」`);
+            await openInstanceKnowledgeBaseModal();
+          });
+        };
+
+        listEl.innerHTML = allFiles.map((f) => {
+          const badgeBg = f.origin === "custom"
+            ? "rgba(168,85,247,0.22)"
+            : f.origin === "overridden"
+            ? "rgba(16,185,129,0.22)"
+            : "rgba(30,41,59,0.85)";
+          const badgeCol = f.origin === "custom"
+            ? "#e9d5ff"
+            : f.origin === "overridden"
+            ? "#6ee7b7"
+            : "#94a3b8";
+          const badgeTxt = f.origin === "custom"
+            ? "实例新增"
+            : f.origin === "overridden"
+            ? "实例已改"
+            : (f.kind === "pdf" ? "PDF手册" : f.kind === "glb" ? "三维模型" : "母本副本");
+          return `<button type="button" data-kbname="${escapeHtml(f.name)}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid #1e293b;background:rgba(15,23,42,0.72);display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;">
+            <span style="font-size:11.5px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+            <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${badgeBg};color:${badgeCol};white-space:nowrap;flex-shrink:0;">${badgeTxt}</span>
+          </button>`;
+        }).join("");
+
+        listEl.querySelectorAll("[data-kbname]").forEach((btn) => {
+          btn.onclick = () => {
+            const nm = btn.getAttribute("data-kbname");
+            const found = allFiles.find((x) => x.name === nm);
+            if (found) selectAndPreview(found);
+          };
+        });
+
+        const initialTarget = (selectFile && allFiles.find((x) => x.name === selectFile)) || allFiles.find((x) => x.name === "SKILL.md") || allFiles[0];
+        if (initialTarget) await selectAndPreview(initialTarget);
+      } catch (err) {
+        listEl.innerHTML = `<div style="color:#f87171;font-size:12px;padding:8px;">加载实例知识库失败：${escapeHtml(err.message)}</div>`;
+      }
+    }
+
     async function sendSceneChatMessage(overrideText = null) {
       const inp = document.getElementById("sceneChatInput");
       const btn = document.getElementById("btnSendSceneChat");
-      const text = (overrideText !== null ? overrideText : (inp ? inp.value : "")).trim();
-      if (!text || !state.dashboardId) return;
+      const rawInput = (overrideText !== null ? overrideText : (inp ? inp.value : "")).trim();
+      if (!rawInput || !state.dashboardId) return;
       if (inp && overrideText === null) inp.value = "";
+      const attached = [...(state.attachedKbFiles || [])];
+      state.attachedKbFiles = [];
+      renderAttachedKbChips();
+      let composedMessage = rawInput;
+      if (attached.length) {
+        const refNote = attached.map((a) => `【参考当前实例知识库文档 ${a.name}】：\n${a.content.slice(0, 600)}`).join("\n\n");
+        composedMessage = `${rawInput}\n\n${refNote}`;
+      }
       if (btn) { btn.disabled = true; btn.textContent = "思考中..."; }
       try {
         const res = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/turn`, {
           method: "POST",
-          body: JSON.stringify({ message: text, auto_apply: true }),
+          body: JSON.stringify({ message: composedMessage, auto_apply: true }),
         });
         state.sceneChatCtx = res.context;
         renderSceneChatContextAndMessages();
@@ -6666,7 +7015,11 @@
         refreshStudioObjectBinder();
         refreshStudioHitVolumeCalibrator();
         if (state.dashboardId && state.role === "TENANT_ADMIN") {
-          state.sceneChatCtx = await api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => state.sceneChatCtx);
+          const [ctx] = await Promise.all([
+            api(`/api/ai-studio/topologies/${encodeURIComponent(state.dashboardId)}/chat/context`).catch(() => state.sceneChatCtx),
+            loadInstanceKbOverrides(state.dashboardId),
+          ]);
+          state.sceneChatCtx = ctx;
           renderSceneChatContextAndMessages();
         }
         document.getElementById("sceneChatInput")?.focus();
@@ -6675,6 +7028,41 @@
         state._previewHitVolume = null;
       }
     };
+    document.getElementById("btnOpenInstanceKb")?.addEventListener("click", () => openInstanceKnowledgeBaseModal());
+    document.getElementById("btnQuickNewKbDoc")?.addEventListener("click", () => openInstanceKnowledgeBaseModal({ openNewBar: true }));
+    document.getElementById("btnCloseInstKb")?.addEventListener("click", () => { document.getElementById("instKbModal").style.display = "none"; });
+    document.getElementById("instKbModal")?.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.id === "instKbModal") document.getElementById("instKbModal").style.display = "none";
+    });
+    document.getElementById("btnToggleNewKbBar")?.addEventListener("click", () => {
+      const bar = document.getElementById("instKbNewFileBar");
+      if (!bar) return;
+      const show = bar.style.display === "none";
+      bar.style.display = show ? "flex" : "none";
+      if (show) document.getElementById("instKbNewFileName")?.focus();
+    });
+    document.getElementById("btnCancelCreateKbFile")?.addEventListener("click", () => {
+      const bar = document.getElementById("instKbNewFileBar");
+      if (bar) bar.style.display = "none";
+    });
+    document.getElementById("btnConfirmCreateKbFile")?.addEventListener("click", async () => {
+      const inp = document.getElementById("instKbNewFileName");
+      let rawName = (inp?.value || "").trim().replace(/^\/+/, "");
+      if (!rawName) { showToast("请输入新知识文档名称", true); return; }
+      if (!/\.[a-z0-9]+$/i.test(rawName)) rawName += ".md";
+      const nextMap = { ...(state.instKbMapByDash[state.dashboardId] || {}) };
+      if (!nextMap[rawName]) {
+        nextMap[rawName] = {
+          content: `# ${rawName.split("/").pop()}\n\n- 所属场景实例：${state.config?.meta?.name || state.dashboardId}\n- 现场知识与运维规则记录：\n`,
+          custom: true,
+          updatedAt: Date.now(),
+        };
+        await saveInstanceKbOverrides(state.dashboardId, nextMap);
+      }
+      if (inp) inp.value = "";
+      document.getElementById("instKbNewFileBar").style.display = "none";
+      await openInstanceKnowledgeBaseModal({ selectFile: rawName });
+    });
     document.getElementById("btnCloseStudio").onclick = () => {
       state.meshPickBindMode = false;
       state._previewHitVolume = null;
