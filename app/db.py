@@ -32,7 +32,7 @@ def get_db_path() -> Path:
 def get_conn() -> Iterator[sqlite3.Connection]:
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), check_same_thread=False)
+    conn = sqlite3.connect(str(db_path), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     try:
@@ -1415,7 +1415,7 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
     conn.execute("DELETE FROM asset WHERE customer_id IS NOT NULL AND customer_id != 'customer-001'")
     conn.execute("DELETE FROM device WHERE customer_id IS NOT NULL AND customer_id != 'customer-001'")
     conn.execute("DELETE FROM asset WHERE id IN ('asset-sub-001')")
-    conn.execute("DELETE FROM dashboard WHERE id NOT IN ('tpl-sx5h-campus', 'tpl-chiller-unit', 'inst-sx5h-campus', 'inst-sx5h-chiller')")
+    conn.execute("DELETE FROM dashboard WHERE id IN ('dash-tpl-energy-001', 'dash-tpl-hydronic-001', 'dash-tpl-compressor-diag-001', 'dash-inst-001', 'dash-inst-002')")
 
     conn.execute(
         "INSERT OR REPLACE INTO customer (id, tenant_id, title, additional_info) VALUES (?, ?, ?, ?)",
