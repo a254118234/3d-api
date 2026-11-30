@@ -12,7 +12,7 @@ from app.services.heat_pump_dictionary import (
     PUMP_FAN_RPC_METHODS,
 )
 
-SX5H_SEED_VERSION = 9
+SX5H_SEED_VERSION = 10
 
 
 SX5H_ROOF_PLANT_SPEC: Dict[str, Any] = {

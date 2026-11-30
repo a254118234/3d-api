@@ -3451,9 +3451,11 @@
           uniform float uTime;
           uniform float uMode; // 1.0=rain ribbon, 2.0=snow crystal, 3.0=dust, 3.4=mist bank, 4.0=ground splash
           uniform float uIntensity;
-          uniform float uPassTier; // 0.0=lens+mid, 1.0=campus-wide
+          uniform float uPassTier; // 0.0=nearBox+lens, 1.0=campus-wide
           uniform vec2 uWind;
           uniform vec2 uBoxSpan; // precip-cover.js: [farSpanXZ, farTopY]
+          uniform vec4 uNear;    // precip-cover.js nearBox: [cxNorm, czNorm, RNorm, eyeHm]
+          uniform vec2 uNearY;   // precip-cover.js nearBox: [y0Norm, y1Norm]
           out vec2 vUv;
           out float vAlpha;
           out float vSizePx;
@@ -3466,7 +3468,7 @@
             vLife = 0.0;
 
             float activeGate = fract(aSeed.w * 7.31 + aSeed.z * 0.53);
-            float activeLim = clamp(uIntensity * 1.06 + 0.05, 0.0, 1.0);
+            float activeLim = clamp(uIntensity * 1.06 + 0.04, 0.0, 1.0);
             if (activeGate > activeLim) {
               gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
               vAlpha = 0.0;
@@ -3480,41 +3482,60 @@
 
             // Mode 4.0: Expanding raindrop splash rings on real y=0m wet campus surface
             if (isSplash) {
-              float life = fract(uTime * (1.65 + 0.95 * aSeed.w) + aSeed.z);
+              float life = fract(uTime * (1.85 + 1.05 * aSeed.w) + aSeed.z);
               vLife = life;
-              float R = 165.0 * m2n;
-              vec2 cenXZ = mix(uEye.xz, uCenter.xz, 0.66);
+              float R = 185.0 * m2n;
+              vec2 cenXZ = mix(uEye.xz, uCenter.xz, 0.72);
               vec2 b0 = cenXZ - 0.5 * R;
               vec2 wxz = b0 + mod(aSeed.xy * R - b0, R);
-              float splashRadM = (0.28 + life * 1.15) * mix(0.85, 1.30, uIntensity);
-              vec3 wp = vec3(wxz.x + aCorner.x * splashRadM * m2n, uGroundY + 0.06 * m2n, wxz.y + aCorner.y * splashRadM * m2n);
+              float splashRadM = (0.45 + life * 1.65) * mix(0.85, 1.35, uIntensity);
+              vec3 wp = vec3(wxz.x + aCorner.x * splashRadM * m2n, uGroundY + 0.07 * m2n, wxz.y + aCorner.y * splashRadM * m2n);
               gl_Position = uVp * vec4(wp, 1.0);
               vec2 q = abs(wxz - cenXZ) / (0.5 * R);
               float edge = 1.0 - smoothstep(0.74, 1.0, max(q.x, q.y));
-              vAlpha = (1.0 - life) * smoothstep(0.0, 0.10, life) * edge * 0.38 * mix(0.65, 1.0, uIntensity);
+              vAlpha = (1.0 - life) * smoothstep(0.0, 0.10, life) * edge * mix(0.38, 0.62, uIntensity);
               return;
             }
 
-            // World-space modulo 3-tier volume selection (gt-wx-soft-1: subtle lens foreground + mid focus + campus wide)
-            float lensRatio = isRain ? 0.16 : 0.32;
-            bool lensSub = (uPassTier < 0.5) && (fract(aSeed.z * 9.17 + aSeed.x * 3.11) < lensRatio);
-            float RM = uPassTier > 0.5 ? max(120.0, uBoxSpan.x) : (lensSub ? 44.0 : 155.0);
-            float HM = uPassTier > 0.5 ? max(70.0, uBoxSpan.y) : (lensSub ? 36.0 : 76.0);
-            float R = RM * m2n;
-            float H = HM * m2n;
-            vec3 lensCen = uEye + uLookDir * (22.0 * m2n);
-            vec2 boxCenXZ = uPassTier > 0.5
-              ? uCenter.xz
-              : (lensSub ? lensCen.xz : mix(uEye.xz, uCenter.xz, 0.58));
-            float boxY0 = lensSub ? max(uGroundY + 0.15 * m2n, lensCen.y - 0.5 * H) : uGroundY;
+            // 150 precip-cover.js nearBox + EYE foreground lens box (works from 1.8m street level up to 180m bird's-eye!)
+            float eyeHm = uNear.w;
+            float lensGate = fract(aSeed.z * 13.7 + aSeed.x * 3.11);
+            bool lowEye = (uPassTier < 0.5) && (lensGate < (1.0 - smoothstep(15.0, 38.0, eyeHm)) * 0.35);
+            bool highLens = (uPassTier < 0.5) && !lowEye && (eyeHm >= 32.0) && (lensGate < 0.28);
+            float R;
+            float H;
+            vec2 boxCenXZ;
+            float boxY0;
+            if (uPassTier > 0.5) {
+              R = max(160.0, uBoxSpan.x) * m2n;
+              H = max(76.0, uBoxSpan.y) * m2n;
+              boxCenXZ = uCenter.xz;
+              boxY0 = uGroundY;
+            } else if (lowEye) {
+              R = 18.0 * m2n;
+              vec2 toNear = uNear.xy - uEye.xz;
+              boxCenXZ = uEye.xz + toNear * (7.0 / max(0.4 * (uNear.z / m2n), 1.0));
+              boxY0 = uNearY.x;
+              H = max((uEye.y + 3.0 * m2n) - boxY0, 4.0 * m2n);
+            } else if (highLens) {
+              R = 36.0 * m2n;
+              H = 44.0 * m2n;
+              vec3 lc = uEye + uLookDir * (20.0 * m2n);
+              boxCenXZ = lc.xz;
+              boxY0 = max(uGroundY, lc.y - 0.5 * H);
+            } else {
+              R = max(40.0 * m2n, uNear.z);
+              H = max(12.0 * m2n, uNearY.y - uNearY.x);
+              boxCenXZ = uNear.xy;
+              boxY0 = uNearY.x;
+            }
 
-            // gt-wx-soft-1: calm cinematic rain fall speed (11.5..16.5 m/s instead of frantic blur)
             float fallM = isRain
-              ? ((11.5 + 4.2 * aSeed.w) * mix(0.85, 1.12, uIntensity))
+              ? ((20.0 + 7.0 * aSeed.w) * mix(0.84, 1.18, uIntensity))
               : (uMode < 2.5
-                ? (1.35 + 0.95 * aSeed.w)
+                ? (1.40 + 0.95 * aSeed.w)
                 : (uMode < 3.2 ? (0.52 + 0.40 * aSeed.w) : (0.10 + 0.08 * aSeed.w)));
-            float windMul = isRain ? 2.8 : (uMode < 2.5 ? 2.5 : (uMode < 3.2 ? 11.5 : 2.0));
+            float windMul = isRain ? 3.2 : (uMode < 2.5 ? 2.5 : (uMode < 3.2 ? 11.5 : 2.0));
             vec2 driftXZ = uWind * uTime * windMul * m2n;
             vec2 b0 = boxCenXZ - 0.5 * R;
             vec2 wxz = b0 + mod(aSeed.xy * R + driftXZ - b0, R);
@@ -3530,16 +3551,17 @@
             float dM = distance(wp, uEye) / m2n;
             vec2 q = abs(wxz - boxCenXZ) / (0.5 * R);
             float edge = 1.0 - smoothstep(0.72, 1.0, max(q.x, q.y));
-            // Fade out within 4.5..13m of lens in rain so foreground streaks never blur or block buildings
-            float nearFade = isRain ? smoothstep(4.5, 13.5, dM) : smoothstep(1.8, 5.5, dM);
+            float nearFade = isRain ? smoothstep(1.5, 5.2, dM) : smoothstep(1.6, 4.8, dM);
             float farJoin = uPassTier > 0.5 ? smoothstep(26.0, 58.0, dM) : 1.0;
 
-            // Mode 1.0: Delicate translucent raindrop thread (150 gt-wx-soft-1: ~0.22..0.30 near, ~0.13..0.19 far)
+            // Mode 1.0: Crisp anti-aliased velocity-aligned raindrop streak (guaranteed pixel-center hit on 1x & 2x Retina)
             if (isRain) {
               float along = aCorner.y * 0.5 + 0.5;
               float side = aCorner.x;
-              float lenM = mix(1.25, 2.55, uIntensity) * (uPassTier > 0.5 ? clamp(dM / 115.0, 1.0, 1.85) : 1.0);
-              vec3 velDir = normalize(vec3(uWind.x * 0.36, -1.0, uWind.y * 0.36));
+              float lenM = uPassTier > 0.5
+                ? (mix(1.65, 3.90, uIntensity) * clamp(dM / 110.0, 1.0, 2.5))
+                : mix(1.35, 3.10, uIntensity);
+              vec3 velDir = normalize(vec3(uWind.x * 0.55, -1.0, uWind.y * 0.55));
               vec3 pBotW = wp + velDir * (lenM * m2n);
               vec4 cTop = uVp * vec4(wp, 1.0);
               vec4 cBot = uVp * vec4(pBotW, 1.0);
@@ -3553,18 +3575,19 @@
               vec2 sDelta = sBot - sTop;
               float sLen = length(sDelta);
               vec2 sDir = sLen > 0.001 ? (sDelta / sLen) : vec2(0.0, -1.0);
-              if (sLen < 7.5 * uDpr) {
-                sBot = sTop + sDir * (7.5 * uDpr);
+              float minLenPx = (uPassTier > 0.5 ? mix(9.5, 18.5, uIntensity) : mix(11.5, 22.5, uIntensity)) * uDpr;
+              if (sLen < minLenPx) {
+                sBot = sTop + sDir * minLenPx;
                 cBot.xy = (sBot / (0.5 * vpPx)) * cBot.w;
               }
               vec2 sPerp = vec2(-sDir.y, sDir.x);
-              float halfWidthPx = clamp(mix(0.58, 0.92, uIntensity) * uDpr * mix(1.08, 0.72, clamp(dM / 240.0, 0.0, 1.0)), 0.55 * uDpr, 1.25 * uDpr);
+              float halfWidthPx = clamp(mix(0.96, 1.48, uIntensity) * uDpr * mix(1.10, 0.80, clamp(dM / 280.0, 0.0, 1.0)), 0.92 * uDpr, 1.75 * uDpr);
               vec4 cPos = mix(cTop, cBot, along);
               cPos.xy += (sPerp * side * halfWidthPx / (0.5 * vpPx)) * cPos.w;
               gl_Position = cPos;
-              float distAtten = uPassTier > 0.5 ? mix(1.0, 0.45, smoothstep(240.0, 620.0, dM)) : 1.0;
-              float baseRainOp = uPassTier > 0.5 ? (0.12 + 0.07 * aSeed.w) : (0.19 + 0.11 * aSeed.w);
-              vAlpha = baseRainOp * mix(0.72, 1.0, uIntensity) * edge * nearFade * farJoin * distAtten;
+              float distAtten = uPassTier > 0.5 ? mix(1.0, 0.52, smoothstep(260.0, 700.0, dM)) : 1.0;
+              float baseRainOp = (uPassTier > 0.5 ? mix(0.20, 0.38, uIntensity) : mix(0.28, 0.50, uIntensity)) * (0.82 + 0.32 * aSeed.w);
+              vAlpha = baseRainOp * edge * nearFade * farJoin * distAtten;
               return;
             }
 
@@ -3603,15 +3626,15 @@
           void main() {
             if (vAlpha < 0.006) discard;
 
-            // 1) Velocity-aligned raindrop ribbon with bright leading teardrop head & feathered tail
+            // 1) Velocity-aligned raindrop streak with full-density center core & bright leading head
             if (uMode < 1.5) {
               float along = vUv.y * 0.5 + 0.5;
-              float core = smoothstep(1.0, 0.10, abs(vUv.x));
-              float longitudinal = smoothstep(0.0, 0.16, along) * mix(0.30, 1.0, along * along);
-              float headGlow = smoothstep(0.68, 1.0, along) * 0.36;
-              float a = vAlpha * core * (longitudinal + headGlow);
-              if (a < 0.01) discard;
-              vec3 col = mix(uCol, vec3(0.96, 0.99, 1.0), smoothstep(0.65, 1.0, along) * 0.62);
+              float core = smoothstep(1.0, 0.34, abs(vUv.x));
+              float longitudinal = smoothstep(0.0, 0.08, along) * mix(0.42, 1.0, along);
+              float headGlow = smoothstep(0.72, 1.0, along) * 0.32;
+              float a = vAlpha * core * min(1.18, longitudinal + headGlow);
+              if (a < 0.008) discard;
+              vec3 col = mix(uCol, vec3(0.96, 0.99, 1.0), smoothstep(0.60, 1.0, along) * 0.65);
               outColor = vec4(col, clamp(a, 0.0, 0.95));
               return;
             }
@@ -3621,12 +3644,12 @@
 
             // 4) Expanding raindrop splash ripple ring on wet ground
             if (uMode > 3.8) {
-              float ringR = 0.20 + vLife * 0.74;
-              float ring = smoothstep(0.22, 0.02, abs(r - ringR));
-              float crown = (1.0 - smoothstep(0.0, 0.28, r)) * (1.0 - smoothstep(0.0, 0.32, vLife));
-              float a = vAlpha * (ring * 0.92 + crown * 0.72);
+              float ringR = 0.22 + vLife * 0.72;
+              float ring = smoothstep(0.24, 0.03, abs(r - ringR));
+              float crown = (1.0 - smoothstep(0.0, 0.32, r)) * (1.0 - smoothstep(0.0, 0.36, vLife));
+              float a = vAlpha * (ring * 0.95 + crown * 0.76);
               if (a < 0.01) discard;
-              outColor = vec4(mix(uCol, vec3(0.95, 0.99, 1.0), 0.45), clamp(a, 0.0, 0.88));
+              outColor = vec4(mix(uCol, vec3(0.95, 0.99, 1.0), 0.52), clamp(a, 0.0, 0.92));
               return;
             }
 
@@ -3679,9 +3702,11 @@
         this.uPrecipPassTier = gl.getUniformLocation(precipProg, "uPassTier");
         this.uPrecipWind = gl.getUniformLocation(precipProg, "uWind");
         this.uPrecipBoxSpan = gl.getUniformLocation(precipProg, "uBoxSpan");
+        this.uPrecipNear = gl.getUniformLocation(precipProg, "uNear");
+        this.uPrecipNearY = gl.getUniformLocation(precipProg, "uNearY");
 
-        // Pre-allocate deterministic hardware-instanced VAO (16,000 particle seeds)
-        this.precipMaxInstances = 16000;
+        // Pre-allocate deterministic hardware-instanced VAO (40,000 particle seeds aligned with 150 TIERS.high)
+        this.precipMaxInstances = 40000;
         const precipSeeds = new Float32Array(this.precipMaxInstances * 4);
         let pRng = 133791;
         const nextPRng = () => { pRng = (pRng * 1664525 + 1013904223) >>> 0; return pRng / 4294967296; };
@@ -4233,11 +4258,13 @@
           uniform sampler2D uSceneTex;
           uniform sampler2D uBloomTex;
           uniform float uStrength;
+          uniform float uFlash;
           out vec4 outColor;
           void main() {
             vec3 base = texture(uSceneTex, vUv).rgb;
             vec3 bloom = texture(uBloomTex, vUv).rgb * uStrength;
-            outColor = vec4(clamp(base + bloom * (1.0 - base * 0.35), 0.0, 1.0), 1.0);
+            vec3 c = base + bloom * (1.0 - base * 0.35) + vec3(0.78, 0.85, 1.0) * uFlash * 0.36;
+            outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
           }`;
         const makePostProg = (fsCode) => {
           const p = gl.createProgram();
@@ -4257,6 +4284,7 @@
           this.uBloomCpScene = gl.getUniformLocation(this.bloomCompProg, "uSceneTex");
           this.uBloomCpBloom = gl.getUniformLocation(this.bloomCompProg, "uBloomTex");
           this.uBloomCpStr = gl.getUniformLocation(this.bloomCompProg, "uStrength");
+          this.uBloomCpFlash = gl.getUniformLocation(this.bloomCompProg, "uFlash");
         }
         this.bloomW = 0;
         this.bloomH = 0;
@@ -4326,7 +4354,7 @@
           return false;
         }
       }
-      _runBloomPostPass(w, h, strength = 0.14, thresh = 0.90) {
+      _runBloomPostPass(w, h, strength = 0.14, thresh = 0.90, flash = 0.0) {
         const gl = this.gl;
         if (!this.bloomReady) return;
         const bw = this.bloomHalfW, bh = this.bloomHalfH;
@@ -4363,7 +4391,7 @@
         gl.uniform2f(this.uBloomBlStep, 0.0, 1.0 / bh);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-        // 3) Composite onto canvas
+        // 3) Composite onto canvas (+ 150 grade.uniforms.uFlash electric-blue storm sheet flash)
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, w, h);
         gl.useProgram(this.bloomCompProg);
@@ -4374,6 +4402,7 @@
         gl.bindTexture(gl.TEXTURE_2D, this.bloomPingTex);
         gl.uniform1i(this.uBloomCpBloom, 1);
         gl.uniform1f(this.uBloomCpStr, strength);
+        if (this.uBloomCpFlash) gl.uniform1f(this.uBloomCpFlash, flash);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.activeTexture(gl.TEXTURE0);
         gl.depthMask(true);
@@ -6448,14 +6477,14 @@
               const cb = { minX: x0 - 40, maxX: x1 + 40, minZ: z0 - 40, maxZ: z1 + 40, top: Math.max(70, topY + 30) };
               const spanX = Math.max(120, cb.maxX - cb.minX), spanZ = Math.max(120, cb.maxZ - cb.minZ);
               const area = spanX * spanZ;
-              const rainCap = tier === "low" ? 1800 : (tier === "mid" ? 3600 : 5600);
-              const snowCap = tier === "low" ? 2800 : (tier === "mid" ? 6000 : 9600);
+              const rainCap = tier === "low" ? 6500 : (tier === "mid" ? 18000 : 34000);
+              const snowCap = tier === "low" ? 4200 : (tier === "mid" ? 10000 : 18000);
               entry.precipCover = {
                 ...cb,
-                spanXZ: Math.max(spanX, spanZ),
+                spanXZ: Math.min(520, Math.max(spanX, spanZ)),
                 area,
-                rainFar: Math.max(600, Math.min(rainCap, Math.round(area * 0.16))),
-                snowFar: Math.max(900, Math.min(snowCap, Math.round(area * 0.10))),
+                rainFar: Math.max(3600, Math.min(rainCap, Math.round(area * 0.16))),
+                snowFar: Math.max(2400, Math.min(snowCap, Math.round(area * 0.10))),
               };
             }
           }
@@ -7821,7 +7850,7 @@
           drawCalls++;
         }
 
-        // Multi-Tier Hardware-Instanced Quad Precipitation & Atmospheric Particles (`drawArraysInstanced`)
+        // Multi-Tier Hardware-Instanced Quad Precipitation & 3D Storm Lightning (`drawArraysInstanced`)
         const pRain = atm.rain || 0.0, pSnow = atm.snow || 0.0, pDust = atm.dust || 0.0, pHaze = atm.haze || 0.0, pMist = atm.mist || 0.0;
         const pAerosol = Math.max(pDust, pMist * 0.92, pHaze * 0.65);
         if (this.precipProg && this.precipVao && (pRain > 0.015 || pSnow > 0.015 || pAerosol > 0.03)) {
@@ -7832,19 +7861,31 @@
           const curDpr = Math.max(1.0, Math.min(2.5, w / clientW));
           const projScale = h * 0.5 * Math.abs(proj[5] || 2.747);
           const amb0 = atm.ambient0 ?? 0.55;
-          const flashBoost = (atm.flash || 0.0) * 0.72;
-          const litFloor = Math.min(1.18, Math.max(0.62, amb0 * 0.78 + sunIntensity * 0.12 + 0.40) + flashBoost);
+          const flashBoost = (atm.flash || 0.0) * 0.85;
+          const litFloor = Math.min(1.25, Math.max(0.84, amb0 * 0.82 + sunIntensity * 0.14 + 0.48) + flashBoost);
           const lx = state.cam.tx - eyePos[0], ly = state.cam.ty - eyePos[1], lz = state.cam.tz - eyePos[2];
           const lLen = Math.hypot(lx, ly, lz) || 1.0;
           const lookDir = [lx / lLen, ly / lLen, lz / lLen];
 
-          const maxInst = this.precipMaxInstances || 16000;
+          // 150 `precip-cover.js` `nearBox(cam, fwd, ground)`: camera-following 42..75m box wrapping lens at ANY altitude
+          const eyeHm = Math.max(0.0, (eyePos[1] - surfaceNormY) / m2n);
+          const nearRm = Math.min(74.0, Math.max(42.0, 30.0 + 4.0 * eyeHm));
+          const nearAboveM = Math.min(14.0, Math.max(6.0, 4.0 + 2.0 * eyeHm));
+          const horizL = Math.hypot(lookDir[0], lookDir[2]);
+          const aheadM = 0.40 * nearRm * Math.min(1.0, horizL);
+          const nearCx = eyePos[0] + (horizL > 1e-4 ? (lookDir[0] / horizL) : 0.0) * aheadM * m2n;
+          const nearCz = eyePos[2] + (horizL > 1e-4 ? (lookDir[2] / horizL) : 0.0) * aheadM * m2n;
+          const nearY1 = Math.max(eyePos[1], surfaceNormY) + nearAboveM * m2n;
+          const nearY0 = Math.max(surfaceNormY, nearY1 - 92.0 * m2n);
+
+          const maxInst = this.precipMaxInstances || 40000;
           const pCov = entry.precipCover || null;
-          const nearRainCnt = Math.min(maxInst, state.renderTier === "low" ? 1100 : (state.renderTier === "mid" ? 2100 : 3200));
-          const farRainCnt = Math.min(maxInst, pCov ? pCov.rainFar : (state.renderTier === "low" ? 1800 : (state.renderTier === "mid" ? 3600 : 5600)));
-          const splashCnt = Math.min(maxInst, state.renderTier === "low" ? 400 : (state.renderTier === "mid" ? 750 : 1200));
-          const nearSnowCnt = Math.min(maxInst, state.renderTier === "low" ? 2200 : (state.renderTier === "mid" ? 4400 : 6800));
-          const farSnowCnt = Math.min(maxInst, pCov ? pCov.snowFar : (state.renderTier === "low" ? 2800 : (state.renderTier === "mid" ? 6000 : 9600)));
+          const nearRainCnt = Math.min(maxInst, state.renderTier === "low" ? 4500 : (state.renderTier === "mid" ? 9000 : 14000));
+          const farRainCnt = Math.min(maxInst, pCov ? pCov.rainFar : (state.renderTier === "low" ? 6500 : (state.renderTier === "mid" ? 18000 : 34000)));
+          const splashCnt = Math.min(maxInst, state.renderTier === "low" ? 1200 : (state.renderTier === "mid" ? 2600 : 4500));
+          const nearSnowCnt = Math.min(maxInst, state.renderTier === "low" ? 3200 : (state.renderTier === "mid" ? 6400 : 9200));
+          const farSnowCnt = Math.min(maxInst, pCov ? pCov.snowFar : (state.renderTier === "low" ? 4200 : (state.renderTier === "mid" ? 10000 : 18000)));
+          const farSpanM = Math.min(520.0, Math.max(220.0, pCov ? pCov.spanXZ : 380.0));
 
           gl.useProgram(this.precipProg);
           gl.bindVertexArray(this.precipVao);
@@ -7855,7 +7896,7 @@
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
           gl.uniformMatrix4fv(this.uPrecipVp, false, vp);
           gl.uniform3f(this.uPrecipEye, eyePos[0], eyePos[1], eyePos[2]);
-          gl.uniform3f(this.uPrecipCenter, state.cam.tx, surfaceNormY, state.cam.tz);
+          gl.uniform3f(this.uPrecipCenter, state.cam.tx * 0.65, surfaceNormY, state.cam.tz * 0.65);
           gl.uniform3f(this.uPrecipLookDir, lookDir[0], lookDir[1], lookDir[2]);
           gl.uniform2f(this.uPrecipViewport, w, h);
           gl.uniform1f(this.uPrecipDpr, curDpr);
@@ -7864,10 +7905,12 @@
           gl.uniform1f(this.uPrecipGroundY, surfaceNormY);
           gl.uniform1f(this.uPrecipTime, nowSec);
           gl.uniform2f(this.uPrecipWind, windVec[0], windVec[1]);
-          gl.uniform2f(this.uPrecipBoxSpan, pCov ? pCov.spanXZ : 380.0, pCov ? pCov.top : 92.0);
+          gl.uniform2f(this.uPrecipBoxSpan, farSpanM, pCov ? pCov.top : 96.0);
+          if (this.uPrecipNear) gl.uniform4f(this.uPrecipNear, nearCx, nearCz, nearRm * m2n, eyeHm);
+          if (this.uPrecipNearY) gl.uniform2f(this.uPrecipNearY, nearY0, nearY1);
 
           if (pRain > 0.015) {
-            const rainCol = [0.82 * litFloor, 0.90 * litFloor, Math.min(1.0, 1.0 * litFloor)];
+            const rainCol = [Math.min(1.0, 0.86 * litFloor), Math.min(1.0, 0.93 * litFloor), Math.min(1.0, 1.02 * litFloor)];
             gl.uniform1f(this.uPrecipMode, 1.0);
             gl.uniform3fv(this.uPrecipCol, rainCol);
             gl.uniform1f(this.uPrecipIntensity, pRain);
@@ -7913,6 +7956,74 @@
             gl.uniform1f(this.uPrecipPassTier, 1.0);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, farAeroCnt);
             drawCalls++;
+          }
+
+          // 3D Forked Cloud-to-Ground Storm Lightning Bolt (visible even from bird's-eye oblique campus views)
+          if (flashVal > 0.08 && hasSurroundings && this.shellProg) {
+            if (!this._boltVao) {
+              this._boltVao = gl.createVertexArray();
+              this._boltBuf = gl.createBuffer();
+              gl.bindVertexArray(this._boltVao);
+              gl.bindBuffer(gl.ARRAY_BUFFER, this._boltBuf);
+              gl.bufferData(gl.ARRAY_BUFFER, 256 * 3 * 4, gl.DYNAMIC_DRAW);
+              gl.enableVertexAttribArray(0);
+              gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+            }
+            const bSeed = Number(atm.flashSeed || Math.floor(nowSec / 2.35));
+            const sRand = (n) => { const x = Math.sin(bSeed * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+            const fhx = horizL > 1e-4 ? (lookDir[0] / horizL) : 0.0, fhz = horizL > 1e-4 ? (lookDir[2] / horizL) : -1.0;
+            const rhx = -fhz, rhz = fhx;
+            const latOff = (sRand(1) - 0.5) * 185.0 * m2n;
+            const depOff = (135.0 + sRand(2) * 85.0) * m2n;
+            const bx0 = state.cam.tx + fhx * depOff + rhx * latOff;
+            const bz0 = state.cam.tz + fhz * depOff + rhz * latOff;
+            const topY = surfaceNormY + 158.0 * m2n, botY = surfaceNormY + 4.0 * m2n;
+            const bVerts = [];
+            const pushBoltChain = (sx, sy, sz, ex, ey, ez, segs, jitM, idxBase) => {
+              let px = sx, py = sy, pz = sz;
+              for (let i = 1; i <= segs; i++) {
+                const t = i / segs;
+                const jw = i === segs ? 0.0 : Math.sin(t * Math.PI) * jitM * m2n;
+                const nx = sx + (ex - sx) * t + (rhx * (sRand(idxBase + i * 2) - 0.5) + fhx * (sRand(idxBase + i * 2 + 1) - 0.5) * 0.4) * jw;
+                const ny = sy + (ey - sy) * t;
+                const nz = sz + (ez - sz) * t + (rhz * (sRand(idxBase + i * 2) - 0.5) + fhz * (sRand(idxBase + i * 2 + 1) - 0.5) * 0.4) * jw;
+                bVerts.push(px, py, pz, nx, ny, nz);
+                if (idxBase === 10 && (i === 5 || i === 9 || i === 13)) {
+                  const sideSgn = (i === 9 ? -1 : 1) * (sRand(idxBase + i * 7) > 0.5 ? 1 : -1);
+                  const brX = nx + rhx * sideSgn * (22.0 + sRand(i * 11) * 18.0) * m2n;
+                  const brZ = nz + rhz * sideSgn * (22.0 + sRand(i * 11) * 18.0) * m2n;
+                  const brY = Math.max(botY, ny - (32.0 + sRand(i * 13) * 24.0) * m2n);
+                  let qx = nx, qy = ny, qz = nz;
+                  for (let k = 1; k <= 5; k++) {
+                    const kt = k / 5;
+                    const kx = nx + (brX - nx) * kt + rhx * (sRand(80 + i * 9 + k) - 0.5) * 6.5 * m2n;
+                    const ky = ny + (brY - ny) * kt;
+                    const kz = nz + (brZ - nz) * kt + rhz * (sRand(95 + i * 9 + k) - 0.5) * 6.5 * m2n;
+                    bVerts.push(qx, qy, qz, kx, ky, kz);
+                    qx = kx; qy = ky; qz = kz;
+                  }
+                }
+                px = nx; py = ny; pz = nz;
+              }
+            };
+            pushBoltChain(bx0, topY, bz0, bx0 + rhx * (sRand(3) - 0.5) * 18.0 * m2n, botY, bz0 + rhz * (sRand(3) - 0.5) * 18.0 * m2n, 18, 16.0, 10);
+            const fArr = new Float32Array(bVerts);
+            gl.useProgram(this.shellProg);
+            gl.bindVertexArray(this._boltVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this._boltBuf);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, fArr);
+            gl.blendFunc(gl.ONE, gl.ONE);
+            const bInt = Math.min(1.0, flashVal);
+            gl.uniformMatrix4fv(this.uShellMvp, false, vp);
+            gl.uniform4f(this.uShellCol, 0.92 * bInt, 0.96 * bInt, 1.0 * bInt, 1.0);
+            gl.drawArrays(gl.LINES, 0, fArr.length / 3);
+            const offShift = this._mat4Identity();
+            offShift[12] = rhx * 0.9 * m2n; offShift[14] = rhz * 0.9 * m2n;
+            gl.uniformMatrix4fv(this.uShellMvp, false, mat4Mul(vp, offShift));
+            gl.uniform4f(this.uShellCol, 0.45 * bInt, 0.68 * bInt, 1.0 * bInt, 0.85);
+            gl.drawArrays(gl.LINES, 0, fArr.length / 3);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            drawCalls += 2;
           }
 
           gl.depthMask(true);
@@ -8107,7 +8218,7 @@
           drawCalls += this._renderLoaderVeilAndLines(vp, nowSec);
         }
         if (useBloomPass) {
-          this._runBloomPostPass(w, h, baseTheme.flatBg && envThemeKey === "industrial-light" ? 0.06 : (hasSurroundings ? 0.14 : 0.09), hasSurroundings ? 0.90 : 0.96);
+          this._runBloomPostPass(w, h, baseTheme.flatBg && envThemeKey === "industrial-light" ? 0.06 : (hasSurroundings ? 0.14 : 0.09), hasSurroundings ? 0.90 : 0.96, flashVal);
           drawCalls += 4;
         }
         this.lastDrawCalls = drawCalls;
@@ -9545,14 +9656,38 @@
       const simSec = nowPerf * 0.001;
 
       let flashVal = 0.0;
+      let flashSeed = 0.0;
       if (wLight > 0.01) {
-        const slot = Math.floor(simSec / 2.15);
-        const h = Math.abs(Math.sin(slot * 91.7) * 43758.5) % 1;
-        if (h <= wLight * 0.68) {
-          const k = simSec - slot * 2.15 - h * 0.95;
-          if (k >= 0) flashVal = Math.exp(-k * 14.0) + (k > 0.11 ? 0.78 * Math.exp(-(k - 0.11) * 18.0) : 0.0);
+        if (state._forceLightningStartSec && (simSec - state._forceLightningStartSec) < 1.15) {
+          const fk = simSec - state._forceLightningStartSec - 0.08;
+          flashSeed = Math.floor(state._forceLightningStartSec * 10.0);
+          if (fk >= 0) {
+            flashVal = Math.exp(-fk * 10.5)
+              + (fk > 0.13 ? 0.90 * Math.exp(-(fk - 0.13) * 13.0) : 0.0)
+              + (fk > 0.27 ? 0.58 * Math.exp(-(fk - 0.27) * 15.0) : 0.0);
+          }
         }
+        const slot = Math.floor(simSec / 2.35);
+        const h = Math.abs(Math.sin(slot * 91.7) * 43758.5) % 1;
+        if (h <= wLight * 0.78) {
+          const k = simSec - slot * 2.35 - h * 0.85;
+          if (k >= 0) {
+            const pFlash = Math.exp(-k * 10.5)
+              + (k > 0.12 ? 0.86 * Math.exp(-(k - 0.12) * 13.5) : 0.0)
+              + (k > 0.25 ? 0.52 * Math.exp(-(k - 0.25) * 16.0) : 0.0);
+            if (pFlash > flashVal) {
+              flashVal = pFlash;
+              flashSeed = slot;
+            }
+          }
+        }
+        flashVal = Math.min(1.35, flashVal);
       }
+
+      const flashClamp = Math.min(1.0, flashVal);
+      const effSunColor = flashClamp > 0.01 ? mix3(sunCol, [0.84, 0.90, 1.0], Math.min(0.88, flashClamp * 0.75)) : sunCol;
+      const effSunDir = flashClamp > 0.08 ? [0.22, 0.88, 0.42] : sol.sunDir;
+      const effSkyRefl = [0, 1, 2].map((i) => skyRefl[i] + [0.76, 0.86, 1.0][i] * flashVal * 0.58);
 
       const targetAtm = {
         isPhysicalAtm: true,
@@ -9569,16 +9704,16 @@
         nadir: [horA[0] * 0.45, horA[1] * 0.45, horA[2] * 0.5],
         glow: horS,
         nebula: zen,
-        sunDir: sol.sunDir,
+        sunDir: effSunDir,
         moonDir: FIXED_MOON_DIR,
-        sunColor: sunCol,
-        sunIntensity,
+        sunColor: effSunColor,
+        sunIntensity: sunIntensity + flashVal * 2.45,
         moonIntensity,
         ambient,
         ambient0,
-        hemiSky: zen.map((v) => Math.min(1.0, (v * 1.6 + 0.2 * day) * 0.5 + 0.5 * (0.3 + 0.5 * day))),
+        hemiSky: zen.map((v) => Math.min(1.0, (v * 1.6 + 0.2 * day) * 0.5 + 0.5 * (0.3 + 0.5 * day) + flashVal * 0.35)),
         hemiGround: [0.22, 0.22, 0.20],
-        hemiIntensity: ambient * 0.56 + flashVal * 2.4,
+        hemiIntensity: ambient * 0.56 + flashVal * 2.85,
         exposure,
         saturation,
         starAmt: night * (1.0 - wCloud) * (1.0 - wHaze),
@@ -9591,7 +9726,7 @@
         fogDensityMeter,
         fogDensity: fogDensityMeter,
         bldFog,
-        wetness: wWet * 0.85,
+        wetness: wWet * 0.92,
         snowCover: wSnowCov * 0.85,
         windowLit,
         streetLights,
@@ -9599,15 +9734,16 @@
         outerNight: 0.35 * night,
         grassColor: grassSeason,
         foliageColor,
-        skyRefl,
+        skyRefl: effSkyRefl,
         wind: wWind,
         windVec: [Math.cos((300 * Math.PI) / 180) * (0.3 + wWind * 1.3), Math.sin((300 * Math.PI) / 180) * (0.3 + wWind * 1.3)],
-        rain: wRain * 0.72,
-        snow: wSnow * 0.76,
+        rain: wRain * 0.92,
+        snow: wSnow * 0.82,
         dust: wDust,
         haze: wHaze,
         mist: wVis <= 3.5 && wRain < 0.02 && wSnow < 0.02 && wDust < 0.12 ? clamp((4.2 - wVis) / 3.6, 0.34, 0.96) : 0.0,
         flash: flashVal,
+        flashSeed,
       };
 
       if (!_geoSmoothAtm || instantSnap || state._snapGeoAtmOnce) {
@@ -9840,11 +9976,20 @@
           const curAtm = computeActiveGeoAtmosphere();
           const curIcon = curAtm?.period === "夜晚" || curAtm?.period === "深夜" ? "🌙" : (curAtm?.period === "黎明" || curAtm?.period === "黄昏" ? "🌅" : "☀");
           if (lbl) lbl.textContent = `${formatMinutesHHMM(state.manualSolarMinutes)} (${curAtm?.period || ''} · 仰角 ${formatNum(curAtm?.elDeg, 1)}°)`;
-          btn.textContent = `${curIcon} ${city} · ${curAtm?.period || '白天'} ${formatMinutesHHMM(state.manualSolarMinutes)} · ${curAtm?.wx?.label || '晴'}${tempTxt} ▾`;
+          btn.title = `${city} · ${curAtm?.period || '白天'} ${formatMinutesHHMM(state.manualSolarMinutes)} · ${curAtm?.wx?.label || '晴'}${tempTxt}`;
+          btn.textContent = `${curIcon} ${curAtm?.wx?.label || '晴'} ${formatMinutesHHMM(state.manualSolarMinutes)} ▾`;
         };
       }
       menu.querySelectorAll("[data-geo-period]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualSolarMinutes = null; state.manualGeoPeriod = b.dataset.geoPeriod === "__auto__" ? null : b.dataset.geoPeriod; state._snapGeoAtmOnce = true; renderGeoWeatherControl(); }; });
-      menu.querySelectorAll("[data-wx-id]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualWeatherId = b.dataset.wxId === "__auto__" ? null : b.dataset.wxId; state._snapGeoAtmOnce = true; renderGeoWeatherControl(); }; });
+      menu.querySelectorAll("[data-wx-id]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          state.manualWeatherId = b.dataset.wxId === "__auto__" ? null : b.dataset.wxId;
+          if (state.manualWeatherId === "thunderstorm") state._forceLightningStartSec = performance.now() * 0.001;
+          state._snapGeoAtmOnce = true;
+          renderGeoWeatherControl();
+        };
+      });
       menu.querySelectorAll("[data-glow-lvl]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.boundaryGlowLevel = b.dataset.glowLvl || "strong"; renderGeoWeatherControl(); }; });
     }
 

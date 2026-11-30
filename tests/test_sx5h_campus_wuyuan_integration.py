@@ -646,8 +646,12 @@ def test_l0_zero_project_hardcoding_and_declarative_procedural_layout(client: Te
         "initTopMorePopover",
         "flex-wrap: nowrap",
         ".hdr-spacer",
+        "uPrecipNear",
+        "uPrecipNearY",
+        "uBloomCpFlash",
+        "_boltVao",
     ):
-        assert sheen_and_canvas_token in html, f"Missing PBR sheen / selection / canvas / header token: {sheen_and_canvas_token}"
+        assert sheen_and_canvas_token in html, f"Missing PBR sheen / selection / canvas / header / weather token: {sheen_and_canvas_token}"
 
 
 
