@@ -12,7 +12,7 @@ from app.services.heat_pump_dictionary import (
     PUMP_FAN_RPC_METHODS,
 )
 
-SX5H_SEED_VERSION = 8
+SX5H_SEED_VERSION = 9
 
 
 SX5H_ROOF_PLANT_SPEC: Dict[str, Any] = {
@@ -1432,7 +1432,9 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         ch_cfg = json.loads(ch_row["configuration"] or "{}")
         ch_scenes = (ch_cfg.get("scene3d") or {}).get("scenes") or []
         if ch_scenes:
-            ch_scenes[0].setdefault("plantEnv", {})["branchUnitByPipe"] = {
+            ch_pe = ch_scenes[0].setdefault("plantEnv", {})
+            ch_pe.setdefault("defaultTheme", "industrial-dark")
+            ch_pe["branchUnitByPipe"] = {
                 "L-109": 0, "L-120": 0, "L-108": 1, "L-112": 1, "L-107": 2, "L-113": 2,
                 "L-106": 3, "L-114": 3, "L-110": 4, "L-115": 4, "L-104": 5, "L-116": 5,
                 "L-103": 6, "L-117": 6, "L-102": 7, "L-118": 7, "L-101-4": 8, "L-119": 8,

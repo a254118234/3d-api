@@ -680,11 +680,12 @@ def _single_glb_scene(scene_id: str, include_customer1_proxies: bool = True) -> 
                 "modelUrl": "/models/tianjiao.glb",
                 "camera": {"position": [0.0, 12.0, 24.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
                 "plantEnv": {
+                    "defaultTheme": "industrial-dark",
                     "branchUnitByPipe": {
                         "L-109": 0, "L-120": 0, "L-108": 1, "L-112": 1, "L-107": 2, "L-113": 2,
                         "L-106": 3, "L-114": 3, "L-110": 4, "L-115": 4, "L-104": 5, "L-116": 5,
                         "L-103": 6, "L-117": 6, "L-102": 7, "L-118": 7, "L-101-4": 8, "L-119": 8,
-                    }
+                    },
                 },
                 "spatialProxies": proxies,
                 "overlays": overlays,

@@ -622,8 +622,34 @@ def test_l0_zero_project_hardcoding_and_declarative_procedural_layout(client: Te
 
     chil_cfg = client.get("/api/energy/topologies/inst-sx5h-chiller/config", headers=t_headers).json()["configuration"]
     chil_env = chil_cfg["scene3d"]["scenes"][0]["plantEnv"]
+    assert chil_env["defaultTheme"] == "industrial-dark"
     assert len(chil_env["branchUnitByPipe"]) >= 18
     assert chil_env["branchUnitByPipe"]["L-102"] == 7
+
+    root_resp = client.get("/")
+    assert "no-store" in root_resp.headers.get("cache-control", "")
+
+    for sheen_and_canvas_token in (
+        "uMetallic",
+        "sampleStudioRoomEnv",
+        "_hexToLinearRgb01",
+        "uGroundMask",
+        "uStageGridSpan",
+        "uStageGridStep",
+        "selEdgeVao",
+        "selBoxFillVao",
+        "selRingVao",
+        "campus-bl",
+        "plant-eq",
+        ".viewport-wrap::after",
+        "topMoreMenu",
+        "initTopMorePopover",
+        "flex-wrap: nowrap",
+        ".hdr-spacer",
+    ):
+        assert sheen_and_canvas_token in html, f"Missing PBR sheen / selection / canvas / header token: {sheen_and_canvas_token}"
+
+
 
 
 

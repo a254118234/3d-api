@@ -31,13 +31,51 @@
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      padding: 9px 16px;
+      height: 44px;
+      padding: 0 12px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 6px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      position: relative;
+      z-index: 50;
     }
-    .brand { font-weight: 700; color: var(--accent); font-size: 15px; margin-right: 4px; }
+    header > * { flex-shrink: 0; white-space: nowrap; }
+    header button, header select { padding: 4px 8px; font-size: 11.5px; height: 28px; line-height: 1; }
+    .hdr-spacer { flex: 1 1 auto; min-width: 4px; }
+    .brand { font-weight: 700; color: var(--accent); font-size: 14px; margin-right: 2px; letter-spacing: 0.02em; }
+    #dashboardSelect { max-width: 196px; overflow: hidden; text-overflow: ellipsis; }
+    #customerDashTitle { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+    #userDisplayBadge { max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
+    html:not(.gt-share-view) #scopeBadge { display: none !important; }
+    @media (max-width: 1180px) { #userDisplayBadge { display: none !important; } }
+    .top-more-wrap { position: relative; display: inline-flex; align-items: center; }
+    .top-more-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 28px; padding: 0 9px; border-radius: 7px;
+      background: rgba(15, 23, 42, 0.90);
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      color: #cbd5e1; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .top-more-btn:hover { border-color: #38bdf8; color: #f8fafc; }
+    .top-more-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; z-index: 2450;
+      min-width: 172px; padding: 6px; border-radius: 10px;
+      background: rgba(8, 15, 28, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(14px);
+      display: none; flex-direction: column; gap: 3px;
+    }
+    .top-more-menu.open { display: flex; }
+    .top-more-item {
+      width: 100%; height: 30px; padding: 0 10px; border-radius: 7px;
+      background: transparent; border: 1px solid transparent;
+      color: #e2e8f0; font-size: 12px; text-align: left;
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .top-more-item:hover { background: rgba(14, 165, 233, 0.18); border-color: rgba(56, 189, 248, 0.36); color: #ffffff; }
     select, button, textarea, input {
       font-family: inherit;
       font-size: 12px;
@@ -258,9 +296,19 @@
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(120% 75% at 50% 58%, rgba(16, 55, 101, 0.72) 0%, rgba(7, 19, 40, 0.88) 52%, #030814 100%);
+        radial-gradient(ellipse at 50% 42%, #0e1c2f 0%, #0b1728 72%);
       overflow: hidden;
       user-select: none;
+    }
+    .viewport-wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 46%, transparent 42%, rgba(4, 7, 12, 0.44) 100%),
+        linear-gradient(180deg, rgba(4, 7, 12, 0.36) 0%, transparent 16%, transparent 82%, rgba(4, 7, 12, 0.42) 100%);
     }
     .canvas-theme-wrap {
       position: relative;
@@ -419,6 +467,7 @@
     html.gt-share-view #plantBottomDock,
     html.gt-share-view #fpsDcBadge,
     html.gt-share-view #quickTransWrap,
+    html.gt-share-view #topMoreWrap,
     html.gt-share-view .gt-share-wrap { display: none !important; }
     #sciFiPortalOverlay {
       position: fixed;
@@ -437,6 +486,7 @@
 
     /* 150 `scene.js` Light Theme (`#EEF2F7`) + `peek-panels.js` Breathing Edge Grip + `responsive-hud.js` (<=767px) */
     html.gt-light-canvas .viewport-wrap { background: #eef2f7; }
+    html.gt-light-canvas .viewport-wrap::after { display: none; }
     html.gt-light-canvas .lbl3d-tag {
       background: rgba(255, 255, 255, 0.92);
       color: #0f172a;
@@ -1169,40 +1219,83 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      color: #f1f5f9;
-      background: rgba(8, 17, 34, 0.86);
-      border: 1px solid rgba(148, 163, 184, 0.42);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #e8f4ff;
+      background: rgba(11, 18, 29, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.36);
       white-space: nowrap;
-      backdrop-filter: blur(6px);
-      transition: border-color 0.15s, background 0.15s;
+      backdrop-filter: blur(8px);
+      transition: border-color 0.16s, background 0.16s, color 0.16s;
     }
     .lbl3d-tag:hover, .lbl3d-tag.selected {
-      border-color: #38bdf8;
-      background: rgba(14, 116, 144, 0.92);
+      border-color: rgba(56, 189, 248, 0.58);
+      background: rgba(15, 28, 46, 0.92);
+      color: #ffffff;
       z-index: 18;
     }
-    .lbl3d-tag.key {
-      border-color: #34d399;
-      background: linear-gradient(90deg, rgba(6, 78, 59, 0.92), rgba(8, 47, 73, 0.92));
-      color: #ecfdf5;
+    .lbl3d-tag .eq-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .lbl3d-tag .eq-meta {
+      font-size: 10.5px;
+      color: #9fb4c9;
+      margin-left: 2px;
+    }
+    /* 150 `campus.css` `.bl`: clean borderless floating white building label + 5px anchor dot */
+    .lbl3d-tag.campus-bl {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      padding: 0 2px 9px 2px;
+      font-size: clamp(11px, 0.52vw + 4px, 13.5px);
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: rgba(248, 250, 252, 0.94);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.62), 0 0 8px rgba(0, 0, 0, 0.38);
+    }
+    .lbl3d-tag.campus-bl::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 5px;
+      height: 5px;
+      margin-left: -2.5px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22);
+    }
+    .lbl3d-tag.campus-bl.key {
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .lbl3d-tag.campus-bl.key::after,
+    .lbl3d-tag.campus-bl.selected::after,
+    .lbl3d-tag.campus-bl:hover::after {
+      background: #22d3ee;
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.24);
+    }
+    .lbl3d-tag.campus-bl.selected,
+    .lbl3d-tag.campus-bl:hover {
+      color: #ffffff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 12px rgba(34, 211, 238, 0.35);
     }
     .lbl3d-tag .b-badge {
       font-size: 9.5px;
       padding: 0 5px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.18);
+      background: rgba(56, 189, 248, 0.16);
       color: #7dd3fc;
-      font-weight: 700;
-    }
-    .lbl3d-tag.key .b-badge {
-      background: rgba(52, 211, 153, 0.25);
-      color: #6ee7b7;
+      font-weight: 600;
     }
     .lbl3d-floor {
       position: absolute;
@@ -1771,40 +1864,46 @@
     </div>
   </div>
 
-  <!-- Header (3D Design / Pure Customer Runtime View) -->
+  <!-- Header (Single-Row Compact 3D Design / Pure Customer Runtime View) -->
   <header>
-    <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;">← 返回控制台</button>
-    <span class="brand" id="brandTitle">3d-ngx 租户工作台</span>
-    <button id="btnBackNav" class="btn-amber" style="display:none;">← 返回上级</button>
+    <button id="btnBackConsole" class="tenant-only" style="background:#1e293b;" title="返回租户管理控制台">← 控制台</button>
+    <span class="brand" id="brandTitle">数字孪生台</span>
+    <button id="btnBackNav" class="btn-amber" style="display:none;">← 上级</button>
     <span id="customerDashTitle" class="badge" style="display:none;color:#e2e8f0;font-size:12px;"></span>
     <span id="scopeBadge" class="badge" style="color:#7dd3fc;">全域拓扑</span>
     <div class="peer-nav-wrap" id="peerGroupNavWrap">
-      <button type="button" class="peer-nav-btn" id="btnPeerGroupNav" title="按用能区域、空间位置、冷热配电分项在同组兄弟场景间平级切换">🧭 同组场景 ▾</button>
+      <button type="button" class="peer-nav-btn" id="btnPeerGroupNav" title="按用能区域、空间位置、冷热配电分项在同组兄弟场景间平级切换">🧭 同组 ▾</button>
       <div class="peer-nav-menu" id="peerGroupMenu"></div>
     </div>
     <select id="dashboardSelect" class="tenant-only" title="切换大屏实例"></select>
-    <button id="btnPortalWarp" style="background:linear-gradient(90deg,#0284c7,#0d9488);border-color:#38bdf8;font-weight:600;">🌀 进入冷热机柜组</button>
-    <button id="btnTogglePureScene" style="background:rgba(15,23,42,0.92);border-color:rgba(56,189,248,0.50);color:#bae6fd;font-weight:600;" title="收起或展开两侧玻璃看板，让三维实景成为视觉主角（支持18px边缘呼吸把手）">🏛 纯净实景</button>
+    <button id="btnPortalWarp" style="background:linear-gradient(90deg,#0284c7,#0d9488);border-color:#38bdf8;font-weight:600;">🌀 下钻机房</button>
+    <span class="hdr-spacer" aria-hidden="true"></span>
     <div class="geo-wx-wrap" id="geoWeatherWrap">
-      <button type="button" id="btnGeoWeather" style="background:rgba(15,23,42,0.92);border-color:rgba(56,189,248,0.48);color:#e0f2fe;font-size:11.5px;" title="基于场站经纬度实时解算天文日照时段与13种气象环境">☀ 场站 · 白天 · 晴 ▾</button>
+      <button type="button" id="btnGeoWeather" style="background:rgba(15,23,42,0.92);border-color:rgba(56,189,248,0.48);color:#e0f2fe;font-size:11.5px;" title="基于场站经纬度实时解算天文日照时段与13种气象环境">☀ 晴 ▾</button>
       <div class="geo-wx-menu" id="geoWeatherMenu"></div>
     </div>
-    <button id="btnOpenManual" style="background:#1e293b;border-color:rgba(56,189,248,0.45);color:#bae6fd;">📘 机组手册</button>
+    <button id="btnTogglePureScene" style="background:rgba(15,23,42,0.92);border-color:rgba(56,189,248,0.50);color:#bae6fd;font-weight:600;" title="收起或展开两侧玻璃看板，让三维实景成为视觉主角（支持18px边缘呼吸把手）">🏛 实景</button>
     <button id="btnMobileDisplay" type="button" style="background:#1e293b;border-color:rgba(56,189,248,0.48);color:#bae6fd;" title="窄屏收起/展开显示与视角工具层">🎛 显示</button>
-    <button class="btn-green tenant-only" id="btnClone" style="display:none;">+ 派生客户实例</button>
-    <button class="tenant-only" id="btnSetDefaultDash">设为客户默认</button>
-    <button class="tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
-    <button class="btn-amber tenant-only" id="btnSyncFromTpl" style="display:none;font-weight:700;" title="来源母本发布了新版本，点击预览差异并无损同步">⬆ 母本有新版</button>
-    <button class="btn-primary tenant-only" id="btnToggleWidgetLib" style="margin-left:auto;">📚 微件库 (<span id="widgetLibCount">0</span>)</button>
-    <button class="btn-purple tenant-only" id="btnToggleStudio" title="打开基于母本 Skills 初始化上下文的 AI 场景对话共创框">💬 AI 场景共创 <span id="topChatSkillBadge" style="font-size:10px;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,0.18);margin-left:2px;">Skills</span></button>
+    <button class="btn-amber tenant-only" id="btnSyncFromTpl" style="display:none;font-weight:700;" title="来源母本发布了新版本，点击预览差异并无损同步">⬆ 同步新版</button>
+    <button class="btn-purple tenant-only" id="btnToggleStudio" title="打开基于母本 Skills 初始化上下文的 AI 场景对话共创框">💬 AI 共创<span id="topChatSkillBadge" style="display:none;font-size:10px;padding:0 5px;border-radius:999px;background:rgba(255,255,255,0.20);margin-left:3px;"></span></button>
     <div class="gt-share-wrap tenant-only" id="shareHudWrap">
       <button type="button" class="gt-share-btn" id="btnShareScene" title="生成纯享展示链接，隐去管理与跳转控件，适合对外投屏汇报">🔗 <b>分享</b></button>
       <div class="gt-share-pop" id="sharePopoverMenu"></div>
     </div>
-    <a class="gt-share-login" id="btnShareLogin" href="/" style="display:none;margin-left:auto;" title="登录后回到当前画面查看实时运行数据"><b>登录查看详情</b></a>
+    <div class="top-more-wrap" id="topMoreWrap">
+      <button type="button" class="top-more-btn" id="btnTopMore" title="更多管理、微件库与机组手册">⋯ 更多 ▾</button>
+      <div class="top-more-menu" id="topMoreMenu">
+        <button type="button" class="top-more-item tenant-only" id="btnToggleWidgetLib">📚 微件库 (<span id="widgetLibCount">0</span>)</button>
+        <button type="button" class="top-more-item" id="btnOpenManual">📘 机组运行手册</button>
+        <button type="button" class="top-more-item tenant-only" id="btnClone" style="display:none;">➕ 派生客户实例</button>
+        <button type="button" class="top-more-item tenant-only" id="btnSetDefaultDash">⭐ 设为客户默认</button>
+        <button type="button" class="top-more-item tenant-only" id="btnPromoteTpl" title="剥离具体设备 ID 沉淀回模板库">📦 升格为模板</button>
+      </div>
+    </div>
+    <a class="gt-share-login" id="btnShareLogin" href="/" style="display:none;" title="登录后回到当前画面查看实时运行数据"><b>登录查看详情</b></a>
     <span class="badge" id="liveClockBadge" style="color:#bae6fd;font-variant-numeric:tabular-nums;" title="场站实时/天文仿真时钟">--:--:--</span>
     <span class="badge" id="wsBadge" style="color:#4ade80;">连接中</span>
-    <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;">--</span>
+    <span class="badge" id="userDisplayBadge" style="color:#cbd5e1;" title="当前登录账号">--</span>
     <button id="btnLogout" style="background:#334155;">退出</button>
   </header>
 
@@ -2456,6 +2555,7 @@
           uniform float uHasTex;
           uniform vec3 uEyePos;
           uniform float uRoughness;
+          uniform float uMetallic;
           uniform float uTime;
           uniform float uFlowMode;
           uniform float uPipeLen;
@@ -2494,6 +2594,7 @@
           uniform vec3 uNormCenter;
           uniform float uNormScale;
           uniform vec3 uUrbanGrid;
+          uniform vec4 uGroundMask;
           uniform float uRoofMaskOn;
           uniform float uRoofMaskY;
           uniform vec4 uRoofMaskR0;
@@ -2524,6 +2625,12 @@
           }
           vec3 acesFilm(vec3 x) {
             return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+          }
+          vec3 sampleStudioRoomEnv(vec3 R) {
+            float ceilStrip = smoothstep(0.28, 0.88, R.y) * (0.68 + 0.32 * cos(R.x * 4.2) * cos(R.z * 2.6));
+            float sideBox = (1.0 - abs(R.y)) * (0.38 + 0.24 * abs(R.x) + 0.18 * abs(R.z));
+            float floorBounce = smoothstep(-0.15, -0.85, R.y) * 0.16;
+            return (vec3(0.12) + vec3(0.92, 0.93, 0.95) * ceilStrip * 0.82 + vec3(0.46, 0.48, 0.50) * sideBox * 0.54 + vec3(0.22, 0.23, 0.25) * floorBounce) * 0.82;
           }
           float sampleShadowPCF(vec4 sc, float ndl) {
             vec3 proj = sc.xyz / max(sc.w, 1e-5) * 0.5 + 0.5;
@@ -2623,27 +2730,36 @@
               albedo = uFoliageColor * seedTint * mix(0.74, 1.18, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
               rough = 0.88;
             } else if (uMatKind > 4.5 && uMatKind < 5.5) {
-              // 5: 16 km x 16 km Taiyuan Basin Ground (gt-ground-v3: Urban Grid -> Suburban -> Loess/Farmland Basin)
-              float rDist = length(rawPos.xz);
-              float urbanT = 1.0 - smoothstep(650.0, 2200.0, rDist);
-              vec2 blk = abs(fract((rawPos.xz - uUrbanGrid.xy) / max(40.0, uUrbanGrid.z)) - 0.5);
-              float subRoad = 1.0 - smoothstep(0.465, 0.49, max(blk.x, blk.y));
-              float patchN = vnoise(rawPos.xz * 0.0045);
-              float detailN = vnoise(rawPos.xz * 0.022 + 5.1);
-              vec3 urbanCol = mix(vec3(0.31, 0.32, 0.31), uGrassColor * 0.72, smoothstep(0.56, 0.78, patchN));
-              urbanCol = mix(urbanCol, vec3(0.20, 0.21, 0.23), subRoad * 0.65);
-              vec3 fieldA = uGrassColor * 0.66;
-              vec3 fieldB = vec3(0.40, 0.36, 0.29);
-              vec3 fieldC = vec3(0.24, 0.30, 0.20);
-              vec3 basinCol = mix(mix(fieldA, fieldB, smoothstep(0.32, 0.70, patchN)), fieldC, smoothstep(0.55, 0.85, detailN) * 0.55);
-              albedo = mix(basinCol, urbanCol, urbanT) * (0.90 + 0.18 * detailN);
-              float pud = puddleField(rawPos.xz, uWetness) * smoothstep(1400.0, 350.0, rDist);
-              albedo *= (1.0 - 0.26 * uWetness);
-              rough = mix(0.95, 0.09, pud * 0.85);
-              reflMix = pud * 0.52;
+              // 5: 150 gt-ground-v3 16 km x 16 km Basin Ground Canvas Texture (Site Mask + 160m Streets/Sidewalks/Pocket Parks + Rural Farmland)
+              vec2 pXZ = rawPos.xz;
+              float rDist = length(pXZ);
+              float urbanT = 1.0 - smoothstep(900.0, 2600.0, rDist);
+              float inMask = step(uGroundMask.x, pXZ.x) * step(pXZ.x, uGroundMask.y) * step(uGroundMask.z, pXZ.y) * step(pXZ.y, uGroundMask.w);
+              float gStep = max(40.0, uUrbanGrid.z);
+              vec2 blk = (pXZ - uUrbanGrid.xy) / gStep;
+              vec2 gMeters = abs(fract(blk + 0.5) - 0.5) * gStep;
+              float gm = min(gMeters.x, gMeters.y);
+              float road = (1.0 - smoothstep(4.5, 5.5, gm)) * (1.0 - inMask) * (urbanT * 0.90 + 0.10);
+              float walk = (1.0 - smoothstep(7.5, 9.0, gm)) * (1.0 - road) * (1.0 - inMask);
+              float patchN = vnoise(pXZ / 90.0) * 0.60 + vnoise(pXZ / 23.0) * 0.40;
+              vec3 fieldCol = mix(uGrassColor * 0.85, uGrassColor * vec3(1.12, 1.0, 0.76), patchN);
+              vec3 blockCol = mix(vec3(0.30, 0.30, 0.29), vec3(0.41, 0.40, 0.37), vnoise(floor(blk) * 3.1));
+              float pocketPark = max(step(0.62, h21(floor(blk))), (1.0 - step(300.0, length((floor(blk) + 0.5) * gStep))) * step(0.5, fract((floor(blk.x) + floor(blk.y)) * 0.5)));
+              blockCol = mix(blockCol, uGrassColor * mix(0.80, 1.0, vnoise(pXZ / 9.0)), pocketPark);
+              blockCol = mix(blockCol, mix(vec3(0.46, 0.45, 0.42), uGrassColor * 0.88, step(0.52, vnoise(pXZ / 14.0))), inMask);
+              vec3 gndCol = mix(fieldCol, blockCol, urbanT);
+              gndCol = mix(gndCol, vec3(0.52, 0.51, 0.48), walk * urbanT);
+              gndCol = mix(gndCol, vec3(0.13, 0.14, 0.15), road);
+              float cLane = step(gm, 0.20) * road * step(0.5, fract((pXZ.x + pXZ.y) / 9.0));
+              gndCol = mix(gndCol, vec3(0.74, 0.73, 0.68), cLane * 0.58);
+              float pud = puddleField(pXZ, uWetness) * smoothstep(1400.0, 350.0, rDist) * (1.0 - pocketPark * (1.0 - road));
+              albedo = gndCol * (1.0 - 0.26 * uWetness - 0.14 * pud);
+              rough = mix(0.94, 0.08, pud * 0.85);
+              reflMix = pud * 0.48;
               if (uNightLit > 0.02) {
-                float cityGlowGround = exp(-rDist * 0.00095) * (0.35 + 0.65 * subRoad);
-                extraEmis += vec3(1.0, 0.68, 0.36) * (uNightLit * cityGlowGround * 0.085);
+                float lampD = length(abs(fract(pXZ / 32.0 + 0.5) - 0.5) * 32.0);
+                float pool = (1.0 - smoothstep(1.2, 6.5, lampD)) * max(road, walk) * urbanT;
+                extraEmis += vec3(1.0, 0.72, 0.42) * pool * uNightLit * (0.07 + 0.07 * uWetness);
               }
             } else if (uMatKind > 5.5 && uMatKind < 6.5) {
               // 6: 8~12 km Taiyuan West & East Mountain Horizon Ring (580~720m West, 320~400m East + Snow-Line)
@@ -2728,9 +2844,9 @@
                 float plazaGlow = exp(-length(rawPos.xz) * 0.0085);
                 extraEmis += vec3(1.0, 0.80, 0.52) * (uNightLit * plazaGlow * 0.11);
               }
-            } else {
+            } else if (uPhysMode > 0.5) {
               float lum = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
-              if (lum < 0.015) albedo += vec3(0.034);
+              if (lum < 0.015) albedo += vec3(0.020);
             }
 
             if (uSnowCover > 0.01 && (uMatKind < 1.5 || (uMatKind > 3.5 && uMatKind < 5.5) || uMatKind > 6.5)) {
@@ -2749,13 +2865,16 @@
             float dSun = max(dot(n, sDir), 0.0);
             float dMoon = max(dot(n, mDir), 0.0);
             vec3 hemi = mix(uHemiGround, uHemiSky, n.y * 0.5 + 0.5);
-            float ao = mix(0.80, 1.0, smoothstep(-0.35, 0.45, vWorldPos.y));
-            float shininess = mix(128.0, 10.0, clamp(rough, 0.04, 1.0));
-            vec3 H = normalize((uSunIntensity >= uMoonIntensity ? sDir : mDir) + V);
-            float spec = pow(max(dot(n, H), 0.0), shininess) * (1.0 - clamp(rough, 0.0, 0.96)) * 0.55;
+            float ao = mix(0.84, 1.0, smoothstep(-0.35, 0.45, vWorldPos.y));
 
             vec3 lit;
+            vec3 emis;
+            float outAlpha = uBaseColor.a;
+
             if (uPhysMode > 0.5) {
+              float shininess = mix(128.0, 10.0, clamp(rough, 0.04, 1.0));
+              vec3 H = normalize((uSunIntensity >= uMoonIntensity ? sDir : mDir) + V);
+              float spec = pow(max(dot(n, H), 0.0), shininess) * (1.0 - clamp(rough, 0.0, 0.96)) * 0.55;
               float actNdl = uSunIntensity > 0.04 ? dSun : dMoon;
               float shad = (uShadowOn > 0.5 && (uMatKind < 5.5 || uMatKind > 6.5)) ? sampleShadowPCF(vShadowCoord, actNdl) : 1.0;
               vec3 ambTerm = albedo * hemi * uHemiIntensity * ao;
@@ -2763,21 +2882,53 @@
               vec3 moonCol = vec3(0.56, 0.68, 0.92);
               vec3 moonTerm = (albedo * dMoon + vec3(spec * 0.35)) * moonCol * uMoonIntensity * shad;
               lit = (ambTerm + sunTerm + moonTerm) * (uIsOuter > 0.5 ? uOuterDim : 1.0);
+              emis = uEmissive + extraEmis;
             } else {
-              vec3 fillDir = normalize(vec3(-sDir.x * 0.7, 0.42, -sDir.z * 0.7));
-              float dFill = max(dot(n, fillDir), 0.0);
-              lit = albedo * (hemi * 0.64 + uSunColor * dSun * 0.74 + uHemiSky * dFill * 0.22) * ao + uSunColor * spec;
-            }
+              // 150 scene.js + loader.js Underground Plant Linear PBR Sheen (glTF baseColorFactor & _hexToLinearRgb01 are already Linear RGB)
+              vec3 linTex = uHasTex > 0.5 ? pow(max(texCol, vec3(0.0)), vec3(2.2)) : vec3(1.0);
+              vec3 linAlb = max(uBaseColor.rgb * linTex, vec3(0.0));
+              float lumL = dot(linAlb, vec3(0.2126, 0.7152, 0.0722));
+              if (uHasTex < 0.5) {
+                if (lumL < 0.012) {
+                  float kLift = lumL > 0.0001 ? min(0.012 / lumL, 2.0) : 1.0;
+                  linAlb = max(linAlb * kLift, vec3(0.009));
+                } else if (lumL > 0.55) {
+                  linAlb *= 0.90;
+                }
+              }
+              float metal = clamp(uMetallic, 0.0, 1.0);
+              float rPbr = metal > 0.5 ? max(0.22, rough * 0.90) : clamp(rough, 0.14, 0.92);
+              float NoV = max(dot(n, V), 0.0);
+              vec3 F0 = mix(vec3(0.04), linAlb, metal);
+              vec3 F = F0 + (max(vec3(1.0 - rPbr), F0) - F0) * pow(1.0 - NoV, 5.0);
+              vec3 kd = (vec3(1.0) - F) * (1.0 - metal * 0.88);
 
-            vec3 emis = uEmissive + extraEmis;
-            float outAlpha = uBaseColor.a;
+              vec3 keyDir = normalize(sDir);
+              vec3 fillDir = normalize(vec3(-keyDir.x * 0.65, 0.45, -keyDir.z * 0.65));
+              float NoL = max(dot(n, keyDir), 0.0);
+              float NoFill = max(dot(n, fillDir), 0.0);
+              vec3 linHemi = mix(pow(max(uHemiGround, vec3(0.0)), vec3(2.2)), pow(max(uHemiSky, vec3(0.0)), vec3(2.2)), n.y * 0.5 + 0.5);
+              vec3 diffIrr = linHemi * 0.56 + uSunColor * (NoL * 1.24 + NoFill * 0.16);
+
+              vec3 Hk = normalize(keyDir + V);
+              vec3 Hf = normalize(fillDir + V);
+              float specPow = mix(160.0, 11.0, rPbr * rPbr);
+              float specNorm = (specPow + 6.0) / 25.1327;
+              float specKey = pow(max(dot(n, Hk), 0.0), specPow) * specNorm * NoL * 0.42;
+              float specFill = pow(max(dot(n, Hf), 0.0), max(8.0, specPow * 0.45)) * 0.08 * NoFill;
+              vec3 R = reflect(-V, n);
+              vec3 envRefl = sampleStudioRoomEnv(R) * mix(1.0, 0.30, rPbr);
+
+              lit = (kd * linAlb * diffIrr + F * (uSunColor * (specKey + specFill) + envRefl)) * ao;
+              emis = pow(max(uEmissive + extraEmis, vec3(0.0)), vec3(1.6));
+            }
 
             if (uPipeLook > 0.5 && uPipeLook < 1.5) {
               outAlpha = clamp(0.12 + 0.60 * pow(1.0 - abs(vViewNormZ), 2.3), 0.12, 0.78);
             } else if (uPipeLook > 1.5) {
               float cutRim = smoothstep(-0.20, 0.06, vViewNormZ);
-              lit = mix(lit, vec3(0.32, 0.88, 1.0), cutRim * 0.82);
-              emis += vec3(0.14, 0.72, 0.98) * cutRim * 0.58;
+              lit = mix(lit, vec3(0.24, 0.72, 0.86), cutRim * 0.76);
+              emis += vec3(0.08, 0.42, 0.58) * cutRim * 0.42;
               outAlpha = 0.96;
             }
 
@@ -2804,10 +2955,9 @@
                   chevA = max(chevA, (1.0 - smoothstep(-aa, aa, d)) * (0.15 + 0.42 * float(k)));
                 }
                 float visChev = chevA * smoothstep(0.35, 0.75, facing);
-                float wave = 0.5 + 0.5 * sin((vPipeArc - uFlowPhase * 0.65) * 6.5);
-                lit = mix(lit, vec3(1.0, 0.99, 0.96), clamp(visChev * 0.92, 0.0, 1.0));
-                emis += uBaseColor.rgb * (0.08 + 0.18 * wave) + vec3(0.95, 0.98, 1.0) * (visChev * visChev * 0.75);
-                outAlpha = max(outAlpha, visChev * 0.94);
+                lit = mix(lit, vec3(0.92, 0.95, 0.98), clamp(visChev * 0.86, 0.0, 1.0));
+                emis += vec3(0.88, 0.94, 1.0) * (visChev * visChev * 0.36);
+                outAlpha = max(outAlpha, visChev * 0.92);
               } else {
                 float s = uFlowMode < 1.5 ? (vUv.x * uPipeLen) : (vUv.y * 2.2);
                 float circ = uFlowMode < 1.5 ? vUv.y : vUv.x;
@@ -2816,10 +2966,9 @@
                 float p = fract((s + lat * 0.14 - uFlowPhase) / period);
                 float band = 1.0 - smoothstep(0.08, 0.19, abs(p - 0.5));
                 float chev = band * (1.0 - smoothstep(0.68, 0.92, lat));
-                float wave = 0.5 + 0.5 * sin((s - uFlowPhase) * 8.5);
-                lit = mix(lit, vec3(1.0, 0.99, 0.94), chev * 0.84);
-                emis += uBaseColor.rgb * (0.10 + 0.24 * wave) + vec3(0.80, 0.95, 1.0) * (chev * 0.72);
-                outAlpha = max(outAlpha, chev * 0.92);
+                lit = mix(lit, vec3(0.92, 0.95, 0.98), chev * 0.80);
+                emis += vec3(0.84, 0.92, 0.98) * (chev * 0.34);
+                outAlpha = max(outAlpha, chev * 0.90);
               }
             }
 
@@ -2834,16 +2983,16 @@
               } else {
                 float camDist = length(uEyePos - vWorldPos);
                 float fogF = 1.0 - exp(-pow(camDist * uFogDensity, 1.6));
-                finalRgb = mix(finalRgb, uFogColor, clamp(fogF, 0.0, 0.84));
+                finalRgb = mix(finalRgb, pow(max(uFogColor, vec3(0.0)), vec3(2.2)), clamp(fogF, 0.0, 0.84));
               }
             }
 
-            if (uPhysMode > 0.5) {
-              finalRgb = acesFilm(max(finalRgb, vec3(0.0)) * uExposure);
-              float luma = dot(finalRgb, vec3(0.2126, 0.7152, 0.0722));
-              finalRgb = clamp(mix(vec3(luma), finalRgb, uSaturation), 0.0, 1.0);
-              finalRgb = pow(finalRgb, vec3(1.0 / 2.2));
-            }
+            float effExp = uPhysMode > 0.5 ? uExposure : 1.05;
+            float effSat = uPhysMode > 0.5 ? (uSaturation * 0.96) : 0.93;
+            finalRgb = acesFilm(max(finalRgb, vec3(0.0)) * effExp);
+            float luma = dot(finalRgb, vec3(0.2126, 0.7152, 0.0722));
+            finalRgb = clamp(mix(vec3(luma), finalRgb, effSat), 0.0, 1.0);
+            finalRgb = pow(finalRgb, vec3(1.0 / 2.2));
             outColor = vec4(finalRgb, outAlpha);
           }`;
         const prog = gl.createProgram();
@@ -2866,6 +3015,7 @@
         this.uHasTex = gl.getUniformLocation(prog, "uHasTex");
         this.uEyePos = gl.getUniformLocation(prog, "uEyePos");
         this.uRoughness = gl.getUniformLocation(prog, "uRoughness");
+        this.uMetallic = gl.getUniformLocation(prog, "uMetallic");
         this.uTime = gl.getUniformLocation(prog, "uTime");
         this.uFlowMode = gl.getUniformLocation(prog, "uFlowMode");
         this.uPipeLen = gl.getUniformLocation(prog, "uPipeLen");
@@ -2904,6 +3054,7 @@
         this.uNormCenter = gl.getUniformLocation(prog, "uNormCenter");
         this.uNormScale = gl.getUniformLocation(prog, "uNormScale");
         this.uUrbanGrid = gl.getUniformLocation(prog, "uUrbanGrid");
+        this.uGroundMask = gl.getUniformLocation(prog, "uGroundMask");
         this.uRoofMaskOn = gl.getUniformLocation(prog, "uRoofMaskOn");
         this.uRoofMaskY = gl.getUniformLocation(prog, "uRoofMaskY");
         this.uRoofMaskR0 = gl.getUniformLocation(prog, "uRoofMaskR0");
@@ -3182,17 +3333,40 @@
           uniform vec3 uRing;
           uniform vec3 uShadowTint;
           uniform float uSingleGrid;
+          uniform float uGridSpan;
+          uniform float uGridStep;
           out vec4 outColor;
           void main() {
+            vec3 worldP = vec3(vXZ.x, uGroundY, vXZ.y);
+            vec3 V = normalize(uEyePos - worldP);
+            float grazeFade = smoothstep(0.02, 0.18, abs(V.y));
+            if (uSingleGrid > 0.05) {
+              // 150 scene.js buildBaseGrid: pure bounded square GridHelper (zero floor plane, zero muddy shadow stain)
+              float halfSpan = max(uGridSpan, max(uStageRad * 1.45, 2.2));
+              if (abs(vXZ.x) > halfSpan || abs(vXZ.y) > halfSpan) discard;
+              float stepSz = max(uGridStep, 0.02);
+              vec2 uvCell = vXZ / stepSz;
+              vec2 fwCell = max(fwidth(uvCell), vec2(1e-4));
+              vec2 gCell = abs(fract(uvCell - 0.5) - 0.5) / fwCell;
+              float lineSub = 1.0 - clamp(min(gCell.x, gCell.y), 0.0, 1.0);
+              vec2 fwAxis = max(fwidth(vXZ), vec2(1e-4));
+              float axisLine = 1.0 - clamp(min(abs(vXZ.x) / fwAxis.x, abs(vXZ.y) / fwAxis.y), 0.0, 1.0);
+              float borderDist = min(halfSpan - abs(vXZ.x), halfSpan - abs(vXZ.y));
+              float borderLine = 1.0 - clamp(borderDist / max(fwAxis.x, fwAxis.y), 0.0, 1.0);
+              float majMask = clamp(max(axisLine, borderLine * 0.85), 0.0, 1.0);
+              float lineMask = clamp(max(lineSub, majMask), 0.0, 1.0);
+              float gAlpha = lineMask * clamp(uSingleGrid, 0.15, 0.85) * grazeFade;
+              if (gAlpha < 0.004) discard;
+              vec3 gCol = mix(uGridMinor, uGridMajor, majMask);
+              outColor = vec4(gCol, gAlpha);
+              return;
+            }
             float r = length(vXZ);
             float maxR = max(uStageRad * 4.2, 15.0);
             if (r > maxR) discard;
-            vec3 worldP = vec3(vXZ.x, uGroundY, vXZ.y);
-            vec3 V = normalize(uEyePos - worldP);
-            float grazeFade = smoothstep(0.025, 0.22, abs(V.y));
             float distFade = exp(-(r * r) / (maxR * maxR * 0.34)) * (1.0 - smoothstep(maxR * 0.68, maxR, r));
             float footR = max(uStageRad, 1.8);
-            float contactShadow = exp(-(r * r) / (footR * footR * 0.72)) * (uSingleGrid > 0.5 ? 0.24 : 0.50);
+            float contactShadow = exp(-(r * r) / (footR * footR * 0.72)) * 0.50;
             vec2 uvMin = vXZ / 0.55;
             vec2 fwMin = max(fwidth(uvMin), vec2(1e-4));
             vec2 gMin = abs(fract(uvMin - 0.5) - 0.5) / fwMin;
@@ -3202,15 +3376,6 @@
             vec2 gMaj = abs(fract(uvMaj - 0.5) - 0.5) / fwMaj;
             float lineMaj = 1.0 - clamp(min(gMaj.x, gMaj.y), 0.0, 1.0);
             float gridFade = distFade * grazeFade;
-            if (uSingleGrid > 0.05) {
-              float gOp = clamp(uSingleGrid, 0.15, 0.85);
-              float gridW = (lineMin * 0.42 + lineMaj * 0.78) * gOp * gridFade;
-              float gAlpha = clamp(gridW + contactShadow * 0.36, 0.0, 0.72);
-              if (gAlpha < 0.003) discard;
-              vec3 gCol = mix(uGridMinor, uGridMajor, clamp(lineMaj, 0.0, 1.0));
-              outColor = vec4(mix(uShadowTint, gCol, clamp(gridW / max(gAlpha, 1e-4), 0.0, 1.0)), gAlpha);
-              return;
-            }
             vec2 cellMaj = (fract(uvMaj + 0.5) - 0.5) * 2.75;
             float armMask = 1.0 - smoothstep(0.08, 0.13, max(abs(cellMaj.x), abs(cellMaj.y)));
             float crossHair = lineMaj * armMask;
@@ -3266,6 +3431,8 @@
         this.uStageRing = gl.getUniformLocation(stageProg, "uRing");
         this.uStageShadowTint = gl.getUniformLocation(stageProg, "uShadowTint");
         this.uStageSingleGrid = gl.getUniformLocation(stageProg, "uSingleGrid");
+        this.uStageGridSpan = gl.getUniformLocation(stageProg, "uGridSpan");
+        this.uStageGridStep = gl.getUniformLocation(stageProg, "uGridStep");
 
         // 4) Hardware-Instanced Quad Precipitation Program (Ribbon Raindrops, Splash Rings, 6-Petal Snowflakes, Dust & Fog Banks)
         const precipVs = `#version 300 es
@@ -3718,6 +3885,46 @@
         this.shellProg = shellProg;
         this.uShellMvp = gl.getUniformLocation(shellProg, "uShellMvp");
         this.uShellCol = gl.getUniformLocation(shellProg, "uShellCol");
+        {
+          const mkPosVao = (arr) => {
+            const v = gl.createVertexArray();
+            gl.bindVertexArray(v);
+            const b = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, b);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+            gl.bindVertexArray(null);
+            return v;
+          };
+          const ePts = [
+            -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,   0.5,-0.5,-0.5,  0.5,-0.5, 0.5,
+             0.5,-0.5, 0.5, -0.5,-0.5, 0.5,  -0.5,-0.5, 0.5, -0.5,-0.5,-0.5,
+            -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,   0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+             0.5, 0.5, 0.5, -0.5, 0.5, 0.5,  -0.5, 0.5, 0.5, -0.5, 0.5,-0.5,
+            -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,   0.5,-0.5,-0.5,  0.5, 0.5,-0.5,
+             0.5,-0.5, 0.5,  0.5, 0.5, 0.5,  -0.5,-0.5, 0.5, -0.5, 0.5, 0.5,
+          ];
+          this.selEdgeVao = mkPosVao(ePts);
+          const fPts = [
+            -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5,  -0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+             0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,   0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
+            -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5,  -0.5,-0.5,-0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5,
+             0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,   0.5,-0.5, 0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+            -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5,  -0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+            -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5,  -0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5,
+          ];
+          this.selBoxFillVao = mkPosVao(fPts);
+          const rPts = [];
+          const rSegs = 72;
+          for (let i = 0; i <= rSegs; i++) {
+            const a = (i / rSegs) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            rPts.push(ca * 0.87, 0.0, sa * 0.87, ca * 1.0, 0.0, sa * 1.0);
+          }
+          this.selRingVao = mkPosVao(rPts);
+          this.selRingVerts = (rSegs + 1) * 2;
+        }
 
         // 8) 150 `campus-props.js` Hardware-Instanced 3-Tier LOD Vehicles (450-tri Sedan/SUV) & v3 Broadleaf/Conifer Trees
         const propShadVs = `#version 300 es
@@ -4867,12 +5074,21 @@
         gl.enable(gl.DEPTH_TEST);
         return dc;
       }
+      _srgbToLinear01(c) {
+        const v = Math.max(0, Math.min(1, Number(c) || 0));
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      }
       _hexToRgb01(hex, fallback = [0.65, 0.72, 0.78]) {
         const s = String(hex || "").trim().replace(/^#/, "");
         if (s.length !== 6) return fallback;
         const n = parseInt(s, 16);
         if (!Number.isFinite(n)) return fallback;
         return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+      }
+      _hexToLinearRgb01(hex, fallback = [0.38, 0.48, 0.56]) {
+        const srgb = this._hexToRgb01(hex, null);
+        if (!srgb) return fallback;
+        return [this._srgbToLinear01(srgb[0]), this._srgbToLinear01(srgb[1]), this._srgbToLinear01(srgb[2])];
       }
       _createMeshBuilder() {
         const pos = [], norm = [], uv = [], idx = [];
@@ -5074,6 +5290,7 @@
               idxType: idxArr instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
               baseColor: opts.baseColor || [0.72, 0.76, 0.80, 1.0],
               roughness: opts.roughness ?? 0.65,
+              metallic: opts.metallic ?? 0.0,
               emissive: opts.emissive || [0, 0, 0],
               glTex: null,
               normWorld: normMat,
@@ -5531,6 +5748,7 @@
             const pbr = mat?.pbrMetallicRoughness || {};
             const baseColor = pbr.baseColorFactor || [0.75, 0.80, 0.86, 1.0];
             const roughness = pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.65;
+            const metallic = pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.0;
             const emissive = mat?.emissiveFactor || [0, 0, 0];
             const texIdx = pbr.baseColorTexture?.index;
             const glTex = (texIdx !== undefined && glTextures[texIdx]) ? glTextures[texIdx] : null;
@@ -5567,7 +5785,7 @@
             const uvMaxV = (uAcc?.max?.[1] ?? 1.0) / uvDiv;
             const keepRawGeo = /^(asphalt|mat_asphalt|line|mat_lane_mark|grass|mat_grass|trunk|mat_trunk)$/i.test(matName) || (vCount <= 7500 && !hasLegacyFixedNodes);
             prims.push({
-              vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, emissive, glTex,
+              vao, posBuf, normBuf, idxBuf, idxCount, idxType, baseColor, roughness, metallic, emissive, glTex,
               min: pMin, max: pMax, primSpan, uvMaxV, matName,
               hasPipeArc: Boolean(pipeArcInfo),
               pipePeriod: pipeArcInfo ? pipeArcInfo.pipePeriod : 1.2,
@@ -5724,14 +5942,14 @@
               let flowMode = 0;
               const effKeepOrig = keepOriginalReason || (GT3D_INDICATOR_RE.test(nm) ? "indicator" : (GT3D_ELECTRIC_VALVE_RE.test(nm) ? "electric-valve" : (GT3D_INSTRUMENT_RE.test(nm) ? "instrument" : null)));
               if (nm.startsWith("Pipe_")) {
-                if (/supply/i.test(pr.matName)) { effMedium = "supply"; bc = [0.784, 0.192, 0.173, 1.0]; flowMode = 2; }
-                else if (/return/i.test(pr.matName)) { effMedium = "return"; bc = [0.243, 0.486, 0.651, 1.0]; flowMode = 2; }
+                if (/supply/i.test(pr.matName)) { effMedium = "supply"; bc = [0.578, 0.031, 0.025, 1.0]; flowMode = 2; }
+                else if (/return/i.test(pr.matName)) { effMedium = "return"; bc = [0.048, 0.202, 0.386, 1.0]; flowMode = 2; }
                 else if (pr.uvMaxV > 2.0) { flowMode = 2; }
               } else if (effMedium && !effKeepOrig) {
                 const maxC = Math.max(bc[0], bc[1], bc[2]);
                 const minC = Math.min(bc[0], bc[1], bc[2]);
-                if (maxC >= 0.06 && (maxC === 0 || (maxC - minC) / maxC < 0.22)) {
-                  bc = effMedium === "supply" ? [0.784, 0.192, 0.173, bc[3]] : [0.243, 0.486, 0.651, bc[3]];
+                if (maxC >= 0.015 && (maxC === 0 || (maxC - minC) / maxC < 0.22)) {
+                  bc = effMedium === "supply" ? [0.578, 0.031, 0.025, bc[3]] : [0.048, 0.202, 0.386, bc[3]];
                 }
                 if (/_pipe(_\d+)?$/i.test(nm) || (/^(弯头|变径)/.test(nm) && pr.hasPipeArc)) flowMode = 1;
               }
@@ -6029,8 +6247,11 @@
             const matched = rules.find((r) => Array.isArray(r.prefixes) && (r.prefixes.includes(d.pipeBranchName) || r.prefixes.includes(baseLine)));
             const chosenHex = (matched && matched.hex) ? String(matched.hex).toUpperCase() : null;
             if (chosenHex) {
-              const rgb = this._hexToRgb01(chosenHex, d.origBaseColor);
+              const rgb = this._hexToLinearRgb01(chosenHex, d.origBaseColor);
               d.baseColor = [rgb[0], rgb[1], rgb[2], d.origBaseColor[3] ?? 1.0];
+              d.roughness = 0.42;
+              d.metallic = 0.35;
+              d.emissive = [0, 0, 0];
               d.pipeMediumKey = (matched && matched.medium) || d.pipeMediumKey;
               const isArrowMesh = /_pipe(_\d+)?$/i.test(d.rawName || "") || /^Pipe_/i.test(d.rawName || "") || (/^(弯头|变径|elbow|reducer)/i.test(d.rawName || "") && d.hasPipeArc);
               d.flowMode = isArrowMesh ? 1 : 0;
@@ -6110,10 +6331,13 @@
                 byHex.set(t.hex, sObj);
               }
               const win = [...byHex.entries()].sort((a, b) => (b[1].n - a[1].n) || (b[1].hits - a[1].hits))[0][1].best;
-              const rgb = this._hexToRgb01(win.hex, fDraws[0].origBaseColor);
+              const rgb = this._hexToLinearRgb01(win.hex, fDraws[0].origBaseColor);
               for (const fd of fDraws) {
                 if (fd.keepOriginalReason) continue;
                 fd.baseColor = [rgb[0], rgb[1], rgb[2], fd.origBaseColor[3] ?? 1.0];
+                fd.roughness = 0.45;
+                fd.metallic = 0.33;
+                fd.emissive = [0, 0, 0];
                 fd.pipeMediumKey = win.medium || fd.pipeMediumKey;
                 if (win.unitIdx >= 0) fd.pipeUnitIdx = win.unitIdx;
                 if (fd.hasPipeArc && /弯头|变径|异径|elbow|reducer/i.test(fd.fittingGroupName || fd.rawName || "")) fd.flowMode = 1;
@@ -6121,6 +6345,33 @@
               followedGroups++;
             }
             entry.fittingFollowStats = { totalGroups: fitGroups.size, followedGroups };
+          }
+          for (const d of entry.draws) {
+            if (!d.equipKey && !d.isPipeBranch && !d.keepOriginalReason && !d.pipeMediumKey) {
+              d.baseColor = [d.origBaseColor[0] * 0.92, d.origBaseColor[1] * 0.92, d.origBaseColor[2] * 0.92, d.origBaseColor[3] ?? 1.0];
+              d.roughness = Math.min(0.96, (d.roughness ?? 0.55) + 0.05);
+            }
+          }
+          // 150 `scene.js` `addContactShadow`: soft ground contact shadow pads under floor-mounted units so units anchor on the GridHelper
+          {
+            const csInner = this._createMeshBuilder();
+            const csOuter = this._createMeshBuilder();
+            const ntCs = entry.normTransform || {};
+            const baseFloorY = Number.isFinite(ntCs.minY) ? ntCs.minY : 0.0;
+            for (const b of entry.buildings) {
+              if (b.isCampusBldg || !Array.isArray(b.rawMin) || !Number.isFinite(b.rawMin[0])) continue;
+              if (b.rawMin[1] - baseFloorY > 0.95) continue;
+              const cxU = (b.rawMin[0] + b.rawMax[0]) * 0.5, czU = (b.rawMin[2] + b.rawMax[2]) * 0.5;
+              const hwU = Math.max(0.45, (b.rawMax[0] - b.rawMin[0]) * 0.56);
+              const hdU = Math.max(0.45, (b.rawMax[2] - b.rawMin[2]) * 0.56);
+              const syU = baseFloorY + 0.008;
+              csInner.addFlatRectXZ(cxU - hwU * 0.85, czU - hdU * 0.85, cxU + hwU * 0.85, czU + hdU * 0.85, syU + 0.002);
+              csOuter.addFlatRectXZ(cxU - hwU * 1.18, czU - hdU * 1.18, cxU + hwU * 1.18, czU + hdU * 1.18, syU);
+            }
+            const ciDraw = csInner.upload(gl, this, normMat, { baseColor: [0.004, 0.006, 0.010, 0.34], roughness: 1.0, metallic: 0.0, castsShadow: false, isMezzanineDeck: true, decalOffset: -1 });
+            const coDraw = csOuter.upload(gl, this, normMat, { baseColor: [0.004, 0.006, 0.010, 0.14], roughness: 1.0, metallic: 0.0, castsShadow: false, isMezzanineDeck: true, decalOffset: -1 });
+            if (coDraw) entry.proceduralDraws.push(coDraw);
+            if (ciDraw) entry.proceduralDraws.push(ciDraw);
           }
           const decks = Array.isArray(plantEnv.mezzanineDecks) ? plantEnv.mezzanineDecks : [];
           if (decks.length) {
@@ -6161,9 +6412,10 @@
               addRailEdge(dcx + hw, dcz + hd, dcx + hw, dcz - hd);
               addRailEdge(dcx - hw, dcz + hd, dcx - hw, dcz - hd);
             }
-            const dDraw = deckBuilder.upload(gl, this, normMat, { baseColor: [0.23, 0.27, 0.32, 1.0], roughness: 0.52, isMezzanineDeck: true });
-            const rDraw = railBuilder.upload(gl, this, normMat, { baseColor: [0.58, 0.64, 0.70, 1.0], roughness: 0.34, isMezzanineDeck: true });
-            const tDraw = trimBuilder.upload(gl, this, normMat, { baseColor: [0.18, 0.82, 0.76, 1.0], emissive: [0.08, 0.42, 0.40], roughness: 0.3, isMezzanineDeck: true });
+            // 150 `www/3d/js/scene.js` L492 true linear dark-slate steel (`0x141c26` / `0x33505f` / `0x28323f`)
+            const dDraw = deckBuilder.upload(gl, this, normMat, { baseColor: [0.008, 0.013, 0.021, 1.0], roughness: 0.52, metallic: 0.70, isMezzanineDeck: true });
+            const rDraw = railBuilder.upload(gl, this, normMat, { baseColor: [0.033, 0.080, 0.115, 1.0], roughness: 0.36, metallic: 0.88, isMezzanineDeck: true });
+            const tDraw = trimBuilder.upload(gl, this, normMat, { baseColor: [0.021, 0.032, 0.049, 1.0], roughness: 0.40, metallic: 0.84, emissive: [0, 0, 0], isMezzanineDeck: true });
             if (dDraw) entry.proceduralDraws.push(dDraw);
             if (rDraw) entry.proceduralDraws.push(rDraw);
             if (tDraw) entry.proceduralDraws.push(tDraw);
@@ -6222,40 +6474,41 @@
             d.castsShadow = !/^(grass|asphalt|line|paving|gateIn|gateOut|base)$/i.test(mn);
             if (mn === "wall") {
               d.matKind = 8;
-              d.baseColor = [0.84, 0.86, 0.89, 1.0];
+              d.baseColor = [0.58, 0.62, 0.66, 1.0];
               d.roughness = 0.68;
             } else if (mn === "panel-seam") {
               d.matKind = 8;
-              d.baseColor = [0.36, 0.39, 0.42, 1.0];
+              d.baseColor = [0.14, 0.16, 0.19, 1.0];
               d.roughness = 0.42;
             } else if (mn === "slab") {
-              d.baseColor = [0.78, 0.77, 0.74, 1.0];
+              d.baseColor = [0.52, 0.51, 0.48, 1.0];
               d.roughness = 0.85;
             } else if (mn === "roof") {
-              d.baseColor = [0.56, 0.57, 0.55, 1.0];
+              d.baseColor = [0.30, 0.31, 0.29, 1.0];
               d.roughness = 0.90;
             } else if (mn === "mullion") {
-              d.baseColor = [0.35, 0.39, 0.42, 1.0];
+              d.baseColor = [0.14, 0.17, 0.19, 1.0];
               d.roughness = 0.45;
             } else if (mn === "metal") {
-              d.baseColor = [0.49, 0.52, 0.55, 1.0];
+              d.baseColor = [0.24, 0.27, 0.30, 1.0];
               d.roughness = 0.42;
+              d.metallic = 0.62;
             } else if (mn === "paving" || mn === "base") {
               d.matKind = 9;
-              d.baseColor = mn === "paving" ? [0.60, 0.58, 0.55, 1.0] : [0.56, 0.54, 0.51, 1.0];
+              d.baseColor = mn === "paving" ? [0.34, 0.33, 0.30, 1.0] : [0.30, 0.29, 0.27, 1.0];
               d.roughness = 0.88;
             } else if (mn === "line") {
               d.matKind = 9;
-              d.baseColor = [0.90, 0.89, 0.84, 1.0];
+              d.baseColor = [0.74, 0.73, 0.66, 1.0];
               d.roughness = 0.80;
               d.decalOffset = -3;
             } else if (mn === "gateIn") {
               d.matKind = 9;
-              d.baseColor = [0.18, 0.56, 0.42, 1.0];
+              d.baseColor = [0.05, 0.26, 0.16, 1.0];
               d.decalOffset = -4;
             } else if (mn === "gateOut") {
               d.matKind = 9;
-              d.baseColor = [0.72, 0.40, 0.23, 1.0];
+              d.baseColor = [0.44, 0.15, 0.06, 1.0];
               d.decalOffset = -4;
             } else if (mn === "asphalt") {
               d.matKind = 9;
@@ -6537,6 +6790,7 @@
             const farPlotsTarget = tier === "low" ? 55 : (tier === "mid" ? 115 : Number(plan.outer?.farCityPlots ?? 185));
             const gStep = Number(plan.grid?.step || 160), gx0 = Number(plan.grid?.x0 || 0), gz0 = Number(plan.grid?.z0 || 0);
             entry.urbanGrid = [gx0, gz0, gStep];
+            entry.groundMask = [Number(mask[0]), Number(mask[1]), Number(mask[2]), Number(mask[3])];
             let farPlaced = 0, farGuard = 0;
             while (farPlaced < farPlotsTarget && farGuard++ < farPlotsTarget * 28) {
               const ang = rand() * Math.PI * 2;
@@ -7196,9 +7450,15 @@
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
 
-        const groundY = (entry.normMinY ?? -1.2) - 0.032;
-        if (this.stageProg && eyePos[1] > groundY + 0.02 && !hasSurroundings) {
+        const groundY = (entry.normMinY ?? -1.2) - 0.008;
+        if (this.stageProg && eyePos[1] > groundY + 0.01 && !hasSurroundings) {
           const stageRad = isolatedKey ? Math.min(entry.normRadius || 3.0, 2.2) : (entry.normRadius || 3.0);
+          const ntG = entry.normTransform || { minX: -15, maxX: 15, minZ: -15, maxZ: 15, s: 0.12 };
+          const rawSpanM = Math.max(8.0, Math.max((ntG.maxX ?? 15) - (ntG.minX ?? -15), (ntG.maxZ ?? 15) - (ntG.minZ ?? -15)));
+          const gridSizeM = isolatedKey ? Math.min(rawSpanM * 1.6, 14.0) : (rawSpanM * 1.6);
+          const gridDivs = Math.max(8, Math.min(60, Math.round(gridSizeM)));
+          const gridHalfSpan = gridSizeM * 0.5 * (ntG.s || 0.12);
+          const gridStepNorm = (gridSizeM / gridDivs) * (ntG.s || 0.12);
           gl.enable(gl.DEPTH_TEST);
           gl.depthMask(false);
           gl.enable(gl.BLEND);
@@ -7207,7 +7467,7 @@
           gl.bindVertexArray(this.stageVao);
           gl.uniformMatrix4fv(this.uStageVp, false, vp);
           gl.uniform1f(this.uStageGroundY, groundY);
-          gl.uniform1f(this.uStageExtent, Math.max(stageRad * 4.5, 18.0));
+          gl.uniform1f(this.uStageExtent, Math.max(stageRad * 4.5, gridHalfSpan * 1.25, 18.0));
           gl.uniform3f(this.uStageEyePos, eyePos[0], eyePos[1], eyePos[2]);
           gl.uniform1f(this.uStageRad, stageRad);
           gl.uniform1f(this.uStageTime, nowSec);
@@ -7216,6 +7476,8 @@
           gl.uniform3fv(this.uStageRing, baseTheme.ring);
           gl.uniform3fv(this.uStageShadowTint, baseTheme.shadowTint);
           gl.uniform1f(this.uStageSingleGrid, baseTheme.singleGrid || 0.0);
+          if (this.uStageGridSpan) gl.uniform1f(this.uStageGridSpan, gridHalfSpan);
+          if (this.uStageGridStep) gl.uniform1f(this.uStageGridStep, Math.max(0.015, gridStepNorm));
           gl.drawArrays(gl.TRIANGLES, 0, 6);
         }
 
@@ -7310,6 +7572,8 @@
         gl.uniform1f(this.uNormScale, nt.s);
         const ug = entry.urbanGrid || [0.0, 0.0, 160.0];
         if (this.uUrbanGrid) gl.uniform3f(this.uUrbanGrid, ug[0], ug[1], ug[2]);
+        const gm = entry.groundMask || [-120.0, 120.0, -120.0, 120.0];
+        if (this.uGroundMask) gl.uniform4f(this.uGroundMask, gm[0], gm[1], gm[2], gm[3]);
         gl.uniformMatrix4fv(this.uLightVp, false, lightVp);
         gl.uniform1f(this.uShadowOn, shadowEnabled);
         if (shadowEnabled > 0.5 && this.shadowTex) {
@@ -7352,7 +7616,7 @@
             gl.disable(gl.POLYGON_OFFSET_FILL);
           }
 
-          if ((isPipe && pipeLookVal > 0.5) || d.isLampPool || d.isBoundaryGlow || d.matKind === 2 || dimmedByFilter) {
+          if ((isPipe && pipeLookVal > 0.5) || d.isLampPool || d.isBoundaryGlow || d.matKind === 2 || dimmedByFilter || (d.baseColor && d.baseColor[3] < 0.985)) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.SRC_ALPHA, d.isLampPool ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
             gl.depthMask(isPipe && pipeLookVal > 1.5);
@@ -7412,6 +7676,7 @@
           gl.uniformMatrix4fv(this.uMvp, false, mat4Mul(vp, modelMat));
           gl.uniformMatrix4fv(this.uModel, false, modelMat);
           gl.uniform1f(this.uRoughness, d.roughness ?? 0.65);
+          if (this.uMetallic) gl.uniform1f(this.uMetallic, d.metallic ?? 0.0);
           gl.uniform1f(this.uPipeLook, isPipe ? pipeLookVal : 0.0);
           gl.uniform1f(this.uMatKind, d.matKind || 0.0);
           gl.uniform1f(this.uWinRate, d.winRate || 0.0);
@@ -7454,34 +7719,26 @@
             gl.uniform4f(this.uBaseColor, 1.0, 0.72, 0.42, streetLights * (0.16 + wetness * 0.14));
             gl.uniform3f(this.uEmissive, streetLights * 0.48, streetLights * 0.32, streetLights * 0.15);
           } else if (d.isStatusLedMat && uSt) {
+            // 150 `status-sync.js` (`STATUS_STYLE`): restrained industrial status LEDs (#3CCF6A / #6ACAA3 / #39434C / #E05D61 / #F28C28 / #DCB084)
             const ledMap = {
-              running: [[0.235, 0.812, 0.416, 1.0], [0.20, 0.75, 0.36]],
-              standby: [[0.416, 0.792, 0.639, 1.0], [0.16, 0.52, 0.40]],
-              idle:    [[0.541, 0.588, 0.639, 1.0], [0.0, 0.0, 0.0]],
-              fault:   [[0.878, 0.365, 0.380, 1.0], [1.10 * faultPulse, 0.08 * faultPulse, 0.08 * faultPulse]],
-              alarm:   [[0.949, 0.549, 0.157, 1.0], [0.95 * faultPulse, 0.42 * faultPulse, 0.05]],
-              maint:   [[0.863, 0.690, 0.518, 1.0], [0.42, 0.30, 0.16]],
-              unknown: [[0.48, 0.53, 0.60, 1.0], [0.0, 0.0, 0.0]],
+              running: [[0.235, 0.812, 0.416, 1.0], [0.16, 0.62, 0.30]],
+              standby: [[0.416, 0.792, 0.639, 1.0], [0.12, 0.36, 0.28]],
+              idle:    [[0.224, 0.263, 0.298, 1.0], [0.0, 0.0, 0.0]],
+              fault:   [[0.878, 0.365, 0.380, 1.0], [0.85 * faultPulse, 0.12 * faultPulse, 0.12 * faultPulse]],
+              alarm:   [[0.949, 0.549, 0.157, 1.0], [0.78 * faultPulse, 0.36 * faultPulse, 0.06]],
+              maint:   [[0.863, 0.690, 0.518, 1.0], [0.34, 0.24, 0.12]],
+              unknown: [[0.32, 0.36, 0.40, 1.0], [0.0, 0.0, 0.0]],
             };
             const [lc, le] = ledMap[uSt.statusKey] || ledMap.idle;
             gl.uniform4fv(this.uBaseColor, lc);
             gl.uniform3fv(this.uEmissive, le);
-          } else if (uSt?.isFault && (d.isFanRim || d.fanSlotKey)) {
-            gl.uniform4f(this.uBaseColor, 0.92, 0.14, 0.16, 1.0);
-            gl.uniform3f(this.uEmissive, 0.65 * faultPulse, 0.05 * faultPulse, 0.05 * faultPulse);
-          } else if (uSt?.isFault) {
-            gl.uniform4f(this.uBaseColor, Math.min(1.0, d.baseColor[0] * 0.7 + 0.36), d.baseColor[1] * 0.45, d.baseColor[2] * 0.45, d.baseColor[3]);
-            gl.uniform3f(this.uEmissive, 0.26 * faultPulse, 0.02, 0.02);
-          } else if (hoveredNodeName && d.nodeName === hoveredNodeName) {
-            const hPulse = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(nowSec * 5.2));
-            const hovMeta = typeof resolveEffectiveBuildingMeta === "function" ? resolveEffectiveBuildingMeta(entry.buildings.find((b) => b.nodeName === hoveredNodeName)) : null;
-            const isGreenStation = Boolean(hovMeta?.targetDashboardId) || /热泵|冷热|换热|水力/.test(hoveredNodeName);
-            gl.uniform4f(this.uBaseColor, Math.min(1.28, d.baseColor[0] * 1.20), Math.min(1.34, d.baseColor[1] * 1.26), Math.min(1.38, d.baseColor[2] * 1.32), d.baseColor[3]);
-            if (isGreenStation) {
-              gl.uniform3f(this.uEmissive, d.emissive[0] + 0.08 * hPulse, d.emissive[1] + 0.44 * hPulse, d.emissive[2] + 0.24 * hPulse);
-            } else {
-              gl.uniform3f(this.uEmissive, d.emissive[0] + 0.10 * hPulse, d.emissive[1] + 0.34 * hPulse, d.emissive[2] + 0.52 * hPulse);
-            }
+          } else if (uSt?.isFault && d.isFanRim) {
+            gl.uniform4f(this.uBaseColor, 0.86, 0.32, 0.34, 1.0);
+            gl.uniform3f(this.uEmissive, 0.42 * faultPulse, 0.06 * faultPulse, 0.06 * faultPulse);
+          } else if (hasSurroundings && !this.activeLineArt && hoveredNodeName && d.nodeName === hoveredNodeName) {
+            const hPulse = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(nowSec * 4.2));
+            gl.uniform4f(this.uBaseColor, Math.min(1.12, d.baseColor[0] * 1.08), Math.min(1.14, d.baseColor[1] * 1.10), Math.min(1.16, d.baseColor[2] * 1.12), d.baseColor[3]);
+            gl.uniform3f(this.uEmissive, d.emissive[0] + 0.04 * hPulse, d.emissive[1] + 0.14 * hPulse, d.emissive[2] + 0.20 * hPulse);
           } else if (d.isBoundaryGlow) {
             const bPulse = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(nowSec * 2.4));
             const dayDim = isPhysAtm ? (1.0 - 0.55 * (atm.day || 0)) : 1.0;
@@ -7745,12 +8002,112 @@
             gl.disable(gl.BLEND);
             gl.depthMask(true);
           }
+        } else if (!(this.loaderOverlayState && this.loaderOverlayState.active) && !hasSurroundings && this.shellProg && this.selEdgeVao && this.selBoxFillVao && this.selRingVao) {
+          // 150 `interaction.js` Underground Plant Equipment 3-Part Highlight (`selBox` + `BackSide selFill` + `easeOutBack` Ground Pulse Ring)
+          const selKey = state._selectedNodeKey || null;
+          const isLightCv = envThemeKey === "industrial-light";
+          const mkBoxMvp = (bMin, bMax, pad) => {
+            const cxB = (bMin[0] + bMax[0]) * 0.5, cyB = (bMin[1] + bMax[1]) * 0.5, czB = (bMin[2] + bMax[2]) * 0.5;
+            const sxB = Math.max(0.06, (bMax[0] - bMin[0]) * pad);
+            const syB = Math.max(0.06, (bMax[1] - bMin[1]) * pad);
+            const szB = Math.max(0.06, (bMax[2] - bMin[2]) * pad);
+            return mat4Mul(vp, new Float32Array([
+              sxB, 0, 0, 0,
+              0, syB, 0, 0,
+              0, 0, szB, 0,
+              cxB, cyB, czB, 1,
+            ]));
+          };
+          gl.useProgram(this.shellProg);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+          if (hoveredNodeName && hoveredNodeName !== selKey) {
+            const hObj = entry.buildings.find((b) => b.nodeName === hoveredNodeName);
+            if (hObj && Array.isArray(hObj.min) && Number.isFinite(hObj.min[0])) {
+              const hMvp = mkBoxMvp(hObj.min, hObj.max, 1.035);
+              const hc = isLightCv ? [0.16, 0.48, 0.68] : [0.48, 0.78, 0.92];
+              gl.uniformMatrix4fv(this.uShellMvp, false, hMvp);
+              gl.bindVertexArray(this.selEdgeVao);
+              gl.depthFunc(gl.LEQUAL);
+              gl.uniform4f(this.uShellCol, hc[0], hc[1], hc[2], 0.40);
+              gl.drawArrays(gl.LINES, 0, 24);
+              gl.depthFunc(gl.GREATER);
+              gl.uniform4f(this.uShellCol, hc[0], hc[1], hc[2], 0.09);
+              gl.drawArrays(gl.LINES, 0, 24);
+              gl.depthFunc(gl.LEQUAL);
+              drawCalls += 2;
+            }
+          }
+
+          if (selKey) {
+            const sObj = entry.buildings.find((b) => b.nodeName === selKey);
+            if (sObj && Array.isArray(sObj.min) && Number.isFinite(sObj.min[0])) {
+              const effSel = typeof resolveEffectiveBuildingMeta === "function" ? resolveEffectiveBuildingMeta(sObj) : sObj;
+              const sSt = effSel?.deviceId
+                ? resolveDeviceVisualState(effSel.deviceId, state.telemetry[effSel.deviceId])
+                : (effSel?.hmiRole === "heat_pump_units" ? resolveChillerUnitState(effSel.hmiIndex || 0) : null);
+              const sc = sSt?.isFault
+                ? [0.86, 0.36, 0.38]
+                : (isLightCv ? [0.12, 0.48, 0.67] : [0.24, 0.72, 0.85]);
+              const pulse = 0.68 + 0.22 * Math.sin(nowSec * 2.6);
+              const sMvp = mkBoxMvp(sObj.min, sObj.max, 1.055);
+
+              // 1) BackSide translucent volume veil (`selFill`)
+              gl.enable(gl.CULL_FACE);
+              gl.cullFace(gl.FRONT);
+              gl.depthFunc(gl.LEQUAL);
+              gl.uniformMatrix4fv(this.uShellMvp, false, sMvp);
+              gl.uniform4f(this.uShellCol, sc[0], sc[1], sc[2], 0.024 + 0.020 * pulse);
+              gl.bindVertexArray(this.selBoxFillVao);
+              gl.drawArrays(gl.TRIANGLES, 0, 36);
+              gl.disable(gl.CULL_FACE);
+              drawCalls++;
+
+              // 2) Crisp breathing 3D edge wireframe (`selBox`, depth-aware front + subtle occluded pass)
+              gl.bindVertexArray(this.selEdgeVao);
+              gl.depthFunc(gl.LEQUAL);
+              gl.uniform4f(this.uShellCol, sc[0], sc[1], sc[2], 0.66 * pulse);
+              gl.drawArrays(gl.LINES, 0, 24);
+              gl.depthFunc(gl.GREATER);
+              gl.uniform4f(this.uShellCol, sc[0], sc[1], sc[2], 0.15 * pulse);
+              gl.drawArrays(gl.LINES, 0, 24);
+              gl.depthFunc(gl.LEQUAL);
+              drawCalls += 2;
+
+              // 3) Ground-plane `easeOutBack` expanding pulse ring (`ring`, period = 1.9s)
+              const k = (nowSec % 1.9) / 1.9;
+              const c1 = 1.70158, c3 = c1 + 1.0;
+              const easeBack = 1.0 + c3 * Math.pow(k - 1.0, 3) + c1 * Math.pow(k - 1.0, 2);
+              const spanXZ = Math.max(sObj.max[0] - sObj.min[0], sObj.max[2] - sObj.min[2]);
+              const baseR = spanXZ * 0.72 + 0.09 * (nt.s || 1.0) * 6.0;
+              const ringR = Math.max(0.12, baseR * (0.90 + easeBack * 0.36));
+              const ringY = Math.max(groundY + 0.004, sObj.min[1] + 0.006);
+              const rMvp = mat4Mul(vp, new Float32Array([
+                ringR, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, ringR, 0,
+                (sObj.min[0] + sObj.max[0]) * 0.5, ringY, (sObj.min[2] + sObj.max[2]) * 0.5, 1,
+              ]));
+              const ringAlpha = (0.42 * (1.0 - k) * (1.0 - k) + 0.04) * (isLightCv ? 0.85 : 1.0);
+              gl.uniformMatrix4fv(this.uShellMvp, false, rMvp);
+              gl.uniform4f(this.uShellCol, sc[0], sc[1], sc[2], ringAlpha);
+              gl.bindVertexArray(this.selRingVao);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.selRingVerts || 146);
+              drawCalls++;
+            }
+          }
+          gl.depthFunc(gl.LEQUAL);
+          gl.depthMask(true);
+          gl.disable(gl.BLEND);
         }
         if (this.loaderOverlayState && this.loaderOverlayState.active) {
           drawCalls += this._renderLoaderVeilAndLines(vp, nowSec);
         }
         if (useBloomPass) {
-          this._runBloomPostPass(w, h, baseTheme.flatBg && envThemeKey === "industrial-light" ? 0.08 : (hasSurroundings ? 0.16 : 0.12), hasSurroundings ? 0.88 : 0.92);
+          this._runBloomPostPass(w, h, baseTheme.flatBg && envThemeKey === "industrial-light" ? 0.06 : (hasSurroundings ? 0.14 : 0.09), hasSurroundings ? 0.90 : 0.96);
           drawCalls += 4;
         }
         this.lastDrawCalls = drawCalls;
@@ -7818,7 +8175,8 @@
       renderTier: "high",
       frameWindowMs: [],
       slowWindowStreak: 0,
-      canvasTheme: localStorage.getItem("ngx_canvas_theme") || "blueprint",
+      canvasTheme: localStorage.getItem("ngx_canvas_theme") || "industrial-dark",
+      lastHoverPos: null,
     };
 
     const glCanvasEl = document.getElementById("glCanvas");
@@ -7828,7 +8186,7 @@
     let _toastTimer = null;
 
     function syncCanvasThemeUi() {
-      if (!CANVAS_ENV_THEMES[state.canvasTheme]) state.canvasTheme = "blueprint";
+      if (!CANVAS_ENV_THEMES[state.canvasTheme]) state.canvasTheme = "industrial-dark";
       const th = CANVAS_ENV_THEMES[state.canvasTheme];
       const isLight = state.canvasTheme === "industrial-light";
       document.documentElement.classList.toggle("gt-light-canvas", isLight);
@@ -9176,9 +9534,9 @@
       const rawSat = wSat * lerp(1.0, 0.86, night);
       const saturation = 1.0 - (1.0 - rawSat) * 0.55;
       const fogMurk = clamp((3.0 - Math.log10(1.98 / Math.max(1e-5, fogDensityMeter))) * 0.68 + wHaze * 0.78 + wDust * 0.88, 0, 1);
-      const grassSeason = (doy < 75 || doy > 325) ? [0.36, 0.44, 0.25] : (doy > 275 ? [0.44, 0.46, 0.22] : [0.27, 0.48, 0.20]);
+      const grassSeason = (doy < 75 || doy > 325) ? [0.22, 0.27, 0.14] : (doy > 275 ? [0.28, 0.30, 0.13] : [0.15, 0.27, 0.11]);
       const wWarm = clamp((5200 - K) / 3000, 0, 1);
-      const foliageColor = [0.20 * (1 - 0.38 * wWarm), 0.55 * (1 + 0.16 * wWarm), 0.19 * (1 + 0.95 * wWarm)];
+      const foliageColor = [0.11 * (1 - 0.35 * wWarm), 0.29 * (1 + 0.12 * wWarm), 0.10 * (1 + 0.85 * wWarm)];
       const skyRefl = [0, 1, 2].map((i) => (horA[i] * 0.6 + zen[i] * 0.4) * 0.9);
 
       const nowPerf = performance.now();
@@ -9415,7 +9773,8 @@
       const liveTemp = state.telemetryReady ? (envDev.ambient_temp_c ?? envDev.ambient_temp ?? feedTemp ?? gw.weather?.tempC) : (feedTemp ?? gw.weather?.tempC);
       const tempTxt = liveTemp !== undefined && liveTemp !== null ? ` · ${formatNum(liveTemp, 1)}℃` : "";
       const timeTag = state.manualSolarMinutes !== null ? ` ${formatMinutesHHMM(state.manualSolarMinutes)}` : "";
-      btn.textContent = `${pIcon} ${city} · ${atm?.period || "白天"}${timeTag} · ${atm?.wx?.label || "晴"}${tempTxt} ▾`;
+      btn.title = `${city} · ${atm?.period || "白天"}${timeTag} · ${atm?.wx?.label || "晴"}${tempTxt}`;
+      btn.textContent = `${pIcon} ${atm?.wx?.label || "晴"}${tempTxt || ` · ${atm?.period || "白天"}`} ▾`;
       if (document.activeElement?.id === "geoSolarSlider") return;
       const periods = gw.periods || ["黎明", "白天", "黄昏", "夜晚", "深夜"];
       const presets = gw.presets || [
@@ -9705,7 +10064,7 @@
       if (fp) fp.classList.toggle("right-expanded", effRightCol);
       if (pureBtn) {
         const both = Boolean(state.peekLeftCollapsed && state.peekRightCollapsed);
-        pureBtn.textContent = both ? "📊 展开看板" : "🏛 纯净实景";
+        pureBtn.textContent = both ? "📊 看板" : "🏛 实景";
         pureBtn.style.background = both ? "rgba(2,132,199,0.32)" : "rgba(15,23,42,0.92)";
       }
     }
@@ -10127,11 +10486,21 @@
     async function loadActiveSceneSplat(opts = {}) {
       const scene = getCurrentScene();
       if (!scene) return;
-      const userPinnedTheme = (() => { try { return localStorage.getItem("ngx_user_pinned_theme") === "1"; } catch (_) { return false; } })();
-      if (!userPinnedTheme) {
-        const preferredTheme = scene.plantEnv?.defaultTheme || (scene.campusEnv?.geoSkyEnabled ? "dawn" : "blueprint");
-        if (CANVAS_ENV_THEMES[preferredTheme] && state.canvasTheme !== preferredTheme) {
-          state.canvasTheme = preferredTheme;
+      if (scene.plantEnv) {
+        const defPlantTheme = scene.plantEnv.defaultTheme || "industrial-dark";
+        if (state.canvasTheme !== "industrial-dark" && state.canvasTheme !== "industrial-light") {
+          state.canvasTheme = CANVAS_ENV_THEMES[defPlantTheme] ? defPlantTheme : "industrial-dark";
+          syncCanvasThemeUi();
+        }
+      } else if (scene.campusEnv?.geoSkyEnabled) {
+        if (state.canvasTheme !== "dawn") {
+          state.canvasTheme = "dawn";
+          syncCanvasThemeUi();
+        }
+      } else {
+        const userPinnedTheme = (() => { try { return localStorage.getItem("ngx_user_pinned_theme") === "1"; } catch (_) { return false; } })();
+        if (!userPinnedTheme && state.canvasTheme !== "industrial-dark") {
+          state.canvasTheme = "industrial-dark";
           syncCanvasThemeUi();
         }
       }
@@ -10231,7 +10600,7 @@
         el.style.display = isTenant ? "" : "none";
       });
       document.getElementById("customerDashTitle").style.display = isTenant ? "none" : "inline-block";
-      document.getElementById("brandTitle").textContent = isTenant ? "3d-ngx 租户设计台" : "3d-ngx 智慧能源大屏";
+      document.getElementById("brandTitle").textContent = isTenant ? "数字孪生台" : "智慧能源孪生";
     }
 
     function buildWidgetThumbnailSvg(lib) {
@@ -11869,18 +12238,17 @@
       const sameCust = (state.dashboards || []).filter((d) => d.kind === "instance" && d.id !== state.dashboardId && (!custId || d.customer_id === custId));
       const matched = sameCust.find((d) => isOverview ? /(chiller|basement|plant)/i.test(d.id) : /(campus|hospital)/i.test(d.id)) || sameCust[0];
       if (matched) {
-        const shortName = String(matched.title || matched.name || matched.id).split("·").pop().trim();
         return {
           targetId: matched.id,
           targetTitle: matched.title || matched.name || matched.id,
-          btnLabel: isOverview ? `🌀 进入${shortName}` : `🏥 返回${shortName}`,
+          btnLabel: isOverview ? "🌀 下钻机房" : "🏛 返回院区",
         };
       }
       const fallbackId = isOverview ? "inst-sx5h-chiller" : "inst-sx5h-campus";
       return {
         targetId: fallbackId,
         targetTitle: isOverview ? "风冷热泵冷热机柜组" : "园区冷热源总览",
-        btnLabel: isOverview ? "🌀 进入冷热机柜组" : "🏢 返回园区总览",
+        btnLabel: isOverview ? "🌀 下钻机房" : "🏛 返回总览",
       };
     }
 
@@ -11889,6 +12257,7 @@
       if (warpBtn) {
         const sib = resolveCustomerSiblingScene();
         warpBtn.textContent = sib.btnLabel;
+        warpBtn.title = `无声过场跳转至：${sib.targetTitle}`;
         warpBtn.onclick = () => {
           const snap = { dashboardId: state.dashboardId, cam: { ...state.cam }, floorPanel: state.floorPanelState ? { ...state.floorPanelState } : null };
           triggerSciFiPortal(sib.targetId, sib.targetTitle, { navSnapshot: snap });
@@ -11925,7 +12294,7 @@
       }
       const bindings = Array.from(byEntity.values()).map((b) => ({ ...b, keys: Array.from(b.keys) }));
       if (!bindings.length) {
-        document.getElementById("wsBadge").textContent = cfg.meta?.readonly ? "模板槽位预览" : "无绑定设备";
+        document.getElementById("wsBadge").textContent = cfg.meta?.readonly ? "预览" : "无设备";
         return;
       }
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -11933,7 +12302,7 @@
       const ws = new WebSocket(`${proto}//${location.host}/api/ws${tokenQs}`);
       state.ws = ws;
       ws.onopen = () => {
-        document.getElementById("wsBadge").textContent = "实时遥测 ●";
+        document.getElementById("wsBadge").textContent = "● 在线";
         state.cmdMap = {};
         const cmds = bindings.map((b, i) => {
           const cmdId = i + 1;
@@ -12049,7 +12418,10 @@
       const cntEl = document.getElementById("chatLearnedSkillCount");
       if (cntEl) cntEl.textContent = String(evolvedTotal);
       const topBadge = document.getElementById("topChatSkillBadge");
-      if (topBadge) topBadge.textContent = evolvedTotal > 0 ? `Skills +${evolvedTotal}` : "Skills";
+      if (topBadge) {
+        topBadge.textContent = evolvedTotal > 0 ? `+${evolvedTotal}` : "";
+        topBadge.style.display = evolvedTotal > 0 ? "inline-block" : "none";
+      }
 
       const ctxBar = document.getElementById("sceneChatCtxBar");
       if (ctxBar) {
@@ -13258,10 +13630,9 @@
           if (!isKey && dist > 11.5) return;
           const pt = projectPoint(mvp, cx, cy, cz, w, h);
           if (!pt || pt.sx < 24 || pt.sx > w - 24 || pt.sy < 28 || pt.sy > h - 40) return;
-          const badge = b.badge || b.bldgKey || `B${String(idx + 1).padStart(2, "0")}`;
           const shortLbl = b.shortName || b.name || b.nodeName;
           const selCls = (state._selectedNodeKey === b.nodeName || state.floorPanelState?.nodeName === b.nodeName) ? "selected" : "";
-          parts.push(`<div class="lbl3d-tag ${isKey ? 'key' : ''} ${selCls}" data-lbl-node="${escapeHtml(b.nodeName)}" style="left:${pt.sx.toFixed(1)}px;top:${pt.sy.toFixed(1)}px;"><span class="b-badge">${escapeHtml(badge)}</span><span>${escapeHtml(shortLbl)}</span>${b.targetDashboardId ? '<span style="color:#6ee7b7;">↘</span>' : ''}</div>`);
+          parts.push(`<div class="lbl3d-tag campus-bl ${isKey ? 'key' : ''} ${selCls}" data-lbl-node="${escapeHtml(b.nodeName)}" style="left:${pt.sx.toFixed(1)}px;top:${pt.sy.toFixed(1)}px;"><span>${escapeHtml(shortLbl)}</span></div>`);
         });
         if (state.floorPanelState?.nodeName && document.getElementById("floorSlicePanel")?.classList.contains("open")) {
           const sb = campusBldgs.find((b) => b.nodeName === state.floorPanelState.nodeName);
@@ -13270,7 +13641,7 @@
               const fpt = projectPoint(mvp, sb.max[0] + 0.08, (fr.min[1] + fr.max[1]) * 0.5, (sb.min[2] + sb.max[2]) * 0.5, w, h);
               if (!fpt || fpt.sx < 10 || fpt.sx > w - 40 || fpt.sy < 20 || fpt.sy > h - 30) return;
               const isAct = state.floorPanelState?.levelKey === fr.levelKey;
-              parts.push(`<div class="lbl3d-floor ${isAct ? 'active' : ''} ${fr.isPortal ? 'portal' : ''}" data-lbl-floor="${escapeHtml(fr.levelKey)}" data-lbl-bldg="${escapeHtml(sb.nodeName)}" style="left:${fpt.sx.toFixed(1)}px;top:${fpt.sy.toFixed(1)}px;">${escapeHtml(fr.levelKey)}${fr.isPortal ? ' 🌀' : ''}</div>`);
+              parts.push(`<div class="lbl3d-floor ${isAct ? 'active' : ''} ${fr.isPortal ? 'portal' : ''}" data-lbl-floor="${escapeHtml(fr.levelKey)}" data-lbl-bldg="${escapeHtml(sb.nodeName)}" style="left:${fpt.sx.toFixed(1)}px;top:${fpt.sy.toFixed(1)}px;">${escapeHtml(fr.levelKey)}${fr.isPortal ? ' ↘' : ''}</div>`);
             });
           }
         }
@@ -13294,7 +13665,8 @@
           if (!pt || pt.sx < 24 || pt.sx > w - 24 || pt.sy < 28 || pt.sy > h - 60) return;
           const stMeta = STATUS_BADGE_META[st.statusKey] || STATUS_BADGE_META.idle;
           const shortLbl = ts.shortName || b.shortName || dev?.displayName || b.name;
-          parts.push(`<div class="lbl3d-tag ${isSelected ? 'selected' : ''}" data-lbl-node="${escapeHtml(b.nodeName)}" style="left:${pt.sx.toFixed(1)}px;top:${pt.sy.toFixed(1)}px;"><span style="width:6px;height:6px;border-radius:50%;background:${stMeta.color};display:inline-block;"></span><span>${escapeHtml(shortLbl)}</span></div>`);
+          const p0 = Array.isArray(ts.params) && ts.params[0] ? `${ts.params[0].value || ""}${ts.params[0].unit || ""}` : "";
+          parts.push(`<div class="lbl3d-tag plant-eq ${isSelected ? 'selected' : ''}" data-lbl-node="${escapeHtml(b.nodeName)}" style="left:${pt.sx.toFixed(1)}px;top:${pt.sy.toFixed(1)}px;"><span class="eq-dot" style="background:${stMeta.color};"></span><span class="eq-nm">${escapeHtml(shortLbl)}</span>${(isSelected && p0) ? `<span class="eq-meta">${escapeHtml(p0)}</span>` : ''}</div>`);
         });
       }
       layer.innerHTML = parts.join("");
@@ -13459,47 +13831,60 @@
         const hbSt = hbldg.deviceId
           ? resolveDeviceVisualState(hbldg.deviceId, state.telemetry[hbldg.deviceId])
           : (hbldg.hmiRole === "heat_pump_units" ? resolveChillerUnitState(hbldg.hmiIndex || 0) : null);
-        const hbHex = hbSt?.isFault ? "#ef4444" : (hbSt && !hbSt.isRun ? "#94a3b8" : hbldg.hex);
+        const hbHex = hbSt?.isFault ? "#e05d61" : (hbSt && !hbSt.isRun ? "#94a3b8" : "#7dd3fc");
         const hbSub = hbSt?.isFault
           ? `⚠ 故障/报警 (${hbSt.faultCode || "FAULT"}) · 点击打开控台抽屉`
           : (hbSt ? `● 状态：${(STATUS_BADGE_META[hbSt.statusKey] || STATUS_BADGE_META.idle).label}${hbldg.modelSpec ? ` · ${hbldg.modelSpec}` : ""} · 点击查看详情` : hbldg.hint);
-        if (hbldg.isHitVolume) draw3dWireframeBox(ctx, mvp, w, h, hbldg.min, hbldg.max, hbHex, false);
-
-        const baseY = hbldg.min[1] + 0.012, pad = 0.045;
-        const cPts = [
-          [hbldg.min[0] - pad, baseY, hbldg.min[2] - pad],
-          [hbldg.max[0] + pad, baseY, hbldg.min[2] - pad],
-          [hbldg.max[0] + pad, baseY, hbldg.max[2] + pad],
-          [hbldg.min[0] - pad, baseY, hbldg.max[2] + pad],
-        ].map((p3) => projectPoint(mvp, p3[0], p3[1], p3[2], w, h));
-        if (cPts.every(Boolean)) {
-          ctx.save();
-          ctx.strokeStyle = hbHex; ctx.lineWidth = 2; ctx.shadowColor = hbHex; ctx.shadowBlur = 12;
-          ctx.setLineDash([7, 5]);
-          ctx.beginPath();
-          ctx.moveTo(cPts[0].sx, cPts[0].sy); ctx.lineTo(cPts[1].sx, cPts[1].sy);
-          ctx.lineTo(cPts[2].sx, cPts[2].sy); ctx.lineTo(cPts[3].sx, cPts[3].sy);
-          ctx.closePath(); ctx.stroke(); ctx.restore();
+        if (hbldg.isHitVolume) {
+          draw3dWireframeBox(ctx, mvp, w, h, hbldg.min, hbldg.max, hbHex, false);
+          const baseY = hbldg.min[1] + 0.012, pad = 0.045;
+          const cPts = [
+            [hbldg.min[0] - pad, baseY, hbldg.min[2] - pad],
+            [hbldg.max[0] + pad, baseY, hbldg.min[2] - pad],
+            [hbldg.max[0] + pad, baseY, hbldg.max[2] + pad],
+            [hbldg.min[0] - pad, baseY, hbldg.max[2] + pad],
+          ].map((p3) => projectPoint(mvp, p3[0], p3[1], p3[2], w, h));
+          if (cPts.every(Boolean)) {
+            ctx.save();
+            ctx.strokeStyle = hbHex; ctx.lineWidth = 1.6; ctx.shadowColor = hbHex; ctx.shadowBlur = 8;
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath();
+            ctx.moveTo(cPts[0].sx, cPts[0].sy); ctx.lineTo(cPts[1].sx, cPts[1].sy);
+            ctx.lineTo(cPts[2].sx, cPts[2].sy); ctx.lineTo(cPts[3].sx, cPts[3].sy);
+            ctx.closePath(); ctx.stroke(); ctx.restore();
+          }
         }
 
-        const rpt = projectPoint(mvp, (hbldg.min[0] + hbldg.max[0]) * 0.5, hbldg.max[1] + 0.14, (hbldg.min[2] + hbldg.max[2]) * 0.5, w, h);
+        // 150 `ui.hoverTip`: compact cursor-near frosted slate tip (zero neon shadowBlur, zero collision with 3D labels)
+        const hp = state.lastHoverPos;
+        const rpt = hp ? { sx: Math.min(w - 130, Math.max(130, hp.x)), sy: Math.max(66, hp.y - 16) } : projectPoint(mvp, (hbldg.min[0] + hbldg.max[0]) * 0.5, hbldg.max[1] + 0.14, (hbldg.min[2] + hbldg.max[2]) * 0.5, w, h);
         if (rpt) {
+          const isLightCv = document.documentElement.classList.contains("gt-light-canvas");
           ctx.save();
-          ctx.font = "700 13px -apple-system, sans-serif";
+          ctx.font = "600 12.5px -apple-system, sans-serif";
           const w1 = ctx.measureText(hbldg.name).width;
           ctx.font = "500 11px -apple-system, sans-serif";
           const w2 = ctx.measureText(hbSub).width;
-          const bw = Math.max(w1, w2) + 28, bh = 44;
-          const bx = rpt.sx - bw / 2, by = rpt.sy - bh - 10;
-          ctx.shadowColor = hbHex; ctx.shadowBlur = 18;
-          ctx.fillStyle = hbSt?.isFault ? "rgba(69, 10, 10, 0.95)" : "rgba(8, 17, 34, 0.94)"; ctx.strokeStyle = hbHex; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.stroke();
+          const bw = Math.max(w1, w2) + 24, bh = 40;
+          const bx = Math.min(w - bw - 10, Math.max(10, rpt.sx - bw / 2));
+          const by = Math.max(10, rpt.sy - bh - 8);
+          ctx.shadowColor = "rgba(0, 0, 0, 0.35)"; ctx.shadowBlur = 10;
+          ctx.fillStyle = hbSt?.isFault
+            ? "rgba(56, 16, 20, 0.92)"
+            : (isLightCv ? "rgba(255, 255, 255, 0.94)" : "rgba(11, 18, 29, 0.90)");
+          ctx.strokeStyle = hbSt?.isFault
+            ? "rgba(224, 93, 97, 0.55)"
+            : (isLightCv ? "rgba(100, 116, 139, 0.32)" : "rgba(148, 163, 184, 0.26)");
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
           ctx.shadowBlur = 0;
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.font = "700 13px -apple-system, sans-serif"; ctx.fillStyle = "#f8fafc";
-          ctx.fillText(hbldg.name, rpt.sx, by + 15);
-          ctx.font = "500 11px -apple-system, sans-serif"; ctx.fillStyle = hbHex;
-          ctx.fillText(hbSub, rpt.sx, by + 32);
+          ctx.font = "600 12.5px -apple-system, sans-serif";
+          ctx.fillStyle = isLightCv && !hbSt?.isFault ? "#0f172a" : "#e8f4ff";
+          ctx.fillText(hbldg.name, bx + bw / 2, by + 14);
+          ctx.font = "500 11px -apple-system, sans-serif";
+          ctx.fillStyle = hbSt?.isFault ? "#f09497" : (isLightCv ? "#475569" : "#9fb4c9");
+          ctx.fillText(hbSub, bx + bw / 2, by + 29);
           ctx.restore();
         }
       }
@@ -13541,9 +13926,10 @@
       const rect = hudCanvas.getBoundingClientRect();
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       if (mx < 0 || my < 0 || mx > rect.width || my > rect.height) {
-        state.hoveredProxyId = null; state.hoveredBuilding = null;
+        state.hoveredProxyId = null; state.hoveredBuilding = null; state.lastHoverPos = null;
         return;
       }
+      state.lastHoverPos = { x: mx, y: my };
       let hitProxy = null;
       for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
         const hb = state.hitBoxes[i];
@@ -15437,6 +15823,22 @@
     document.getElementById("btnToggleWidgetLib").onclick = toggleWidgetLibDrawer;
     document.getElementById("btnWidgetLibTab").onclick = toggleWidgetLibDrawer;
     document.getElementById("btnCloseWidgetLib").onclick = () => document.getElementById("widgetLibDrawer").classList.remove("open");
+    (function initTopMorePopover() {
+      const wrap = document.getElementById("topMoreWrap");
+      const btn = document.getElementById("btnTopMore");
+      const menu = document.getElementById("topMoreMenu");
+      if (!wrap || !btn || !menu) return;
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        menu.classList.toggle("open");
+      });
+      menu.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest("button")) menu.classList.remove("open");
+      });
+      document.addEventListener("click", (ev) => {
+        if (!wrap.contains(ev.target)) menu.classList.remove("open");
+      });
+    })();
     document.getElementById("wcLibSearch").oninput = () => renderWidgetLibraryDrawer();
     document.querySelectorAll("#wcLibFilterBar .lib-filter-btn").forEach((btn) => {
       btn.onclick = () => {

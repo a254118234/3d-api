@@ -109,7 +109,7 @@ def health_check() -> Dict[str, str]:
 
 @app.get("/", include_in_schema=False)
 def studio_root() -> FileResponse:
-    return FileResponse(STATIC_INDEX, headers={"Cache-Control": "no-cache"})
+    return FileResponse(STATIC_INDEX, headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
@@ -130,9 +130,9 @@ def studio_spa_fallback(full_path: str, customer_id: Optional[str] = None) -> Fi
 
     candidate = (STATIC_DIR / normalized).resolve()
     if candidate.is_file() and str(candidate).startswith(str(STATIC_DIR)):
-        return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
+        return FileResponse(candidate, headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
 
-    return FileResponse(STATIC_INDEX, headers={"Cache-Control": "no-cache"})
+    return FileResponse(STATIC_INDEX, headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
 
 
 if __name__ == "__main__":
