@@ -358,6 +358,213 @@
     }
     #sciFiPortalOverlay.active { display: flex; opacity: 1; }
     #sciFiPortalOverlay.fading { opacity: 0; pointer-events: none; }
+
+    /* 150-Aligned Unified Dual-Mode Loading & Reveal System (`#gtCampusLoader` & `#gtPlantLoader`) */
+    .viewport-wrap #leftGlassCol,
+    .viewport-wrap #rightGlassCol,
+    .viewport-wrap .vp-top-center,
+    .viewport-wrap #vpUtilTopRight,
+    .viewport-wrap .vp-bottom,
+    .viewport-wrap #labelLayer3d {
+      transition: opacity 0.48s ease;
+    }
+    .viewport-wrap.gt-hud-veiled #leftGlassCol,
+    .viewport-wrap.gt-hud-veiled #rightGlassCol,
+    .viewport-wrap.gt-hud-veiled .vp-top-center,
+    .viewport-wrap.gt-hud-veiled #vpUtilTopRight,
+    .viewport-wrap.gt-hud-veiled .vp-bottom,
+    .viewport-wrap.gt-hud-veiled #labelLayer3d {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    .gt-load-bar-track {
+      width: 100%;
+      height: 4px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 99px;
+      overflow: hidden;
+      position: relative;
+    }
+    .gt-load-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #22d3ee 0%, #2dd4bf 58%, #818cf8 100%);
+      box-shadow: 0 0 16px rgba(34, 211, 238, 0.8);
+      transition: width 0.14s ease-out;
+      position: relative;
+      overflow: hidden;
+    }
+    .gt-load-bar-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+      transform: translateX(-100%);
+      animation: gtBarShimmer 1.5s linear infinite;
+    }
+    @keyframes gtBarShimmer {
+      to { transform: translateX(100%); }
+    }
+    #gtCampusLoader {
+      position: absolute;
+      left: 50%;
+      bottom: 9vh;
+      transform: translateX(-50%);
+      width: min(360px, 80vw);
+      text-align: center;
+      z-index: 2520;
+      display: none;
+      opacity: 1;
+      pointer-events: none;
+      transition: opacity 0.55s ease;
+    }
+    #gtCampusLoader.active { display: block; opacity: 1; }
+    #gtCampusLoader.done { opacity: 0; }
+    #gtCampusLoadTitle {
+      font-size: 19px;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-indent: 0.2em;
+      color: #eaf7ff;
+      text-shadow: 0 0 26px rgba(34, 211, 238, 0.35);
+      margin-bottom: 16px;
+    }
+    .gt-campus-meta {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    #gtCampusLoadPct {
+      font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.1em;
+      color: #22d3ee;
+    }
+    #gtPlantLoader {
+      position: fixed;
+      inset: 0;
+      z-index: 2550;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(ellipse at 50% 42%, #0f1d2e 0%, #070b12 58%, #04070c 100%);
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+      overflow: hidden;
+    }
+    #gtPlantLoader.active { display: flex; }
+    #gtPlantLoader.fade-out { opacity: 0; visibility: hidden; pointer-events: none; }
+    #gtPlantLoader::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(34, 211, 238, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+      background-size: 46px 46px;
+      -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 18%, transparent 72%);
+      mask-image: radial-gradient(ellipse at 50% 45%, #000 18%, transparent 72%);
+      pointer-events: none;
+    }
+    .gt-load-halo {
+      position: absolute;
+      width: 560px;
+      height: 560px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(34, 211, 238, 0.14) 0%, rgba(129, 140, 248, 0.05) 38%, transparent 68%);
+      pointer-events: none;
+      animation: gtHaloPulse 3.6s ease-in-out infinite;
+    }
+    @keyframes gtHaloPulse {
+      0%, 100% { transform: scale(0.95); opacity: 0.72; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    .gt-load-inner {
+      position: relative;
+      text-align: center;
+      width: min(430px, 88vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .gt-load-logo {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      margin-bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gt-load-logo::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(34, 211, 238, 0.12) 70deg, #22d3ee 210deg, #818cf8 300deg, transparent 360deg);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+      mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+      animation: gtSpin 1.5s linear infinite;
+      filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.55));
+    }
+    .gt-load-logo::after {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      border: 1px solid rgba(34, 211, 238, 0.16);
+    }
+    @keyframes gtSpin { to { transform: rotate(360deg); } }
+    .gt-load-glyph {
+      font-size: 30px;
+      color: #22d3ee;
+      text-shadow: 0 0 20px rgba(34, 211, 238, 0.85);
+      line-height: 1;
+      animation: gtGlyphBreathe 2.4s ease-in-out infinite;
+    }
+    @keyframes gtGlyphBreathe {
+      0%, 100% { transform: scale(0.95); opacity: 0.82; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    #gtPlantLoadTitle {
+      font-size: 19px;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-indent: 0.2em;
+      color: #eaf7ff;
+      text-shadow: 0 0 26px rgba(34, 211, 238, 0.35);
+      margin-bottom: 6px;
+    }
+    #gtPlantLoadSub {
+      font-size: 9.5px;
+      letter-spacing: 0.34em;
+      text-indent: 0.34em;
+      color: rgba(34, 211, 238, 0.72);
+      margin-bottom: 28px;
+    }
+    .gt-plant-meta {
+      width: 100%;
+      margin-top: 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    #gtPlantLoadPct {
+      font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #22d3ee;
+    }
+    #gtPlantLoadTip {
+      margin-top: 26px;
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.72);
+      letter-spacing: 0.04em;
+    }
     .lib-filter-bar { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
     .lib-filter-btn { padding: 3px 8px; font-size: 11px; border-radius: 999px; background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
     .lib-filter-btn.active { background: rgba(2, 132, 199, 0.32); color: #7dd3fc; border-color: #38bdf8; }
@@ -2357,7 +2564,9 @@
               // 9: Campus Paving, Lawns, Sidewalks & Bike Lanes + Meter-Scale Rain Puddles + Night Campus Wash
               if (uIsGrass > 0.5) {
                 float gw = vnoise(rawPos.xz * 0.16 + vec2(uTime * (0.22 + uWindAmt * 0.75), 0.0));
-                albedo = uGrassColor * (0.86 + 0.26 * gw);
+                float gust = smoothstep(0.28, 0.88, uWindAmt);
+                float wWave = sin(dot(rawPos.xz, vec2(0.32, 0.21)) - uTime * (2.2 + uWindAmt * 3.0) + vnoise(rawPos.xz * 0.15) * 4.0);
+                albedo = uGrassColor * (0.86 + 0.26 * gw) * (1.0 + gust * (0.12 * wWave - 0.02));
               } else {
                 float pg = vnoise(rawPos.xz * 0.65);
                 albedo *= (0.94 + 0.12 * pg);
@@ -2706,7 +2915,18 @@
             }
 
             if (uFlash > 0.01) {
-              col += vec3(0.65, 0.78, 1.0) * uFlash * 0.28 * exp(-max(rd.y, 0.0) * 2.2);
+              col += vec3(0.68, 0.80, 1.0) * uFlash * 0.42 * exp(-max(rd.y, 0.0) * 1.9);
+              if (rd.y > -0.02 && rd.y < 0.58) {
+                float slotSeed = floor(uTime / 2.15);
+                float boltAz = (fract(sin(slotSeed * 73.1) * 43758.5) - 0.5) * 2.4;
+                float ang = atan(rd.x, -rd.z);
+                float jag = (fbm5(vec2(rd.y * 16.0, slotSeed * 3.7)) - 0.5) * 0.11
+                          + (fbm5(vec2(rd.y * 42.0, slotSeed * 9.1)) - 0.5) * 0.035;
+                float dBolt = abs(ang - boltAz - jag);
+                float trunk = exp(-dBolt * 260.0) * smoothstep(0.56, 0.36, rd.y) * smoothstep(-0.02, 0.03, rd.y);
+                float halo = exp(-dBolt * 32.0) * 0.35 * smoothstep(0.58, 0.25, rd.y);
+                col += vec3(0.82, 0.90, 1.0) * (trunk * 3.8 + halo) * uFlash;
+              }
             }
 
             float horzVeil = exp(-max(rd.y, 0.0) * mix(9.5, 2.2, uMurk));
@@ -2862,71 +3082,271 @@
         this.uStageShadowTint = gl.getUniformLocation(stageProg, "uShadowTint");
         this.uStageSingleGrid = gl.getUniformLocation(stageProg, "uSingleGrid");
 
-        // 4) Dual-Layer Wind-Slanted Precipitation Program (Rain Streaks / Snowflakes / Sandstorm Dust)
+        // 4) Hardware-Instanced Quad Precipitation Program (Ribbon Raindrops, Splash Rings, 6-Petal Snowflakes, Dust & Fog Banks)
         const precipVs = `#version 300 es
           precision highp float;
+          layout(location = 0) in vec2 aCorner;
+          layout(location = 1) in vec4 aSeed;
           uniform mat4 uVp;
           uniform vec3 uEye;
           uniform vec3 uCenter;
-          uniform vec2 uSpan;
+          uniform vec3 uLookDir;
+          uniform vec2 uViewport;
+          uniform float uDpr;
+          uniform float uProjScale;
+          uniform float uM2N;
+          uniform float uGroundY;
           uniform float uTime;
-          uniform float uMode; // 1.0 = rain, 2.0 = snow, 3.0 = dust
+          uniform float uMode; // 1.0=rain ribbon, 2.0=snow crystal, 3.0=dust, 3.4=mist bank, 4.0=ground splash
+          uniform float uIntensity;
+          uniform float uPassTier; // 0.0=lens+mid, 1.0=campus-wide
           uniform vec2 uWind;
+          out vec2 vUv;
           out float vAlpha;
-          float h1(float n) { return fract(sin(n * 127.1) * 43758.5453123); }
+          out float vSizePx;
+          out float vSpin;
+          out float vLife;
           void main() {
-            float pid = uMode < 1.5 ? float(gl_VertexID / 2) : float(gl_VertexID);
-            float endPt = uMode < 1.5 ? float(gl_VertexID % 2) : 0.0;
-            float spanXZ = max(uSpan.x, 4.0);
-            float spanY = max(uSpan.y, 3.0);
-            float fallSpd = uMode < 1.5 ? (7.2 + h1(pid + 3.1) * 3.0) : (uMode < 2.5 ? (1.05 + h1(pid + 3.1) * 0.65) : (0.35 + h1(pid + 3.1) * 0.35));
-            vec2 drift = uWind * uTime * (uMode > 2.5 ? 5.5 : 2.2);
-            float rx = (fract(h1(pid + 1.3) + drift.x / spanXZ) - 0.5) * spanXZ;
-            float rz = (fract(h1(pid + 7.9) + drift.y / spanXZ) - 0.5) * spanXZ;
-            float y = spanY * (0.5 - fract(h1(pid + 5.7) + uTime * fallSpd / spanY));
-            vec2 flutter = uMode > 1.5
-              ? vec2(sin(uTime * 1.7 + pid * 1.3), cos(uTime * 1.4 + pid * 0.9)) * (uMode < 2.5 ? 0.22 : 0.45)
-              : vec2(0.0);
-            float streakLen = 0.26 + 0.14 * h1(pid + 4.4);
-            vec3 streakVec = vec3(-uWind.x * 0.32, -streakLen, -uWind.y * 0.32) * endPt;
-            vec3 p = vec3(uCenter.x + rx + flutter.x, uCenter.y + y, uCenter.z + rz + flutter.y) + streakVec;
-            gl_Position = uVp * vec4(p, 1.0);
-            float camDist = length(p - uEye);
-            gl_PointSize = clamp((uMode > 2.5 ? 11.0 : 16.0) / max(camDist, 0.8), 1.8, 6.5);
-            float edgeFade = 1.0 - smoothstep(spanXZ * 0.36, spanXZ * 0.50, length(vec2(rx, rz)));
-            float nearFade = smoothstep(0.14, 0.52, camDist);
-            vAlpha = (0.32 + 0.46 * h1(pid + 9.2)) * edgeFade * nearFade;
+            vUv = aCorner;
+            vSizePx = 4.0;
+            vSpin = aSeed.w * 6.2831853 + uTime * (0.75 - 1.5 * fract(aSeed.x * 13.7));
+            vLife = 0.0;
+
+            float activeGate = fract(aSeed.w * 7.31 + aSeed.z * 0.53);
+            float activeLim = clamp(uIntensity * 1.06 + 0.05, 0.0, 1.0);
+            if (activeGate > activeLim) {
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              vAlpha = 0.0;
+              return;
+            }
+
+            float m2n = max(uM2N, 0.0005);
+            vec2 vpPx = max(uViewport, vec2(1.0));
+            bool isRain = uMode < 1.5;
+            bool isSplash = uMode > 3.8;
+
+            // Mode 4.0: Expanding raindrop splash rings on real y=0m wet campus surface
+            if (isSplash) {
+              float life = fract(uTime * (1.65 + 0.95 * aSeed.w) + aSeed.z);
+              vLife = life;
+              float R = 165.0 * m2n;
+              vec2 cenXZ = mix(uEye.xz, uCenter.xz, 0.66);
+              vec2 b0 = cenXZ - 0.5 * R;
+              vec2 wxz = b0 + mod(aSeed.xy * R - b0, R);
+              float splashRadM = (0.28 + life * 1.15) * mix(0.85, 1.30, uIntensity);
+              vec3 wp = vec3(wxz.x + aCorner.x * splashRadM * m2n, uGroundY + 0.06 * m2n, wxz.y + aCorner.y * splashRadM * m2n);
+              gl_Position = uVp * vec4(wp, 1.0);
+              vec2 q = abs(wxz - cenXZ) / (0.5 * R);
+              float edge = 1.0 - smoothstep(0.74, 1.0, max(q.x, q.y));
+              vAlpha = (1.0 - life) * smoothstep(0.0, 0.10, life) * edge * 0.38 * mix(0.65, 1.0, uIntensity);
+              return;
+            }
+
+            // World-space modulo 3-tier volume selection (gt-wx-soft-1: subtle lens foreground + mid focus + campus wide)
+            float lensRatio = isRain ? 0.16 : 0.32;
+            bool lensSub = (uPassTier < 0.5) && (fract(aSeed.z * 9.17 + aSeed.x * 3.11) < lensRatio);
+            float RM = uPassTier > 0.5 ? 380.0 : (lensSub ? 44.0 : 155.0);
+            float HM = uPassTier > 0.5 ? 92.0 : (lensSub ? 36.0 : 76.0);
+            float R = RM * m2n;
+            float H = HM * m2n;
+            vec3 lensCen = uEye + uLookDir * (22.0 * m2n);
+            vec2 boxCenXZ = uPassTier > 0.5
+              ? uCenter.xz
+              : (lensSub ? lensCen.xz : mix(uEye.xz, uCenter.xz, 0.58));
+            float boxY0 = lensSub ? max(uGroundY + 0.15 * m2n, lensCen.y - 0.5 * H) : uGroundY;
+
+            // gt-wx-soft-1: calm cinematic rain fall speed (11.5..16.5 m/s instead of frantic blur)
+            float fallM = isRain
+              ? ((11.5 + 4.2 * aSeed.w) * mix(0.85, 1.12, uIntensity))
+              : (uMode < 2.5
+                ? (1.35 + 0.95 * aSeed.w)
+                : (uMode < 3.2 ? (0.52 + 0.40 * aSeed.w) : (0.10 + 0.08 * aSeed.w)));
+            float windMul = isRain ? 2.8 : (uMode < 2.5 ? 2.5 : (uMode < 3.2 ? 11.5 : 2.0));
+            vec2 driftXZ = uWind * uTime * windMul * m2n;
+            vec2 b0 = boxCenXZ - 0.5 * R;
+            vec2 wxz = b0 + mod(aSeed.xy * R + driftXZ - b0, R);
+            float wy = boxY0 + (1.0 - fract(aSeed.z + (uTime * fallM * m2n) / H)) * H;
+
+            if (!isRain) {
+              float ph = aSeed.w * 25.0 + aSeed.x * 13.0;
+              float flutAmp = (uMode < 2.5 ? 0.95 : (uMode < 3.2 ? 1.45 : 2.8)) * m2n;
+              wxz += vec2(sin(uTime * 1.42 + ph), cos(uTime * 1.16 + ph * 1.3)) * flutAmp;
+            }
+
+            vec3 wp = vec3(wxz.x, wy, wxz.y);
+            float dM = distance(wp, uEye) / m2n;
+            vec2 q = abs(wxz - boxCenXZ) / (0.5 * R);
+            float edge = 1.0 - smoothstep(0.72, 1.0, max(q.x, q.y));
+            // Fade out within 4.5..13m of lens in rain so foreground streaks never blur or block buildings
+            float nearFade = isRain ? smoothstep(4.5, 13.5, dM) : smoothstep(1.8, 5.5, dM);
+            float farJoin = uPassTier > 0.5 ? smoothstep(26.0, 58.0, dM) : 1.0;
+
+            // Mode 1.0: Delicate translucent raindrop thread (150 gt-wx-soft-1: ~0.22..0.30 near, ~0.13..0.19 far)
+            if (isRain) {
+              float along = aCorner.y * 0.5 + 0.5;
+              float side = aCorner.x;
+              float lenM = mix(1.25, 2.55, uIntensity) * (uPassTier > 0.5 ? clamp(dM / 115.0, 1.0, 1.85) : 1.0);
+              vec3 velDir = normalize(vec3(uWind.x * 0.36, -1.0, uWind.y * 0.36));
+              vec3 pBotW = wp + velDir * (lenM * m2n);
+              vec4 cTop = uVp * vec4(wp, 1.0);
+              vec4 cBot = uVp * vec4(pBotW, 1.0);
+              if (cTop.w <= 0.04 || cBot.w <= 0.04) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                vAlpha = 0.0;
+                return;
+              }
+              vec2 sTop = (cTop.xy / cTop.w) * 0.5 * vpPx;
+              vec2 sBot = (cBot.xy / cBot.w) * 0.5 * vpPx;
+              vec2 sDelta = sBot - sTop;
+              float sLen = length(sDelta);
+              vec2 sDir = sLen > 0.001 ? (sDelta / sLen) : vec2(0.0, -1.0);
+              if (sLen < 7.5 * uDpr) {
+                sBot = sTop + sDir * (7.5 * uDpr);
+                cBot.xy = (sBot / (0.5 * vpPx)) * cBot.w;
+              }
+              vec2 sPerp = vec2(-sDir.y, sDir.x);
+              float halfWidthPx = clamp(mix(0.58, 0.92, uIntensity) * uDpr * mix(1.08, 0.72, clamp(dM / 240.0, 0.0, 1.0)), 0.55 * uDpr, 1.25 * uDpr);
+              vec4 cPos = mix(cTop, cBot, along);
+              cPos.xy += (sPerp * side * halfWidthPx / (0.5 * vpPx)) * cPos.w;
+              gl_Position = cPos;
+              float distAtten = uPassTier > 0.5 ? mix(1.0, 0.45, smoothstep(240.0, 620.0, dM)) : 1.0;
+              float baseRainOp = uPassTier > 0.5 ? (0.12 + 0.07 * aSeed.w) : (0.19 + 0.11 * aSeed.w);
+              vAlpha = baseRainOp * mix(0.72, 1.0, uIntensity) * edge * nearFade * farJoin * distAtten;
+              return;
+            }
+
+            // Modes 2.0 (Snow), 3.0 (Dust), 3.4 (Drifting Advection Fog/Mist Bank): Screen-facing billboard quad
+            vec4 cCen = uVp * vec4(wp, 1.0);
+            if (cCen.w <= 0.04) {
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              vAlpha = 0.0;
+              return;
+            }
+            float baseM = uMode < 2.5
+              ? ((0.22 + 0.20 * aSeed.w) * (uPassTier > 0.5 ? 1.55 : 1.0))
+              : (uMode < 3.2 ? (0.18 + 0.16 * aSeed.w) : (6.5 + 8.5 * aSeed.w));
+            float minHalfPx = (uMode < 2.5 ? 2.4 : (uMode < 3.2 ? 2.0 : 22.0)) * uDpr;
+            float maxHalfPx = (uMode < 2.5 ? 11.5 : (uMode < 3.2 ? 6.5 : 74.0)) * uDpr;
+            float halfPx = clamp(0.5 * (baseM * uProjScale) / max(dM, 2.2), minHalfPx, maxHalfPx);
+            vSizePx = halfPx * 2.0;
+            cCen.xy += (aCorner * halfPx / (0.5 * vpPx)) * cCen.w;
+            gl_Position = cCen;
+            float baseOp = uMode < 2.5
+              ? (0.82 + 0.18 * aSeed.w)
+              : (uMode < 3.2 ? (0.56 + 0.24 * aSeed.w) : (0.11 + 0.08 * aSeed.w) * clamp(uIntensity, 0.3, 1.0));
+            vAlpha = baseOp * edge * nearFade * farJoin;
           }`;
         const precipFs = `#version 300 es
           precision highp float;
+          in vec2 vUv;
           in float vAlpha;
+          in float vSizePx;
+          in float vSpin;
+          in float vLife;
           uniform vec3 uCol;
-          uniform float uIntensity;
           uniform float uMode;
+          uniform float uDpr;
           out vec4 outColor;
           void main() {
-            float a = vAlpha * clamp(uIntensity, 0.0, 1.0);
-            if (uMode > 1.5) {
-              vec2 d = gl_PointCoord - vec2(0.5);
-              a *= smoothstep(0.5, 0.10, length(d));
+            if (vAlpha < 0.006) discard;
+
+            // 1) Velocity-aligned raindrop ribbon with bright leading teardrop head & feathered tail
+            if (uMode < 1.5) {
+              float along = vUv.y * 0.5 + 0.5;
+              float core = smoothstep(1.0, 0.10, abs(vUv.x));
+              float longitudinal = smoothstep(0.0, 0.16, along) * mix(0.30, 1.0, along * along);
+              float headGlow = smoothstep(0.68, 1.0, along) * 0.36;
+              float a = vAlpha * core * (longitudinal + headGlow);
+              if (a < 0.01) discard;
+              vec3 col = mix(uCol, vec3(0.96, 0.99, 1.0), smoothstep(0.65, 1.0, along) * 0.62);
+              outColor = vec4(col, clamp(a, 0.0, 0.95));
+              return;
             }
-            if (a < 0.008) discard;
-            outColor = vec4(uCol, a);
+
+            float r = length(vUv);
+            if (r > 1.0) discard;
+
+            // 4) Expanding raindrop splash ripple ring on wet ground
+            if (uMode > 3.8) {
+              float ringR = 0.20 + vLife * 0.74;
+              float ring = smoothstep(0.22, 0.02, abs(r - ringR));
+              float crown = (1.0 - smoothstep(0.0, 0.28, r)) * (1.0 - smoothstep(0.0, 0.32, vLife));
+              float a = vAlpha * (ring * 0.92 + crown * 0.72);
+              if (a < 0.01) discard;
+              outColor = vec4(mix(uCol, vec3(0.95, 0.99, 1.0), 0.45), clamp(a, 0.0, 0.88));
+              return;
+            }
+
+            // 2) 6-petal crystalline snowflake + 150 cool-slate contrast rim
+            if (uMode < 2.5) {
+              float ang = atan(vUv.y, vUv.x) + vSpin;
+              float arm6 = pow(abs(cos(ang * 3.0)), 6.0);
+              float dendrite = pow(abs(cos(ang * 3.0 + 0.52)), 10.0) * smoothstep(0.24, 0.76, r);
+              float crystal = smoothstep(0.98, 0.18, r / mix(0.56, 1.0, max(arm6, dendrite * 0.68)));
+              float softCore = smoothstep(1.0, 0.12, r);
+              float crystalMix = smoothstep(6.0 * uDpr, 12.0 * uDpr, vSizePx);
+              float shape = mix(softCore, max(crystal, softCore * 0.55), crystalMix);
+              float a = vAlpha * shape;
+              if (a < 0.012) discard;
+              vec3 rimTint = uCol * vec3(0.54, 0.62, 0.76);
+              vec3 col = mix(uCol, rimTint, smoothstep(0.46, 0.92, r) * 0.68);
+              outColor = vec4(col, clamp(a, 0.0, 0.96));
+              return;
+            }
+
+            // 3.0 Dust motes & 3.4 Billowing advection fog/mist puffs
+            float puff = uMode > 3.2
+              ? pow(1.0 - r, 2.2) * (0.82 + 0.18 * sin(vUv.x * 3.5 + vSpin) * cos(vUv.y * 3.5 - vSpin))
+              : pow(1.0 - r, 1.75);
+            float a = vAlpha * puff;
+            if (a < 0.006) discard;
+            outColor = vec4(uCol, clamp(a, 0.0, 0.82));
           }`;
         const precipProg = gl.createProgram();
         gl.attachShader(precipProg, compile(gl.VERTEX_SHADER, precipVs));
         gl.attachShader(precipProg, compile(gl.FRAGMENT_SHADER, precipFs));
         gl.linkProgram(precipProg);
+        if (!gl.getProgramParameter(precipProg, gl.LINK_STATUS)) {
+          console.error("precipProg link failed:", gl.getProgramInfoLog(precipProg));
+        }
         this.precipProg = precipProg;
         this.uPrecipVp = gl.getUniformLocation(precipProg, "uVp");
         this.uPrecipEye = gl.getUniformLocation(precipProg, "uEye");
         this.uPrecipCenter = gl.getUniformLocation(precipProg, "uCenter");
-        this.uPrecipSpan = gl.getUniformLocation(precipProg, "uSpan");
+        this.uPrecipLookDir = gl.getUniformLocation(precipProg, "uLookDir");
+        this.uPrecipViewport = gl.getUniformLocation(precipProg, "uViewport");
+        this.uPrecipDpr = gl.getUniformLocation(precipProg, "uDpr");
+        this.uPrecipProjScale = gl.getUniformLocation(precipProg, "uProjScale");
+        this.uPrecipM2N = gl.getUniformLocation(precipProg, "uM2N");
+        this.uPrecipGroundY = gl.getUniformLocation(precipProg, "uGroundY");
         this.uPrecipTime = gl.getUniformLocation(precipProg, "uTime");
         this.uPrecipMode = gl.getUniformLocation(precipProg, "uMode");
         this.uPrecipCol = gl.getUniformLocation(precipProg, "uCol");
         this.uPrecipIntensity = gl.getUniformLocation(precipProg, "uIntensity");
+        this.uPrecipPassTier = gl.getUniformLocation(precipProg, "uPassTier");
         this.uPrecipWind = gl.getUniformLocation(precipProg, "uWind");
+
+        // Pre-allocate deterministic hardware-instanced VAO (16,000 particle seeds)
+        this.precipMaxInstances = 16000;
+        const precipSeeds = new Float32Array(this.precipMaxInstances * 4);
+        let pRng = 133791;
+        const nextPRng = () => { pRng = (pRng * 1664525 + 1013904223) >>> 0; return pRng / 4294967296; };
+        for (let i = 0; i < this.precipMaxInstances * 4; i++) precipSeeds[i] = nextPRng();
+        this.precipVao = gl.createVertexArray();
+        gl.bindVertexArray(this.precipVao);
+        this.precipCornerBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.precipCornerBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 0);
+        this.precipSeedBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.precipSeedBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, precipSeeds, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(1, 1);
+        gl.bindVertexArray(null);
 
         // 5) 3DGS Gaussian Splatting Program
         const splatVs = `#version 300 es
@@ -5277,44 +5697,136 @@
           drawCalls++;
         }
 
-        // Dual-Layer Wind-Slanted GPU Precipitation (Near Camera Box + Wide Campus Coverage Box, Ambient-Scaled Brightness)
-        const pRain = atm.rain || 0.0, pSnow = atm.snow || 0.0, pDust = atm.dust || 0.0;
-        if (this.precipProg && (pRain > 0.02 || pSnow > 0.02 || pDust > 0.05)) {
-          const pMode = pRain > 0.02 ? 1.0 : (pSnow > 0.02 ? 2.0 : 3.0);
-          const pInt = pRain > 0.02 ? pRain : (pSnow > 0.02 ? pSnow : pDust);
+        // Multi-Tier Hardware-Instanced Quad Precipitation & Atmospheric Particles (`drawArraysInstanced`)
+        const pRain = atm.rain || 0.0, pSnow = atm.snow || 0.0, pDust = atm.dust || 0.0, pHaze = atm.haze || 0.0, pMist = atm.mist || 0.0;
+        const pAerosol = Math.max(pDust, pMist * 0.92, pHaze * 0.65);
+        if (this.precipProg && this.precipVao && (pRain > 0.015 || pSnow > 0.015 || pAerosol > 0.03)) {
+          const ntP = entry.normTransform;
+          const m2n = ntP?.s || 0.031;
+          const surfaceNormY = (hasSurroundings && ntP) ? ((0.06 - ntP.cy) * ntP.s) : (groundY + 0.04);
+          const clientW = Math.max(1, this.canvas.clientWidth || w);
+          const curDpr = Math.max(1.0, Math.min(2.5, w / clientW));
+          const projScale = h * 0.5 * Math.abs(proj[5] || 2.747);
           const amb0 = atm.ambient0 ?? 0.55;
-          const litScale = Math.min(1.0, amb0 * 0.82 + sunIntensity * 0.08 + 0.12);
-          const baseCol = pMode < 1.5 ? [0.78, 0.86, 0.96] : (pMode < 2.5 ? [0.86, 0.90, 0.97] : [0.78, 0.62, 0.42]);
-          const pCol = baseCol.map((c) => c * litScale);
-          const nearCnt = state.renderTier === "low" ? 1400 : (state.renderTier === "mid" ? 3200 : 5600);
-          const farCnt = state.renderTier === "low" ? 1600 : (state.renderTier === "mid" ? 3800 : 7200);
+          const flashBoost = (atm.flash || 0.0) * 0.72;
+          const litFloor = Math.min(1.18, Math.max(0.62, amb0 * 0.78 + sunIntensity * 0.12 + 0.40) + flashBoost);
+          const lx = state.cam.tx - eyePos[0], ly = state.cam.ty - eyePos[1], lz = state.cam.tz - eyePos[2];
+          const lLen = Math.hypot(lx, ly, lz) || 1.0;
+          const lookDir = [lx / lLen, ly / lLen, lz / lLen];
+
+          const maxInst = this.precipMaxInstances || 16000;
+          const nearRainCnt = Math.min(maxInst, state.renderTier === "low" ? 1100 : (state.renderTier === "mid" ? 2100 : 3200));
+          const farRainCnt = Math.min(maxInst, state.renderTier === "low" ? 1800 : (state.renderTier === "mid" ? 3600 : 5600));
+          const splashCnt = Math.min(maxInst, state.renderTier === "low" ? 400 : (state.renderTier === "mid" ? 750 : 1200));
+          const nearSnowCnt = Math.min(maxInst, state.renderTier === "low" ? 2200 : (state.renderTier === "mid" ? 4400 : 6800));
+          const farSnowCnt = Math.min(maxInst, state.renderTier === "low" ? 2800 : (state.renderTier === "mid" ? 6000 : 9600));
+
           gl.useProgram(this.precipProg);
-          gl.bindVertexArray(this.skyVao);
+          gl.bindVertexArray(this.precipVao);
+          gl.disable(gl.CULL_FACE);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(false);
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          gl.depthMask(false);
           gl.uniformMatrix4fv(this.uPrecipVp, false, vp);
           gl.uniform3f(this.uPrecipEye, eyePos[0], eyePos[1], eyePos[2]);
+          gl.uniform3f(this.uPrecipCenter, state.cam.tx, surfaceNormY, state.cam.tz);
+          gl.uniform3f(this.uPrecipLookDir, lookDir[0], lookDir[1], lookDir[2]);
+          gl.uniform2f(this.uPrecipViewport, w, h);
+          gl.uniform1f(this.uPrecipDpr, curDpr);
+          gl.uniform1f(this.uPrecipProjScale, projScale);
+          gl.uniform1f(this.uPrecipM2N, m2n);
+          gl.uniform1f(this.uPrecipGroundY, surfaceNormY);
           gl.uniform1f(this.uPrecipTime, nowSec);
-          gl.uniform1f(this.uPrecipMode, pMode);
-          gl.uniform3fv(this.uPrecipCol, pCol);
-          gl.uniform1f(this.uPrecipIntensity, pInt);
           gl.uniform2f(this.uPrecipWind, windVec[0], windVec[1]);
 
-          // Pass 1: Dense Near-Camera Volume
-          gl.uniform3f(this.uPrecipCenter, (eyePos[0] + state.cam.tx) * 0.5, Math.max(groundY + 1.8, eyePos[1] * 0.6), (eyePos[2] + state.cam.tz) * 0.5);
-          gl.uniform2f(this.uPrecipSpan, 5.2, 4.6);
-          gl.drawArrays(pMode < 1.5 ? gl.LINES : gl.POINTS, 0, pMode < 1.5 ? nearCnt * 2 : nearCnt);
-          drawCalls++;
+          if (pRain > 0.015) {
+            const rainCol = [0.82 * litFloor, 0.90 * litFloor, Math.min(1.0, 1.0 * litFloor)];
+            gl.uniform1f(this.uPrecipMode, 1.0);
+            gl.uniform3fv(this.uPrecipCol, rainCol);
+            gl.uniform1f(this.uPrecipIntensity, pRain);
+            gl.uniform1f(this.uPrecipPassTier, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nearRainCnt);
+            drawCalls++;
+            gl.uniform1f(this.uPrecipPassTier, 1.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, farRainCnt);
+            drawCalls++;
 
-          // Pass 2: Wide Campus & Park Coverage Volume (`~650m` span)
-          gl.uniform3f(this.uPrecipCenter, state.cam.tx, groundY + 4.5, state.cam.tz);
-          gl.uniform2f(this.uPrecipSpan, 22.0, 10.5);
-          gl.drawArrays(pMode < 1.5 ? gl.LINES : gl.POINTS, 0, pMode < 1.5 ? farCnt * 2 : farCnt);
-          drawCalls++;
+            gl.uniform1f(this.uPrecipMode, 4.0);
+            gl.uniform1f(this.uPrecipPassTier, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, splashCnt);
+            drawCalls++;
+          }
+
+          if (pSnow > 0.015) {
+            const snowScale = Math.min(1.10, Math.max(0.72, litFloor));
+            const snowCol = [0.93 * snowScale, 0.96 * snowScale, Math.min(1.0, 1.0 * snowScale)];
+            gl.uniform1f(this.uPrecipMode, 2.0);
+            gl.uniform3fv(this.uPrecipCol, snowCol);
+            gl.uniform1f(this.uPrecipIntensity, pSnow);
+            gl.uniform1f(this.uPrecipPassTier, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nearSnowCnt);
+            drawCalls++;
+            gl.uniform1f(this.uPrecipPassTier, 1.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, farSnowCnt);
+            drawCalls++;
+          }
+
+          if (pAerosol > 0.03 && pRain <= 0.02 && pSnow <= 0.02) {
+            const isDust = pDust >= 0.12;
+            const aeroBase = isDust ? [0.88, 0.69, 0.44] : (pHaze >= 0.35 ? [0.78, 0.74, 0.64] : [0.90, 0.93, 0.97]);
+            const aeroCol = aeroBase.map((c) => c * Math.min(1.0, Math.max(0.55, litFloor * 0.90)));
+            const nearAeroCnt = Math.min(maxInst, isDust ? (state.renderTier === "low" ? 2600 : 6800) : (state.renderTier === "low" ? 500 : 1200));
+            const farAeroCnt = Math.min(maxInst, isDust ? (state.renderTier === "low" ? 3200 : 9000) : (state.renderTier === "low" ? 700 : 1600));
+            gl.uniform1f(this.uPrecipMode, isDust ? 3.0 : 3.4);
+            gl.uniform3fv(this.uPrecipCol, aeroCol);
+            gl.uniform1f(this.uPrecipIntensity, pAerosol);
+            gl.uniform1f(this.uPrecipPassTier, 0.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nearAeroCnt);
+            drawCalls++;
+            gl.uniform1f(this.uPrecipPassTier, 1.0);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, farAeroCnt);
+            drawCalls++;
+          }
 
           gl.depthMask(true);
           gl.disable(gl.BLEND);
+        }
+        if (!(this.loaderOverlayState && this.loaderOverlayState.active) && hasSurroundings && this.lineArtProg && this.activeLineArt && entry.normTransform) {
+          const selKey = state.floorPanelState?.nodeName || state._selectedNodeKey || null;
+          if (hoveredNodeName || selKey) {
+            const la = this.activeLineArt;
+            const useDirect = Boolean(la.sourceKey && String(la.sourceKey).endsWith(".json"));
+            const baseShift = this._mat4Identity();
+            baseShift[13] = entry.normTransform.minY || 0.0;
+            const lineMvp = mat4Mul(vp, useDirect ? entry.normTransform.normMat : mat4Mul(entry.normTransform.normMat, baseShift));
+            gl.useProgram(this.lineArtProg);
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthMask(false);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE);
+            gl.uniformMatrix4fv(this.uLineMvp, false, lineMvp);
+            gl.uniform2f(this.uLineCenter, la.center[0], la.center[1]);
+            gl.uniform1f(this.uLineGrid, 0.0);
+            gl.uniform1f(this.uLinePlan, 0.0);
+            gl.uniform1f(this.uLineRise, 1.0);
+            gl.uniform1f(this.uLineRiseDur, la.riseDur || 0.175);
+            gl.uniform1f(this.uLineKey, 0.85);
+            gl.uniform1f(this.uLineTime, nowSec);
+            gl.uniform1f(this.uLineOnlyKey, 0.0);
+            gl.bindVertexArray(la.vao);
+            for (const r of la.bldgRanges || []) {
+              const isSel = selKey && (r.name === selKey || r.id === selKey);
+              const isHov = hoveredNodeName && (r.name === hoveredNodeName || r.id === hoveredNodeName);
+              if (!isSel && !isHov) continue;
+              gl.uniform1f(this.uLineFade, isSel ? 0.58 : 0.36);
+              gl.drawArrays(gl.LINES, r.v0, r.v1 - r.v0);
+              drawCalls++;
+            }
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          }
         }
         if (this.loaderOverlayState && this.loaderOverlayState.active) {
           drawCalls += this._renderLoaderVeilAndLines(vp, nowSec);
@@ -6590,9 +7102,38 @@
       const sol = _computeSolarAnglesAtMinutes(targetMin, lat, lon, doy);
       const el = sol.elDeg;
 
+      const CANONICAL_WX = {
+        clear:         { id: "clear", label: "晴", cloud: 0.08, cloudType: "cumulus", visKm: 25, sunMul: 1.0, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0, dust: 0, wind: 0.15, lightning: 0, sat: 1.0 },
+        few_clouds:    { id: "few_clouds", label: "少云", cloud: 0.25, cloudType: "cumulus", visKm: 25, sunMul: 0.96, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0, dust: 0, wind: 0.18, lightning: 0, sat: 1.0 },
+        partly_cloudy: { id: "partly_cloudy", label: "多云", cloud: 0.55, cloudType: "cumulus", visKm: 20, sunMul: 0.85, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0, dust: 0, wind: 0.22, lightning: 0, sat: 0.96 },
+        overcast:      { id: "overcast", label: "阴", cloud: 0.95, cloudType: "stratus", visKm: 12, sunMul: 0.22, rain: 0, snow: 0, wet: 0.05, snowCover: 0, haze: 0, dust: 0, wind: 0.22, lightning: 0, sat: 0.75 },
+        mist:          { id: "mist", label: "轻雾", cloud: 0.62, cloudType: "stratus", visKm: 2.2, sunMul: 0.52, rain: 0, snow: 0, wet: 0.20, snowCover: 0, haze: 0.10, dust: 0, wind: 0.12, lightning: 0, sat: 0.75 },
+        dense_fog:     { id: "dense_fog", label: "浓雾", cloud: 0.90, cloudType: "stratus", visKm: 0.36, sunMul: 0.18, rain: 0, snow: 0, wet: 0.35, snowCover: 0, haze: 0.16, dust: 0, wind: 0.10, lightning: 0, sat: 0.46 },
+        haze:          { id: "haze", label: "霾", cloud: 0.55, cloudType: "stratus", visKm: 1.6, sunMul: 0.38, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0.82, dust: 0.18, wind: 0.18, lightning: 0, sat: 0.56 },
+        dust:          { id: "dust", label: "浮尘", cloud: 0.52, cloudType: "stratus", visKm: 1.2, sunMul: 0.32, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0.22, dust: 0.88, wind: 0.82, lightning: 0, sat: 0.58 },
+        light_rain:    { id: "light_rain", label: "小雨", cloud: 0.95, cloudType: "stratus", visKm: 6.5, sunMul: 0.15, rain: 0.42, snow: 0, wet: 0.76, snowCover: 0, haze: 0, dust: 0, wind: 0.28, lightning: 0, sat: 0.65 },
+        heavy_rain:    { id: "heavy_rain", label: "大雨", cloud: 1.0, cloudType: "storm", visKm: 2.4, sunMul: 0.07, rain: 0.90, snow: 0, wet: 1.0, snowCover: 0, haze: 0, dust: 0, wind: 0.52, lightning: 0, sat: 0.54 },
+        thunderstorm:  { id: "thunderstorm", label: "雷阵雨", cloud: 1.0, cloudType: "storm", visKm: 2.2, sunMul: 0.06, rain: 0.96, snow: 0, wet: 1.0, snowCover: 0, haze: 0, dust: 0, wind: 0.76, lightning: 1.0, sat: 0.52 },
+        light_snow:    { id: "light_snow", label: "小雪", cloud: 0.95, cloudType: "stratus", visKm: 5.2, sunMul: 0.18, rain: 0, snow: 0.46, wet: 0.15, snowCover: 0.58, haze: 0, dust: 0, wind: 0.24, lightning: 0, sat: 0.60 },
+        heavy_snow:    { id: "heavy_snow", label: "大雪", cloud: 1.0, cloudType: "stratus", visKm: 1.3, sunMul: 0.08, rain: 0, snow: 0.94, wet: 0.20, snowCover: 0.96, haze: 0, dust: 0, wind: 0.48, lightning: 0, sat: 0.50 },
+      };
       const presets = gw.presets || [];
       const wxId = state.manualWeatherId || gw.weather?.id || "clear";
-      const wxRaw = presets.find((p) => p.id === wxId) || { id: "clear", label: "晴", cloud: 0.08, cloudType: "cumulus", visKm: 25, sunMul: 1.0, rain: 0, snow: 0, wet: 0, snowCover: 0, haze: 0, dust: 0, wind: 0.15, lightning: 0, sat: 1.0 };
+      const apiWx = presets.find((p) => p.id === wxId || p.label === wxId) || {};
+      const canonWx = CANONICAL_WX[wxId] || Object.values(CANONICAL_WX).find((c) => c.label === apiWx.label || c.label === wxId) || CANONICAL_WX.clear;
+      const wxRaw = {
+        ...canonWx,
+        ...apiWx,
+        visKm: apiWx.visKm !== undefined ? Math.min(Number(apiWx.visKm), Number(canonWx.visKm)) : canonWx.visKm,
+        rain: Math.max(Number(apiWx.rain || 0), Number(canonWx.rain || 0)),
+        snow: Math.max(Number(apiWx.snow || 0), Number(canonWx.snow || 0)),
+        dust: Math.max(Number(apiWx.dust || 0), Number(canonWx.dust || 0)),
+        haze: Math.max(Number(apiWx.haze || 0), Number(canonWx.haze || 0)),
+        wet: Math.max(Number(apiWx.wet || 0), Number(canonWx.wet || 0)),
+        snowCover: Math.max(Number(apiWx.snowCover || 0), Number(canonWx.snowCover || 0)),
+        lightning: Math.max(Number(apiWx.lightning || 0), Number(canonWx.lightning || 0)),
+        wind: Math.max(Number(apiWx.wind || 0), Number(canonWx.wind || 0)),
+      };
       const wCloud = Number(wxRaw.cloud ?? 0.08);
       const wType = String(wxRaw.cloudType || (wCloud > 0.85 ? "stratus" : "cumulus"));
       const wVis = Number(wxRaw.visKm ?? (wxRaw.fog ? Math.max(0.4, 15 * (1 - Number(wxRaw.fog))) : 25));
@@ -6651,9 +7192,15 @@
       const windowLit = clamp(Math.max(1.0 - sstep(-3, 6, el), overcast * 0.35 * day + wHaze * 0.2)) * deep;
 
       const badWx = clamp(1.0 - wSun, 0, 1);
-      const fogBase = 0.00022, fogMax = 0.00145, fogK = 0.52;
+      const isPrecipWx = (wRain > 0.02 || wSnow > 0.02);
+      // 150 `gt-wx-soft-1`: keep campus buildings crisp during rain/thunderstorm/snow (`fogMax=0.00125, bldFog=0.42, sunMin=0.40`),
+      // reserving heavy fog (`0.0048`) strictly for dedicated Fog / Haze / Dust presets!
+      const fogBase = 0.00022;
+      const fogMax = isPrecipWx ? 0.00125 : 0.0048;
+      const fogK = isPrecipWx ? 0.45 : (wVis <= 3.5 ? 0.86 : 0.58);
       const fogDensityMeter = fogDensityRaw <= fogBase ? fogDensityRaw : Math.min(fogMax, fogBase + (fogDensityRaw - fogBase) * fogK);
-      const sunFloor = day * 0.40 * lerp(1.6, 3.6, sstep(2, 40, el)) * (1 - wHaze * 0.3) * (1 - wDust * 0.4);
+      const bldFog = isPrecipWx ? 0.42 : (wVis <= 0.8 ? 0.72 : (wVis <= 3.2 ? 0.60 : 0.52));
+      const sunFloor = day * (isPrecipWx ? 0.42 : (wVis <= 1.0 ? 0.22 : 0.38)) * lerp(1.6, 3.6, sstep(2, 40, el)) * (1 - wHaze * 0.32) * (1 - wDust * 0.40);
       const sunIntensity = Math.max(rawSunI, sunFloor) * sunVis;
       const moonIntensity = night * 0.38 * (1 - overcast * 0.78);
       const ambient0 = lerp(0.06, 0.90, day) * lerp(1.0, 1.15, overcast) + night * 0.05 + badWx * day * 0.15;
@@ -6661,7 +7208,7 @@
       const exposure = lerp(1.35, 0.84, day) * lerp(1.0, 1.24, overcast * day) * (1.0 + 0.22 * night);
       const rawSat = wSat * lerp(1.0, 0.86, night);
       const saturation = 1.0 - (1.0 - rawSat) * 0.55;
-      const fogMurk = clamp((3.0 - Math.log10(1.98 / Math.max(1e-5, fogDensityMeter))) * 0.6 + wHaze * 0.72 + wDust * 0.82, 0, 1);
+      const fogMurk = clamp((3.0 - Math.log10(1.98 / Math.max(1e-5, fogDensityMeter))) * 0.68 + wHaze * 0.78 + wDust * 0.88, 0, 1);
       const grassSeason = (doy < 75 || doy > 325) ? [0.36, 0.44, 0.25] : (doy > 275 ? [0.44, 0.46, 0.22] : [0.27, 0.48, 0.20]);
       const wWarm = clamp((5200 - K) / 3000, 0, 1);
       const foliageColor = [0.20 * (1 - 0.38 * wWarm), 0.55 * (1 + 0.16 * wWarm), 0.19 * (1 + 0.95 * wWarm)];
@@ -6674,11 +7221,11 @@
 
       let flashVal = 0.0;
       if (wLight > 0.01) {
-        const slot = Math.floor(simSec / 2.7);
+        const slot = Math.floor(simSec / 2.15);
         const h = Math.abs(Math.sin(slot * 91.7) * 43758.5) % 1;
-        if (h <= wLight * 0.42) {
-          const k = simSec - slot * 2.7 - h * 1.5;
-          if (k >= 0) flashVal = Math.exp(-k * 18.0) + (k > 0.12 ? 0.65 * Math.exp(-(k - 0.12) * 22.0) : 0.0);
+        if (h <= wLight * 0.68) {
+          const k = simSec - slot * 2.15 - h * 0.95;
+          if (k >= 0) flashVal = Math.exp(-k * 14.0) + (k > 0.11 ? 0.78 * Math.exp(-(k - 0.11) * 18.0) : 0.0);
         }
       }
 
@@ -6718,9 +7265,9 @@
         fogColor,
         fogDensityMeter,
         fogDensity: fogDensityMeter,
-        bldFog: 0.55,
+        bldFog,
         wetness: wWet * 0.85,
-        snowCover: wSnowCov * 0.82,
+        snowCover: wSnowCov * 0.85,
         windowLit,
         streetLights,
         nightLit: streetLights,
@@ -6730,16 +7277,19 @@
         skyRefl,
         wind: wWind,
         windVec: [Math.cos((300 * Math.PI) / 180) * (0.3 + wWind * 1.3), Math.sin((300 * Math.PI) / 180) * (0.3 + wWind * 1.3)],
-        rain: wRain * 0.78,
-        snow: wSnow * 0.78,
+        rain: wRain * 0.72,
+        snow: wSnow * 0.76,
         dust: wDust,
+        haze: wHaze,
+        mist: wVis <= 3.5 && wRain < 0.02 && wSnow < 0.02 && wDust < 0.12 ? clamp((4.2 - wVis) / 3.6, 0.34, 0.96) : 0.0,
         flash: flashVal,
       };
 
-      if (!_geoSmoothAtm || instantSnap) {
+      if (!_geoSmoothAtm || instantSnap || state._snapGeoAtmOnce) {
+        state._snapGeoAtmOnce = false;
         _geoSmoothAtm = targetAtm;
       } else {
-        const alpha = 1.0 - Math.exp(-dtSec / 0.42);
+        const alpha = 1.0 - Math.exp(-dtSec / 0.26);
         const blendArr = (a, b) => a.map((v, i) => v + (b[i] - v) * alpha);
         const norm3 = (v) => { const L = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / L, v[1] / L, v[2] / L]; };
         _geoSmoothAtm = {
@@ -6770,6 +7320,7 @@
           fogColor: blendArr(_geoSmoothAtm.fogColor, targetAtm.fogColor),
           fogDensityMeter: lerp(_geoSmoothAtm.fogDensityMeter, targetAtm.fogDensityMeter, alpha),
           fogDensity: lerp(_geoSmoothAtm.fogDensity, targetAtm.fogDensity, alpha),
+          bldFog: lerp(_geoSmoothAtm.bldFog ?? 0.55, targetAtm.bldFog, alpha),
           wetness: lerp(_geoSmoothAtm.wetness, targetAtm.wetness, alpha),
           snowCover: lerp(_geoSmoothAtm.snowCover, targetAtm.snowCover, alpha),
           windowLit: lerp(_geoSmoothAtm.windowLit, targetAtm.windowLit, alpha),
@@ -6780,6 +7331,8 @@
           rain: lerp(_geoSmoothAtm.rain, targetAtm.rain, alpha),
           snow: lerp(_geoSmoothAtm.snow, targetAtm.snow, alpha),
           dust: lerp(_geoSmoothAtm.dust, targetAtm.dust, alpha),
+          haze: lerp(_geoSmoothAtm.haze || 0, targetAtm.haze, alpha),
+          mist: lerp(_geoSmoothAtm.mist || 0, targetAtm.mist, alpha),
           flash: targetAtm.flash,
         };
       }
@@ -6854,8 +7407,8 @@
           btn.textContent = `${curIcon} ${city} · ${curAtm?.period || '白天'} ${formatMinutesHHMM(state.manualSolarMinutes)} · ${curAtm?.wx?.label || '晴'}${tempTxt} ▾`;
         };
       }
-      menu.querySelectorAll("[data-geo-period]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualSolarMinutes = null; state.manualGeoPeriod = b.dataset.geoPeriod === "__auto__" ? null : b.dataset.geoPeriod; renderGeoWeatherControl(); }; });
-      menu.querySelectorAll("[data-wx-id]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualWeatherId = b.dataset.wxId === "__auto__" ? null : b.dataset.wxId; renderGeoWeatherControl(); }; });
+      menu.querySelectorAll("[data-geo-period]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualSolarMinutes = null; state.manualGeoPeriod = b.dataset.geoPeriod === "__auto__" ? null : b.dataset.geoPeriod; state._snapGeoAtmOnce = true; renderGeoWeatherControl(); }; });
+      menu.querySelectorAll("[data-wx-id]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.manualWeatherId = b.dataset.wxId === "__auto__" ? null : b.dataset.wxId; state._snapGeoAtmOnce = true; renderGeoWeatherControl(); }; });
       menu.querySelectorAll("[data-glow-lvl]").forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); state.boundaryGlowLevel = b.dataset.glowLvl || "strong"; renderGeoWeatherControl(); }; });
     }
 

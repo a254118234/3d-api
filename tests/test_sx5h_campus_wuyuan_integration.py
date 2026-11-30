@@ -106,6 +106,14 @@ def test_zero_foreign_silos_and_unified_l0_engine_purity(client: TestClient):
         "industrial-light",
         "vViewNormZ",
         "precipProg",
+        "veilProg",
+        "lineArtProg",
+        "gtCampusLoader",
+        "gtPlantLoader",
+        "_fetchBufferWithProgress",
+        "uploadCampusLineArtData",
+        "playCampusBuildingHandoff",
+        "stepGt150LoaderChoreography",
     ):
         assert required_l0_token in html, f"Missing unified L0 capability in index.html: {required_l0_token}"
 
@@ -130,6 +138,16 @@ def test_declarative_l2_hospital_campus_and_basement_contracts(client: TestClien
 
     campus_env = hosp_scene["campusEnv"]
     assert campus_env["geoSkyEnabled"] is True
+    loader_spec = campus_env["loaderSpec"]
+    assert loader_spec["style"] == "campus-lineart"
+    assert loader_spec["linesUrl"] == "/models/sx5h_campus_lines.json"
+    assert len(loader_spec["bounds3d"]) == 6
+    lines_resp = client.get(loader_spec["linesUrl"])
+    assert lines_resp.status_code == 200
+    lines_json = lines_resp.json()
+    assert len(lines_json["buildings"]) == 20
+    assert len(lines_json["site"]["roads"]) >= 3000
+
     roof = campus_env["roofPlant"]
     assert roof["building"] == "B10"
     assert len(roof["modules"]) == 7
