@@ -112,13 +112,31 @@ def verify_frontend_js_and_redlines() -> None:
         if token not in html:
             _fail(f"index.html missing core 3D feature token: {token}")
 
-    # 3. Validate inline <script> syntax with macOS JavaScriptCore (jsc) if present
+    # 3. Validate inline <script> syntax & Zero-Project-Hardcoding purity with macOS JavaScriptCore (jsc)
     jsc_bin = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
     scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", html, flags=re.IGNORECASE)
     if not scripts:
         _fail("No inline <script> found in index.html")
+    combined = "\n;\n".join(scripts)
+    for forbidden_l0_literal in (
+        "shanxi_5th_hospital",
+        "tianjiao.glb",
+        "sx5h_real_campus",
+        "sx5h_basement_plant",
+        "sx5h_campus_lines",
+        "GT150_PIPE_HEX_BY_BASE",
+        "900冷吨",
+        "低氮真空锅炉",
+        "300KW",
+        "vec2(109.06",
+        "37.8081",
+        "112.5618",
+        "dev-sx5h-",
+        "inst-sx5h-basement",
+    ):
+        if forbidden_l0_literal in combined:
+            _fail(f"L0 index.html <script> leaked project-specific hardcoding: '{forbidden_l0_literal}'")
     if jsc_bin.is_file():
-        combined = "\n;\n".join(scripts)
         wrapped = f"function __syntax_check__() {{\n{combined}\n}}\nprint('JSC_SYNTAX_OK');\n"
         with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
             tf.write(wrapped)
@@ -129,7 +147,7 @@ def verify_frontend_js_and_redlines() -> None:
                 _fail(f"index.html JavaScript syntax error:\n{proc.stdout}\n{proc.stderr}")
         finally:
             tmp_js.unlink(missing_ok=True)
-    print("  [OK] index.html WebGL2 engine tokens, Visual Node Binder, Zero-Audio rule & JSC syntax verified")
+    print("  [OK] index.html WebGL2 engine tokens, L0 Zero-Hardcoding purity, Zero-Audio rule & JSC syntax verified")
 
 
 def verify_db_and_api_boundaries() -> None:
