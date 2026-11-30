@@ -102,7 +102,17 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
         "actor": "customer@126.com",
-        "display_name": "山西省第五人民医院客户 (customer@126.com)",
+        "display_name": "天骄科技园客户 (customer@126.com)",
+    },
+    "customer2@126.com": {
+        "user_id": "user-cust-sx5h",
+        "password": "12345678",
+        "alt_passwords": ["123456"],
+        "role": UserRole.CUSTOMER_USER,
+        "tenant_id": "tenant-001",
+        "customer_id": "customer-002",
+        "actor": "customer2@126.com",
+        "display_name": "山西省第五人民医院客户 (customer2@126.com)",
     },
     "zh": {
         "user_id": "user-tenant-zh",
@@ -122,7 +132,17 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
         "actor": "kh@client.local",
-        "display_name": "智慧医院后勤客户 (kh)",
+        "display_name": "天骄科技园运维客户 (kh)",
+    },
+    "kh2": {
+        "user_id": "user-cust-kh2",
+        "password": "123456",
+        "alt_passwords": ["12345678"],
+        "role": UserRole.CUSTOMER_USER,
+        "tenant_id": "tenant-001",
+        "customer_id": "customer-002",
+        "actor": "kh2@sx5h.local",
+        "display_name": "山西省第五人民医院后勤客户 (kh2)",
     },
     "tenant": {
         "user_id": "user-tenant-admin",
@@ -152,7 +172,17 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-001",
         "actor": "customer-001@client.local",
-        "display_name": "智慧医院后勤客户",
+        "display_name": "天骄科技园运维客户",
+    },
+    "customer2": {
+        "user_id": "user-cust-002",
+        "password": "123456",
+        "alt_passwords": ["12345678"],
+        "role": UserRole.CUSTOMER_USER,
+        "tenant_id": "tenant-001",
+        "customer_id": "customer-002",
+        "actor": "customer-002@sx5h.local",
+        "display_name": "山西省第五人民医院后勤客户",
     },
 }
 
@@ -1237,7 +1267,31 @@ async def _execute_tb_device_rpc(
     elif method == "setSystemPower":
         run_flag = bool(params.get("running", params.get("power", True)))
         energy_simulator.set_device_running(device_id, run_flag)
+        if run_flag:
+            ts = now_ms()
+            with get_conn() as conn:
+                conn.execute(
+                    """
+                    UPDATE alarm SET status = 'CLEARED_ACK', clear_ts = ?, ack_ts = CASE WHEN ack_ts = 0 THEN ? ELSE ack_ts END
+                    WHERE originator_id = ? AND status IN ('ACTIVE_UNACK', 'ACTIVE_ACK')
+                    """,
+                    (ts, ts, device_id),
+                )
         modbus_reg = "40051"
+    elif method in ("setRuntimeState", "setDeviceStatus"):
+        target_status = str(params.get("state") or params.get("status") or params.get("value") or "running").strip().lower()
+        energy_simulator.set_runtime_status(device_id, target_status)
+        modbus_reg = "40051"
+        if target_status in ("running", "standby", "idle", "maint"):
+            ts = now_ms()
+            with get_conn() as conn:
+                conn.execute(
+                    """
+                    UPDATE alarm SET status = 'CLEARED_ACK', clear_ts = ?, ack_ts = CASE WHEN ack_ts = 0 THEN ? ELSE ack_ts END
+                    WHERE originator_id = ? AND status IN ('ACTIVE_UNACK', 'ACTIVE_ACK')
+                    """,
+                    (ts, ts, device_id),
+                )
     elif method in ("setMode", "setSystemMode"):
         # Manual §17 Modbus 40052: Mode switch allowed when 30001 in {0, 1, 4, 6, 7, 8, 9}
         modbus_reg = "40052"
@@ -1254,7 +1308,7 @@ async def _execute_tb_device_rpc(
             raise HTTPException(status_code=400, detail="Modbus 40052 模式仅允许 0(制冷) 或 1(制热)")
         energy_simulator.set_chiller_mode(device_id, target_mode)
     elif method in ("setSetpoint", "setWaterSetpoint", "setCoolSetpoint", "setCoolingSetpoint", "setHeatSetpoint", "setHeatingSetpoint"):
-        sp_val = float(params.get("setpoint_c", params.get("value", 7.0)))
+        sp_val = float(params.get("setpoint_c", params.get("setpoint", params.get("value", 7.0))))
         if method in ("setHeatSetpoint", "setHeatingSetpoint"):
             cur_mode = 1
         elif method in ("setCoolSetpoint", "setCoolingSetpoint"):

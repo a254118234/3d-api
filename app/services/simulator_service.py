@@ -139,38 +139,128 @@ class EnergySimulator:
         }
         self._forced_alarms: Dict[str, Optional[bool]] = {}
         self._forced_alarm_codes: Dict[str, str] = {}
-        self._device_running: Dict[str, bool] = {"dev-chiller-009": False}
-        self._chiller_mode: Dict[str, int] = {}
-        self._chiller_setpoint: Dict[str, float] = {}
+        self._device_running: Dict[str, bool] = {
+            "dev-chiller-009": False,
+            "dev-sx5h-mod-005": False,
+            "dev-sx5h-mod-007": False,
+            "dev-sx5h-boiler-002": False,
+            "dev-sx5h-mpp-002": False,
+            "dev-sx5h-bp-003": False,
+        }
+        self._runtime_status: Dict[str, str] = {
+            "dev-chiller-009": "standby",
+            "dev-sx5h-mod-005": "standby",
+            "dev-sx5h-mod-007": "idle",
+            "dev-sx5h-boiler-002": "standby",
+            "dev-sx5h-mpp-002": "standby",
+            "dev-sx5h-bp-003": "standby",
+        }
+        self._chiller_mode: Dict[str, int] = {
+            "dev-sx5h-boiler-001": 1,
+            "dev-sx5h-boiler-002": 1,
+        }
+        self._chiller_setpoint: Dict[str, float] = {
+            "dev-sx5h-boiler-001": 55.0,
+            "dev-sx5h-boiler-002": 55.0,
+        }
         self._running: bool = False
 
     def set_forced_alarm(self, entity_id: str, active: Optional[bool], code: Optional[str] = None) -> None:
         if active is None:
             self._forced_alarms.pop(entity_id, None)
             self._forced_alarm_codes.pop(entity_id, None)
+            if self._runtime_status.get(entity_id) in ("fault", "alarm"):
+                self._runtime_status[entity_id] = "running" if self.is_device_running(entity_id) else "idle"
         else:
             self._forced_alarms[entity_id] = active
             if not active:
                 self._forced_alarm_codes.pop(entity_id, None)
+                if self._runtime_status.get(entity_id) in ("fault", "alarm"):
+                    self._runtime_status[entity_id] = "running" if self.is_device_running(entity_id) else "idle"
             else:
                 if code:
                     self._forced_alarm_codes[entity_id] = code
                 if (code or "SW754") != "WP804":
                     self._device_running[entity_id] = False
+                    self._runtime_status[entity_id] = "fault"
+                else:
+                    self._runtime_status[entity_id] = "alarm"
+
+    def set_runtime_status(self, entity_id: str, status: str) -> None:
+        """Set 6-state runtime status: idle | running | fault | alarm | maint | standby."""
+        norm = str(status or "running").strip().lower()
+        alias = {
+            "stop": "idle",
+            "stopped": "idle",
+            "off": "idle",
+            "on": "running",
+            "normal": "running",
+            "error": "fault",
+            "warn": "alarm",
+            "warning": "alarm",
+            "maintenance": "maint",
+            "ready": "standby",
+        }
+        st = alias.get(norm, norm)
+        if st not in ("idle", "running", "fault", "alarm", "maint", "standby"):
+            st = "running"
+        self._runtime_status[entity_id] = st
+        if st == "running":
+            self._device_running[entity_id] = True
+            self._forced_alarms[entity_id] = False
+            self._forced_alarm_codes.pop(entity_id, None)
+        elif st == "alarm":
+            self._device_running[entity_id] = True
+            self._forced_alarms[entity_id] = True
+            self._forced_alarm_codes[entity_id] = "WP804"
+        elif st == "fault":
+            self._device_running[entity_id] = False
+            self._forced_alarms[entity_id] = True
+            self._forced_alarm_codes[entity_id] = "SW754"
+        else:
+            # idle | standby | maint
+            self._device_running[entity_id] = False
+            self._forced_alarms[entity_id] = False
+            self._forced_alarm_codes.pop(entity_id, None)
+
+    def get_runtime_status(self, entity_id: str) -> str:
+        forced_alarm = self._forced_alarms.get(entity_id, False)
+        forced_code = self._forced_alarm_codes.get(entity_id, "")
+        if forced_alarm:
+            return "alarm" if forced_code in ("WP804", "WT787") else "fault"
+        explicit = self._runtime_status.get(entity_id)
+        if explicit in ("idle", "running", "fault", "alarm", "maint", "standby"):
+            return explicit
+        return "running" if self.is_device_running(entity_id) else "idle"
 
     def is_device_running(self, entity_id: str) -> bool:
         return self._device_running.get(entity_id, True)
 
     def get_unit_run_state(self, entity_id: str) -> int:
-        """Modbus 30001: 1=停机, 5=运行, 7=防冻, 8=故障."""
-        forced_alarm = self._forced_alarms.get(entity_id, False)
-        forced_code = self._forced_alarm_codes.get(entity_id, "")
-        if forced_alarm:
-            return 7 if forced_code == "WT787" else 8
-        return 5 if self.is_device_running(entity_id) else (4 if entity_id == "dev-chiller-009" else 1)
+        """Modbus 30001: 1=停机(idle), 4=备用(standby), 5=运行(running), 6=检修(maint), 7=报警/防冻(alarm), 8=故障(fault)."""
+        st = self.get_runtime_status(entity_id)
+        if st == "fault":
+            return 8
+        if st == "alarm":
+            return 7
+        if st == "maint":
+            return 6
+        if st == "standby":
+            return 4
+        if st == "running":
+            return 5
+        return 1
 
     def set_device_running(self, entity_id: str, running: bool) -> None:
-        self._device_running[entity_id] = bool(running)
+        flag = bool(running)
+        self._device_running[entity_id] = flag
+        if flag:
+            self._forced_alarms[entity_id] = False
+            self._forced_alarm_codes.pop(entity_id, None)
+            self._runtime_status[entity_id] = "running"
+        else:
+            if self._runtime_status.get(entity_id) not in ("standby", "maint", "fault"):
+                self._runtime_status[entity_id] = "idle"
 
     def get_chiller_mode(self, entity_id: str) -> int:
         return self._chiller_mode.get(entity_id, 0)
@@ -258,13 +348,15 @@ class EnergySimulator:
         rated_heat_kw = rated_cool_kw * 1.03
         rated_heat_power = rated_heat_kw / 3.45
 
+        r_status = self.get_runtime_status(entity_id)
         if not running:
             idle_out = 16.0 if mode == 0 else 28.0
             idle_in = 16.2 if mode == 0 else 28.3
-            run_state = 8 if forced_alarm else (4 if entity_id == "dev-chiller-009" else 1)
-            fault_lvl = 2 if forced_alarm else 0
+            run_state = self.get_unit_run_state(entity_id)
+            fault_lvl = 2 if r_status == "fault" else (1 if r_status == "alarm" else 0)
             return {
                 # ThingsBoard standardKeys (Modbus 30001~30011)
+                "runtime_status": r_status,
                 "sys_run_state": run_state,
                 "sys_switch": 0,
                 "sys_mode": mode,
@@ -276,7 +368,7 @@ class EnergySimulator:
                 "ambient_temp": ambient_c,
                 "load_rate": 0.0,
                 "pump_freq": 0.0,
-                "compressor_state": 2 if forced_alarm else 0,
+                "compressor_state": 2 if r_status == "fault" else 0,
                 # Extended hydronic / refrigerant / VFD & backward-compatible aliases
                 "running": False,
                 "valve_open": False,
@@ -306,8 +398,8 @@ class EnergySimulator:
                 "voltage_unbalance_pct": 0.65,
                 "glycol_pct": glycol_pct,
                 "antifreeze_margin_c": round(idle_out - freeze_pt, 1),
-                "alarm_active": bool(forced_alarm),
-                "alarm_code": forced_code if forced_alarm else "NONE",
+                "alarm_active": r_status in ("fault", "alarm") or bool(forced_alarm),
+                "alarm_code": forced_code if (forced_alarm or r_status in ("fault", "alarm")) else "NONE",
             }
 
         lf = max(0.35, min(0.98, load_factor + random.uniform(-0.04, 0.04)))
@@ -366,11 +458,13 @@ class EnergySimulator:
         else:
             alarm_code = "NONE"
 
-        run_state = 7 if alarm_code == "WT787" else (8 if alarm_active else 5)
-        fault_lvl = 1 if alarm_code == "WP804" else (2 if alarm_active else 0)
+        eff_status = "alarm" if alarm_code in ("WP804", "WT787") else ("fault" if alarm_active else "running")
+        run_state = 7 if eff_status == "alarm" else (8 if eff_status == "fault" else 5)
+        fault_lvl = 1 if eff_status == "alarm" else (2 if eff_status == "fault" else 0)
 
         return {
             # ThingsBoard standardKeys (Modbus 30001~30011)
+            "runtime_status": eff_status,
             "sys_run_state": run_state,
             "sys_switch": 1,
             "sys_mode": mode,
@@ -435,7 +529,7 @@ class EnergySimulator:
         batch: Dict[str, Dict[str, Any]] = {}
         customer_hvac_aux_power: Dict[str, float] = {}
 
-        # Pass 1: Simulate all Heat Pumps, Circulation Pumps, Terminal Fans & Weather Stations
+        # Pass 1: Simulate all Heat Pumps, Circulation Pumps, Terminal Fans, Water/Header Auxiliaries & Weather Stations
         for idx, d in enumerate(dev_rows):
             did = d["id"]
             cid = d["customer_id"] or "default"
@@ -461,35 +555,59 @@ class EnergySimulator:
                     )
             elif dtype == "HVAC_PUMP":
                 run = self.is_device_running(did)
-                pwr = round(19.5 + random.uniform(-0.8, 0.8), 1) if run else 0.0
+                r_st = self.get_runtime_status(did)
+                rated_p = float(dev_attrs.get(did, {}).get("rated_input_power_kw") or 22.0)
+                rated_f = float(dev_attrs.get(did, {}).get("rated_flow_m3h") or 200.0)
+                pwr = round(rated_p * (0.76 + random.uniform(-0.04, 0.04)), 1) if run else 0.0
+                hz = round(46.5 + random.uniform(-0.6, 0.6), 1) if run else 0.0
                 batch[did] = {
                     "running": run,
+                    "runtime_status": r_st,
+                    "sys_run_state": self.get_unit_run_state(did),
                     "valve_open": run,
                     "pv_power_kw": pwr,
-                    "pump_freq": round(46.5 + random.uniform(-0.6, 0.6), 1) if run else 0.0,
+                    "power_total": pwr,
+                    "pump_freq": hz,
+                    "flow_m3h": round(rated_f * (hz / 50.0), 1) if run else 0.0,
+                    "pressure_mpa": round(0.32 + random.uniform(-0.015, 0.015), 2) if run else 0.08,
                     "inverter_temp_c": round((40.5 if run else 27.0) + random.uniform(-0.5, 0.5), 1),
-                    "alarm_active": bool(self._forced_alarms.get(did, False)),
+                    "alarm_active": r_st in ("fault", "alarm") or bool(self._forced_alarms.get(did, False)),
                 }
                 customer_hvac_aux_power[cid] = customer_hvac_aux_power.get(cid, 0.0) + pwr
             elif dtype == "HVAC_FAN":
                 run = self.is_device_running(did)
-                pwr = round(12.4 + random.uniform(-0.6, 0.6), 1) if run else 0.0
+                r_st = self.get_runtime_status(did)
+                pwr = round(10.6 + random.uniform(-0.5, 0.5), 1) if run else 0.0
                 batch[did] = {
                     "running": run,
-                    "ess_soc_pct": round(80.0 + random.uniform(-2.0, 2.0), 1) if run else 0.0,
+                    "runtime_status": r_st,
+                    "sys_run_state": self.get_unit_run_state(did),
+                    "ess_soc_pct": round(82.0 + random.uniform(-2.0, 2.0), 1) if run else 0.0,
                     "ess_power_kw": pwr,
-                    "alarm_active": bool(self._forced_alarms.get(did, False)),
+                    "power_total": pwr,
+                    "water_in_temp": round(36.2 + random.uniform(-0.3, 0.3), 1) if run else 26.5,
+                    "water_out_temp": round(31.6 + random.uniform(-0.3, 0.3), 1) if run else 26.3,
+                    "fan_freq_hz": round(47.5 + random.uniform(-0.6, 0.6), 1) if run else 0.0,
+                    "alarm_active": r_st in ("fault", "alarm") or bool(self._forced_alarms.get(did, False)),
                 }
                 customer_hvac_aux_power[cid] = customer_hvac_aux_power.get(cid, 0.0) + pwr
             elif dtype == "PLC_CONTROLLER":
                 run = self.is_device_running(did)
+                r_st = self.get_runtime_status(did)
                 batch[did] = {
                     "running": run,
-                    "sys_run_state": 5 if run else 1,
+                    "runtime_status": r_st,
+                    "sys_run_state": self.get_unit_run_state(did),
                     "cabinet_door_open": False,
-                    "modbus_comm_ok": True,
-                    "online_slaves": 9,
-                    "alarm_active": False,
+                    "modbus_comm_ok": run,
+                    "online_slaves": 9 if run else 0,
+                    "vessel_pressure_mpa": round(0.35 + random.uniform(-0.01, 0.01), 2) if run else 0.12,
+                    "tank_level_pct": round(78.5 + random.uniform(-1.2, 1.2), 1),
+                    "water_hardness_mmol": round(0.018 + random.uniform(-0.003, 0.003), 3),
+                    "dosing_rate_lh": round(4.2 + random.uniform(-0.3, 0.3), 1) if run else 0.0,
+                    "header_pressure_mpa": round(0.46 + random.uniform(-0.015, 0.015), 2) if run else 0.15,
+                    "header_temp_c": round(7.1 + random.uniform(-0.15, 0.15), 1) if "distributor" in did else round(11.9 + random.uniform(-0.15, 0.15), 1),
+                    "alarm_active": r_st in ("fault", "alarm") or bool(self._forced_alarms.get(did, False)),
                 }
             elif dtype == "ENV_SENSOR":
                 batch[did] = {

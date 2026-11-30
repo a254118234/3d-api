@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "1.0.0",
+  "manifestType": "twin-asset-manifest",
+  "fileName": "sx5h_real_campus.glb",
+  "format": "glb",
+  "gltfVersion": "2.0",
+  "fileSizeBytes": 1314808,
+  "sha256": "0d669626b75bc4c37d6d2917c55d1aa81bb2e9652affef308de0c59ff227e0f5",
+  "recommendedPolicy": "pure-glb",
+  "stats": {
+    "nodeCount": 328,
+    "meshCount": 184,
+    "materialCount": 25,
+    "animationCount": 0,
+    "interactiveCount": 20,
+    "fanCount": 1,
+    "pipeCount": 5
+  },
+  "bounds": {
+    "min": [
+      -85.711,
+      -4.5,
+      -98.592
+    ],
+    "max": [
+      89.438,
+      44.44,
+      102.278
+    ],
+    "center": [
+      1.864,
+      19.97,
+      1.843
+    ],
+    "size": [
+      175.149,
+      48.94,
+      200.87
+    ]
+  },
+  "originHealth": {
+    "status": "ok",
+    "offsetMeters": 2.62
+  },
+  "recommendedCamera": {
+    "position": [
+      1.86,
+      150.13,
+      273.01
+    ],
+    "target": [
+      1.86,
+      19.97,
+      1.84
+    ],
+    "fov": 45.0
+  },
+  "interactiveNodes": [
+    {
+      "nodeName": "10号住院楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "11号医技楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "9号门诊楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "6号手术楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "8号放射楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "2号发热门诊",
+      "depth": 1
+    },
+    {
+      "nodeName": "3号住院楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "5号PET-CT室",
+      "depth": 1
+    },
+    {
+      "nodeName": "1号康复楼",
+      "depth": 1
+    },
+    {
+      "nodeName": "2号食堂",
+      "depth": 1
+    },
+    {
+      "nodeName": "手术楼低层连接体",
+      "depth": 1
+    },
+    {
+      "nodeName": "食堂1F连接体",
+      "depth": 1
+    },
+    {
+      "nodeName": "高压氧舱",
+      "depth": 1
+    },
+    {
+      "nodeName": "制氧站",
+      "depth": 1
+    },
+    {
+      "nodeName": "污水处理站",
+      "depth": 1
+    },
+    {
+      "nodeName": "洗消房（按图）",
+      "depth": 1
+    },
+    {
+      "nodeName": "1号开闭所",
+      "depth": 1
+    },
+    {
+      "nodeName": "北门卫 · 入口",
+      "depth": 1
+    },
+    {
+      "nodeName": "南门卫 · 出口",
+      "depth": 1
+    },
+    {
+      "nodeName": "警务室",
+      "depth": 1
+    }
+  ],
+  "fans": [
+    "10号住院楼_fan"
+  ],
+  "pipes": [
+    "地下设施与管网示意",
+    "地下设施与管网示意_underground",
+    "地下设施与管网示意_route",
+    "地下设施与管网示意_supply",
+    "地下设施与管网示意_return"
+  ]
+}

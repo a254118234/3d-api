@@ -1110,7 +1110,7 @@ def _build_chiller_glb_hmi_bindings() -> List[Dict[str, Any]]:
 
 
 def _build_campus_scene_widgets() -> Dict[str, Any]:
-    scope = {"kind": "site", "siteId": "asset-park-001", "siteName": "山西省第五人民医院"}
+    scope = {"kind": "site", "siteId": "asset-park-001", "siteName": "天骄科技园"}
     return {
         "schemaVersion": "1.0.0",
         "templateId": "tpl-sx5h-campus",
@@ -1124,8 +1124,8 @@ def _build_campus_scene_widgets() -> Dict[str, Any]:
                 "y": 1.4,
                 "w": 56,
                 "h": 6.5,
-                "title": "山西省第五人民医院 · 院区冷热源总览",
-                "subtitle": "SHANXI NO.5 PEOPLE'S HOSPITAL · HVAC HYDRONIC NETWORK",
+                "title": "天骄科技园 · 园区冷热源总览",
+                "subtitle": "TIANJIAO TECH PARK · HVAC HYDRONIC NETWORK",
             },
             {
                 "id": "campus-summary",
@@ -1248,8 +1248,8 @@ def _build_campus_scene_widgets() -> Dict[str, Any]:
 
 
 def _build_chiller_unit_scene_widgets() -> Dict[str, Any]:
-    scope = {"kind": "topology", "topologyId": "inst-sx5h-chiller", "topologyName": "山西省第五人民医院 · 风冷热泵冷热机柜组"}
-    site_scope = {"kind": "site", "siteId": "asset-park-001", "siteName": "山西省第五人民医院"}
+    scope = {"kind": "topology", "topologyId": "inst-sx5h-chiller", "topologyName": "天骄科技园 · 风冷热泵冷热机柜组"}
+    site_scope = {"kind": "site", "siteId": "asset-park-001", "siteName": "天骄科技园"}
     return {
         "schemaVersion": "1.0.0",
         "templateId": "tpl-chiller-unit",
@@ -1430,9 +1430,9 @@ def _build_chiller_unit_scene_widgets() -> Dict[str, Any]:
 
 
 def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
-    conn.execute("DELETE FROM customer WHERE id != 'customer-001'")
-    conn.execute("DELETE FROM asset WHERE customer_id IS NOT NULL AND customer_id != 'customer-001'")
-    conn.execute("DELETE FROM device WHERE customer_id IS NOT NULL AND customer_id != 'customer-001'")
+    conn.execute("DELETE FROM customer WHERE id NOT IN ('customer-001', 'customer-002')")
+    conn.execute("DELETE FROM asset WHERE customer_id IS NOT NULL AND customer_id NOT IN ('customer-001', 'customer-002')")
+    conn.execute("DELETE FROM device WHERE customer_id IS NOT NULL AND customer_id NOT IN ('customer-001', 'customer-002')")
     conn.execute("DELETE FROM asset WHERE id IN ('asset-sub-001')")
     conn.execute("DELETE FROM dashboard WHERE id IN ('dash-tpl-energy-001', 'dash-tpl-hydronic-001', 'dash-tpl-compressor-diag-001', 'dash-inst-001', 'dash-inst-002')")
 
@@ -1732,7 +1732,7 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
 
     conn.executemany(
         """
-        INSERT OR REPLACE INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time)
+        INSERT OR IGNORE INTO dashboard (id, tenant_id, customer_id, title, kind, readonly, source_template_id, revision, configuration, updated_time)
         VALUES (?, 'tenant-001', ?, ?, ?, ?, ?, 1, ?, ?)
         """,
         [
@@ -1873,6 +1873,18 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
             ),
         )
 
+    from app.services.sx5h_hospital_seed import seed_tianjiao_rename_and_sx5h_hospital_scenes
+
+    seed_tianjiao_rename_and_sx5h_hospital_scenes(
+        conn=conn,
+        ts=ts,
+        upsert_attr_fn=_upsert_attr,
+        split_typed_value_fn=split_typed_value,
+        campus_widgets=build_declarative_hydronic_antifreeze_widgets(),
+        chiller_widgets=build_declarative_compressor_diag_widgets(),
+        standard_interfaces=STANDARD_INTERFACES,
+    )
+
 
 def init_db() -> None:
     with get_conn() as conn:
@@ -1903,6 +1915,8 @@ def seed_db() -> None:
                 "sceneBindings": {
                     "inst-sx5h-campus": "env-monitoring",
                     "inst-sx5h-chiller": "hvac-system",
+                    "inst-sx5h-hospital": "city-cyan-rift",
+                    "inst-sx5h-basement": "hvac-system",
                 },
                 "customAnimations": [],
             }

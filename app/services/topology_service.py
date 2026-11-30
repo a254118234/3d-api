@@ -23,7 +23,17 @@ from app.services.heat_pump_dictionary import HEAT_PUMP_FAULT_CODES, STANDARD_KE
 def _build_telemetry_dict() -> Dict[str, Dict[str, Any]]:
     base: Dict[str, Dict[str, Any]] = {
         "running": {"label": "启停运行状态", "unit": "", "precision": 0, "category": "hvac_state"},
+        "runtime_status": {"label": "六态运行状态", "unit": "", "precision": 0, "category": "hvac_state"},
         "unit_status": {"label": "系统运行状态码", "unit": "", "precision": 0, "category": "hvac_state"},
+        "flow_m3h": {"label": "实时水流量", "unit": "m³/h", "precision": 1, "category": "hvac"},
+        "pressure_mpa": {"label": "水泵出口压力", "unit": "MPa", "precision": 2, "category": "hvac"},
+        "fan_freq_hz": {"label": "冷却塔风机频率", "unit": "Hz", "precision": 1, "category": "hvac"},
+        "vessel_pressure_mpa": {"label": "系统定压压力", "unit": "MPa", "precision": 2, "category": "hvac"},
+        "tank_level_pct": {"label": "水箱/药箱液位", "unit": "%", "precision": 1, "category": "hvac"},
+        "water_hardness_mmol": {"label": "软化水残余硬度", "unit": "mmol/L", "precision": 3, "category": "hvac"},
+        "dosing_rate_lh": {"label": "自动加药速率", "unit": "L/h", "precision": 1, "category": "hvac"},
+        "header_temp_c": {"label": "分集水母管水温", "unit": "℃", "precision": 1, "category": "hvac"},
+        "header_pressure_mpa": {"label": "分集水母管压力", "unit": "MPa", "precision": 2, "category": "hvac"},
         "system_mode": {"label": "制冷/制热模式", "unit": "", "precision": 0, "category": "hvac_state"},
         "system_fault": {"label": "系统故障等级", "unit": "", "precision": 0, "category": "alarm"},
         "load_power_kw": {"label": "冷热站总负荷", "unit": "kW", "precision": 1, "category": "power"},
@@ -235,9 +245,9 @@ DEFAULT_KEYS_BY_TYPE: Dict[str, List[str]] = {
         "total_energy_kwh",
         "alarm_active",
     ],
-    "HVAC_PUMP": ["running", "pv_power_kw", "pump_freq", "inverter_temp_c", "alarm_active"],
-    "PLC_CONTROLLER": ["running", "online_slaves", "sys_run_state", "alarm_active"],
-    "HVAC_FAN": ["running", "ess_soc_pct", "ess_power_kw", "alarm_active"],
+    "HVAC_PUMP": ["running", "runtime_status", "sys_run_state", "pv_power_kw", "power_total", "pump_freq", "flow_m3h", "pressure_mpa", "inverter_temp_c", "alarm_active"],
+    "PLC_CONTROLLER": ["running", "runtime_status", "online_slaves", "sys_run_state", "vessel_pressure_mpa", "tank_level_pct", "water_hardness_mmol", "dosing_rate_lh", "header_temp_c", "header_pressure_mpa", "alarm_active"],
+    "HVAC_FAN": ["running", "runtime_status", "sys_run_state", "ess_soc_pct", "ess_power_kw", "power_total", "fan_freq_hz", "water_in_temp", "water_out_temp", "alarm_active"],
     "ENV_SENSOR": ["irradiance_wm2", "ambient_temp_c", "ambient_temp"],
 }
 
@@ -425,11 +435,11 @@ def remove_custom_scene_model(scene_id: str) -> Optional[Dict[str, Any]]:
 
 
 def get_scene_catalog() -> List[Dict[str, Any]]:
-    """Return the 2 built-in pure GLB scenes plus any tenant-uploaded pure GLB models."""
+    """Return the built-in pure GLB scenes (Tianjiao Tech Park + Shanxi 5th Hospital Campus & Basement) plus uploaded models."""
     builtin = [
         {
             "id": "scene-sx5h-campus",
-            "name": "山西省第五人民医院 · 院区冷热源总览 (shanxi_5th_hospital.glb)",
+            "name": "天骄科技园 · 园区冷热源总览 (shanxi_5th_hospital.glb)",
             "fileName": "shanxi_5th_hospital.glb",
             "builtin": True,
             "modelType": "glb",
@@ -439,13 +449,33 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         },
         {
             "id": "scene-chiller-unit",
-            "name": "风冷热泵冷热机柜组 · 9模块机房 (tianjiao.glb)",
+            "name": "天骄科技园 · 风冷热泵冷热机柜组 (tianjiao.glb)",
             "fileName": "tianjiao.glb",
             "builtin": True,
             "modelType": "glb",
             "splatUrl": "",
             "modelUrl": "/models/tianjiao.glb",
             "camera": {"position": [0.0, 12.0, 24.0], "target": [0.0, 1.2, 0.0], "fov": 45.0},
+        },
+        {
+            "id": "scene-sx5h-real-campus",
+            "name": "山西省第五人民医院 · 全院区实景导航模型 (sx5h_real_campus.glb)",
+            "fileName": "sx5h_real_campus.glb",
+            "builtin": True,
+            "modelType": "glb",
+            "splatUrl": "",
+            "modelUrl": "/models/sx5h_real_campus.glb",
+            "camera": {"position": [0.0, 26.0, 48.0], "target": [0.0, 1.5, 0.0], "fov": 45.0},
+        },
+        {
+            "id": "scene-sx5h-basement",
+            "name": "山西省第五人民医院 · 10号楼地下冷热源机房 (sx5h_basement_plant.glb)",
+            "fileName": "sx5h_basement_plant.glb",
+            "builtin": True,
+            "modelType": "glb",
+            "splatUrl": "",
+            "modelUrl": "/models/sx5h_basement_plant.glb",
+            "camera": {"position": [2.2, 16.0, 28.0], "target": [2.2, 2.0, 0.0], "fov": 45.0},
         },
     ]
     return builtin + load_custom_scene_models()
@@ -769,7 +799,10 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
     - `standardKeys`: ThingsBoard `core-dictionaries` standard keys with mode-aware `diagnosis`
     - `faultCodes` / `alarmCatalog`: ThingsBoard model-level `faultCodes` (`ASSET(type='device_model')`)
     """
+    from app.services.sx5h_hospital_seed import ensure_sx5h_seed_up_to_date
+
     with get_conn() as conn:
+        ensure_sx5h_seed_up_to_date(conn)
         row = conn.execute(
             "SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?",
             (dashboard_id, auth.tenant_id),
@@ -903,6 +936,14 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
                         "blocksCard": bool(iface.get("blocksCard", False)),
                     })
 
+        from app.services.geo_astronomy_service import compute_site_geo_weather
+
+        geo_weather = compute_site_geo_weather(
+            conn=conn,
+            site_attrs=site_attrs,
+            env_device_ids=role_bindings.get("env_sensor"),
+        )
+
         return {
             "dashboardId": dashboard_id,
             "kind": row["kind"],
@@ -910,6 +951,7 @@ def build_dashboard_runtime_context(dashboard_id: str, auth: AuthContext) -> Dic
             "customerId": customer_id,
             "scope": scope,
             "siteAttrs": site_attrs,
+            "geoWeather": geo_weather,
             "roles": roles_out,
             "devices": devices_out,
             "telemetryDict": TELEMETRY_DICTIONARY,

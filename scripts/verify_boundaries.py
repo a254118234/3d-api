@@ -39,7 +39,6 @@ def _fail(msg: str) -> None:
 
 def verify_handover_docs_and_hygiene() -> None:
     required_docs = [
-        WORKSPACE_DIR / "AGENTS.md",
         ROOT_DIR / "AGENTS.md",
         ROOT_DIR / "docs" / "ARCHITECTURE-AND-BOUNDARIES.md",
         ROOT_DIR / "docs" / "TEMPLATE-INSTANTIATION-PLAYBOOK.md",
@@ -49,6 +48,12 @@ def verify_handover_docs_and_hygiene() -> None:
         ROOT_DIR / "app" / "services" / "template_package_service.py",
         ROOT_DIR / "app" / "services" / "scene_skill_chat_service.py",
     ]
+    ws_agents = WORKSPACE_DIR / "AGENTS.md"
+    try:
+        if ws_agents.is_file():
+            required_docs.insert(0, ws_agents)
+    except PermissionError:
+        pass
     for p in required_docs:
         if not p.is_file() or p.stat().st_size < 300:
             _fail(f"Missing or incomplete cross-model handover file: {p}")
@@ -132,13 +137,13 @@ def verify_db_and_api_boundaries() -> None:
     seed_db()
 
     with get_conn() as conn:
-        custs = conn.execute("SELECT id FROM customer").fetchall()
-        if [r["id"] for r in custs] != ["customer-001"]:
-            _fail(f"Expected baseline customer ['customer-001'], got {[r['id'] for r in custs]}")
+        custs = conn.execute("SELECT id, title FROM customer ORDER BY id").fetchall()
+        if [(r["id"], r["title"]) for r in custs] != [("customer-001", "天骄科技园"), ("customer-002", "山西省第五人民医院")]:
+            _fail(f"Expected dual baseline customers 天骄科技园 & 山西省第五人民医院, got {[(r['id'], r['title']) for r in custs]}")
 
         dash_rows = conn.execute("SELECT id, kind, readonly, configuration FROM dashboard ORDER BY id").fetchall()
         by_id = {r["id"]: r for r in dash_rows}
-        for req_id in ("tpl-sx5h-campus", "tpl-chiller-unit", "inst-sx5h-campus", "inst-sx5h-chiller"):
+        for req_id in ("tpl-sx5h-campus", "tpl-chiller-unit", "inst-sx5h-campus", "inst-sx5h-chiller", "inst-sx5h-hospital", "inst-sx5h-basement"):
             if req_id not in by_id:
                 _fail(f"Missing baseline dashboard/template record: {req_id}")
             cfg = json.loads(by_id[req_id]["configuration"] or "{}")
@@ -157,6 +162,9 @@ def verify_db_and_api_boundaries() -> None:
     assert c_login.status_code == 200, c_login.text
     c_headers = {"X-Authorization": f"Bearer {c_login.json()['token']}"}
 
+    c2_login = client.post("/api/auth/login", json={"username": "kh2", "password": "123456"})
+    assert c2_login.status_code == 200 and c2_login.json()["customer_id"] == "customer-002", c2_login.text
+
     # 1. Verify template prompt & governance files exist on BOTH templates
     for tpl_id in ("tpl-sx5h-campus", "tpl-chiller-unit"):
         flist = client.get(f"/api/energy/scene-templates/{tpl_id}/files", headers=t_headers)
@@ -173,7 +181,7 @@ def verify_db_and_api_boundaries() -> None:
             if fcontent.status_code != 200 or len(fcontent.json().get("content", "")) < 400:
                 _fail(f"{tpl_id} file '{must_have}' unreadable or empty")
 
-    # 2. Verify GLB Binary Automated Inspector on both built-in models
+    # 2. Verify GLB Binary Automated Inspector on all 4 built-in pure-GLB models
     insp_campus = client.get("/api/energy/scene-catalog/scene-sx5h-campus/inspect", headers=t_headers)
     assert insp_campus.status_code == 200, insp_campus.text
     c_rep = insp_campus.json()
@@ -185,6 +193,18 @@ def verify_db_and_api_boundaries() -> None:
     ch_rep = insp_chiller.json()
     if ch_rep["stats"]["fanCount"] < 1 or ch_rep["stats"]["pipeCount"] < 1:
         _fail(f"Chiller GLB inspection expected fan & pipe nodes, got {ch_rep['stats']}")
+
+    insp_real_hosp = client.get("/api/energy/scene-catalog/scene-sx5h-real-campus/inspect", headers=t_headers)
+    assert insp_real_hosp.status_code == 200, insp_real_hosp.text
+    rh_rep = insp_real_hosp.json()
+    if not rh_rep.get("pureGlbVerified") or rh_rep["stats"]["interactiveCount"] < 15 or rh_rep["bounds"]["size"][0] < 100:
+        _fail(f"Real SX5H Hospital GLB inspection expected >=15 buildings & normalized meter bounds, got {rh_rep}")
+
+    insp_basement = client.get("/api/energy/scene-catalog/scene-sx5h-basement/inspect", headers=t_headers)
+    assert insp_basement.status_code == 200, insp_basement.text
+    bs_rep = insp_basement.json()
+    if not bs_rep.get("pureGlbVerified") or bs_rep["stats"]["interactiveCount"] < 20 or bs_rep["stats"]["pipeCount"] < 50:
+        _fail(f"SX5H Basement Plant GLB inspection expected >=20 equipment & >=50 pipes, got {bs_rep['stats']}")
 
     # 3. Verify Object-Bindings RBAC & Readonly Template Protection
     assert (

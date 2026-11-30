@@ -158,7 +158,7 @@ def inspect_glb(fp: Path) -> Dict[str, Any]:
     seen_interactive: set[str] = set()
     ident = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 
-    def walk(n_idx: int, parent_m: List[float], depth: int) -> None:
+    def walk(n_idx: int, parent_m: List[float], depth: int, group_key: Optional[str] = None) -> None:
         if n_idx < 0 or n_idx >= len(nodes):
             return
         nd = nodes[n_idx]
@@ -170,16 +170,19 @@ def inspect_glb(fp: Path) -> Dict[str, Any]:
 
         lower = nm.lower()
         is_fan = ("_spin_fan" in lower or lower.endswith("_fan") or "扇叶" in nm) and "fan-rim" not in lower
-        is_pipe = nm.startswith(("Pipe_", "L-")) or lower.endswith("_pipe") or any(k in nm for k in ("管网", "供水", "回水", "弯头", "三通"))
-        is_env = nm.startswith(("Env_", "Ground", "Road")) or any(k in nm for k in ("地面", "道路", "绿化"))
+        is_pipe = nm.startswith(("Pipe_", "L-")) or lower.endswith("_pipe") or any(k in nm for k in ("管网", "供水", "回水", "弯头", "三通", "两通", "四通", "管线"))
+        is_env = nm.startswith(("Env_", "Ground", "Road")) or any(k in nm for k in ("地面", "道路", "绿化", "停车场", "连廊", "出入口"))
+        is_container = (depth == 0 and nd.get("mesh") is None and bool(nd.get("children"))) or nm in {"设备", "管线", "地下设施与管网示意"}
 
         if is_fan and nm not in fans:
             fans.append(nm)
         if is_pipe and nm not in pipes:
             pipes.append(nm)
 
-        if not is_fan and not is_pipe and not is_env and depth <= 1 and nm not in seen_interactive and not lower.startswith(("scene", "root", "world")):
-            if nd.get("mesh") is not None or nd.get("children"):
+        curr_group = group_key
+        if not curr_group and not is_fan and not is_pipe and not is_env and not is_container and depth <= 2 and not lower.startswith(("scene", "root", "world")):
+            curr_group = nm
+            if nm not in seen_interactive and (nd.get("mesh") is not None or nd.get("children")):
                 seen_interactive.add(nm)
                 interactive_nodes.append({"nodeName": nm, "depth": depth})
 
@@ -191,9 +194,13 @@ def inspect_glb(fp: Path) -> Dict[str, Any]:
                     acc = accessors[p_idx]
                     amin, amax = acc.get("min"), acc.get("max")
                     if isinstance(amin, list) and isinstance(amax, list) and len(amin) >= 3 and len(amax) >= 3:
-                        for x0 in (amin[0], amax[0]):
-                            for y0 in (amin[1], amax[1]):
-                                for z0 in (amin[2], amax[2]):
+                        norm_div = 1.0
+                        if acc.get("normalized"):
+                            ctype = acc.get("componentType")
+                            norm_div = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(ctype, 1.0)
+                        for x0 in (amin[0] / norm_div, amax[0] / norm_div):
+                            for y0 in (amin[1] / norm_div, amax[1] / norm_div):
+                                for z0 in (amin[2] / norm_div, amax[2] / norm_div):
                                     wx = wm[0] * x0 + wm[4] * y0 + wm[8] * z0 + wm[12]
                                     wy = wm[1] * x0 + wm[5] * y0 + wm[9] * z0 + wm[13]
                                     wz = wm[2] * x0 + wm[6] * y0 + wm[10] * z0 + wm[14]
@@ -204,7 +211,7 @@ def inspect_glb(fp: Path) -> Dict[str, Any]:
                                     min_xyz[2] = min(min_xyz[2], wz)
                                     max_xyz[2] = max(max_xyz[2], wz)
         for ch in nd.get("children") or []:
-            walk(ch, wm, depth + 1)
+            walk(ch, wm, depth + 1, curr_group)
 
     scenes = gltf.get("scenes") or []
     sc_idx = int(gltf.get("scene") or 0)

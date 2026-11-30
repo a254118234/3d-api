@@ -19,16 +19,21 @@
 
 ## 2. 当前纯净数据基线（未经用户明确要求不得增删）
 
-- **1 个标准示范客户**：`customer-001`（山西省第五人民医院，场站 `asset-park-001`，含 `area` / `space` / `item` 三层资产分组库与反向场景索引）
+- **2 个标准示范客户**：
+  1. `customer-001`（**天骄科技园**，场站 `asset-park-001`，含 `area` / `space` / `item` 三层资产分组库与反向场景索引）
+  2. `customer-002`（**山西省第五人民医院**，场站 `asset-park-002`，含完整三层资产分组库、10 号楼地下冷热源机房 24 台设备拓扑与实时遥测）
 - **2 个纯 GLB 标准母本**（`kind='template'`, `assetPolicy='pure-glb'`, `readonly=1`, `spatialProxies=[]`）：
-  1. `tpl-sx5h-campus`：医院院区冷热源总览标准模板（`/models/shanxi_5th_hospital.glb`）
+  1. `tpl-sx5h-campus`：园区/院区冷热源总览标准模板（`/models/shanxi_5th_hospital.glb`）
   2. `tpl-chiller-unit`：风冷热泵冷热机柜组标准模板（`/models/tianjiao.glb`）
-- **2 个纯 GLB 客户实例**（`kind='instance'`, `assetPolicy='pure-glb'`, `readonly=0`, `spatialProxies=[]`）：
-  1. `inst-sx5h-campus`：山西省第五人民医院（院区 8 栋 `Bldg_*` 楼体指向高亮 + 直接点击展开抽屉或下钻机房）
-  2. `inst-sx5h-chiller`：风冷热泵冷热机柜组（设备网格直接点击检视 + 风机水平中心旋转与故障红光停转 + 管道轴向水流）
+- **4 个纯 GLB 客户实例**（`kind='instance'`, `assetPolicy='pure-glb'`, `readonly=0`, `spatialProxies=[]`）：
+  1. `inst-sx5h-campus`：天骄科技园 · 园区冷热源总览（`/models/shanxi_5th_hospital.glb`，8 栋 `Bldg_*` 楼体直点与下钻）
+  2. `inst-sx5h-chiller`：天骄科技园 · 风冷热泵冷热机柜组（`/models/tianjiao.glb`，9 台模块机、离心泵、风机旋转与管道水流）
+  3. `inst-sx5h-hospital`：山西省第五人民医院 · 全院区总览（基于静态资源 `/models/sx5h_real_campus.glb`，20 栋医疗与保障建筑直点，点击 `10号住院楼` 3000ms 无声过场下钻地下机房）
+  4. `inst-sx5h-basement`：山西省第五人民医院 · 10号楼地下冷热源机房（基于静态资源 `/models/sx5h_basement_plant.glb`，900 冷吨磁悬浮离心机、真空锅炉、模块机群、多环路水泵组等 33 台设备直点检视 + 112 路管道水流，点击 `住院楼` 立管返回全院区）
 - **测试账号**：
   - 租户管理员（`TENANT_ADMIN`）：`tenant@126.com` / `12345678`（简写别名 `zh` / `123456`）
-  - 医院客户只读账号（`CUSTOMER_USER`）：`customer@126.com` / `12345678`（简写别名 `kh` / `123456`）
+  - 天骄科技园客户只读账号（`CUSTOMER_USER`）：`customer@126.com` / `12345678`（简写别名 `kh` / `123456`）
+  - 山西省第五人民医院客户只读账号（`CUSTOMER_USER`）：`customer2@126.com` / `12345678`（简写别名 `kh2` / `123456`）
 
 ## 3. 已定型的视觉、资产治理与交互硬标准（不得回退）
 

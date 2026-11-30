@@ -34,11 +34,11 @@ def test_health_and_asset_tree_pure_baseline(client: TestClient):
     tree_resp = client.get("/api/assets/tree", headers=t_headers)
     assert tree_resp.status_code == 200
     roots = tree_resp.json()
-    assert len(roots) == 1
-    park = roots[0]
-    assert park["id"] == "asset-park-001"
-    assert park["customer_id"] == "customer-001"
-    assert len(park["children"]) >= 2
+    assert [r["id"] for r in roots] == ["asset-park-001", "asset-park-002"]
+    park1, park2 = roots[0], roots[1]
+    assert park1["customer_id"] == "customer-001" and park1["name"] == "天骄科技园"
+    assert park2["customer_id"] == "customer-002" and park2["name"] == "山西省第五人民医院"
+    assert len(park1["children"]) >= 2 and len(park2["children"]) >= 2
 
 
 def test_rbac_customer_vs_tenant_boundaries(client: TestClient):

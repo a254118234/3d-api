@@ -68,18 +68,28 @@ YDPQ200_MANUAL_PDF = WORKSPACE_DIR / "设备文档" / "YDPQ200电能质量分析
 
 @app.get("/docs/campus-cad-plan.pdf", include_in_schema=False)
 def serve_campus_cad_pdf() -> FileResponse:
-    if not CAMPUS_CAD_PDF.is_file():
+    try:
+        exists = CAMPUS_CAD_PDF.is_file()
+    except OSError:
+        exists = False
+    if not exists:
         raise HTTPException(status_code=404, detail="Campus CAD PDF not found")
     return FileResponse(CAMPUS_CAD_PDF, media_type="application/pdf")
 
 
 @app.get("/docs/YDPQ200-manual.pdf", include_in_schema=False)
 def serve_ydpq200_manual_pdf() -> FileResponse:
-    if not YDPQ200_MANUAL_PDF.is_file():
+    try:
+        exists = YDPQ200_MANUAL_PDF.is_file()
+    except OSError:
+        exists = False
+    if not exists:
         raise HTTPException(status_code=404, detail="YDPQ200 manual PDF not found")
     return FileResponse(YDPQ200_MANUAL_PDF, media_type="application/pdf")
 
 
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="app-static")
 if NGX_PUBLIC_MODELS_DIR.exists():
     app.mount("/models", StaticFiles(directory=str(NGX_PUBLIC_MODELS_DIR)), name="public-models")
 if NGX_PUBLIC_DOCS_DIR.exists():
@@ -113,7 +123,7 @@ def studio_spa_fallback(full_path: str, customer_id: Optional[str] = None) -> Fi
     """
     _ = customer_id
     normalized = full_path.lstrip("/")
-    if normalized == "api" or normalized.startswith("api/"):
+    if normalized in {"api", "gtems-api"} or normalized.startswith(("api/", "gtems-api/")):
         raise HTTPException(status_code=404, detail="API endpoint not found")
     if normalized.startswith("splats/") or normalized.lower().endswith((".splat", ".ply", ".sog", ".ksplat")):
         raise HTTPException(status_code=404, detail="Gaussian splatting assets are disabled; pure GLB mode active")

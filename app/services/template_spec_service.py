@@ -116,6 +116,34 @@ SHARED_V3_INCREMENTAL_SPEC = """
 - **新建大屏直传模型与弹窗选模**：新建客户可视化大屏支持直接上传本地 `.glb` 二进制模型注册入平台模型目录（自动拦截 `.splat`/`.ply`），并通过弹出框展示带高清缩略图预览的模板卡片列表。
 """
 
+SHARED_V4_PARITY_AND_BEYOND_SPEC = """
+## 增量演进规范汇总（v4.0 · 150 十大核心思想平台化吸收与全面超越）
+
+### 1. 架构守恒铁律（黄金可移植性测试）
+- **零孤岛、零外源私有路由、零项目硬编码**：严禁在 `app/static/` 下嵌入独立静态页面 `<iframe>` 孤岛，严禁注册非 ThingsBoard 对齐的私有兼容路由，严禁在 L0 渲染内核写死特定医院/楼栋/设备 ID。任何视觉、空间与交互能力必须抽象为 `Scene3DItem` 声明式配置或 `ASSET/DEVICE` `SERVER_SCOPE` 标准属性，换任意医院/园区/机房 `.glb` 无需改动一行 L0 代码即可直接复用。
+
+### 2. 150 十大核心工程思想 100% 平台化内化
+1. **场景优先（Scene-First）呼吸让位与非对称视锥偏移（`viewOffset`）**：顶栏提供 `[🏛 纯净实景]` 一键收展，两侧毛玻璃看板收起后保留 `18px` 边缘呼吸把手（`#btnGripLeft` / `#btnGripRight`）；当左右栏或分层面板非对称展开时，自动修正投影矩阵 `proj[8] = -2·dx/w`，确保三维主体始终处于未被遮挡视窗的光学几何中心。
+2. **中性工业冷暖补光氛围（`industrial-dark` / `industrial-light`）**：画布主题扩展至 6 套，新增 `#0B1728` 工业深空与 `#EEF2F7` 工业浅底中性双色温补光，确保机房 6 类介质管道标准漆色零偏色。
+3. **声明式环境装配契约（根治 Pitfall #25 硬编码顽疾）**：
+   - 园区级 `scene.campusEnv`：通过声明式 JSON 描述屋面设备层（`roofPlant` 旧构件矩形遮罩 + 减振台座 + 模块机 + 双风机冷却塔）、周边城市肌理（`surroundingPlan` 多断面市政干道、高架桥及匝道桥墩、公园多边形耳切绿化与双湖面、住宅天际线）及 3 档 LOD 道具（`propsSpec` 程序化乔木灌木、停车场车辆、夜间路灯光晕、医疗科室差异化亮窗率）。
+   - 机房级 `scene.plantEnv`：通过 `mezzanineDecks` 声明二层钢结构格栅平台与立柱护栏（`[⌖ 单体隔离]` 时自动联隐不挡视线），通过 `pipeColorRules` 声明多介质管线前缀着色规则（冷冻回水 `#7CB3DD`、冷冻供水 `#3E7CA6`、采暖热水 `#C8312C`、冷却水 `#1F9A4C`、排风辅管 `#A4ADB4`、燃油管 `#8A5A2F`）。
+4. **空间树逐层楼板切片（`floorSliceEnabled`）与跨场景双向恢复**：自动解析 GLB `extras.kind === 'building' | 'floor'` 构建 `RF / NF..1F / B1..Bm` 逐层切片导航；对配置 `entryFloor`（如 `B1`）与 `targetDashboardId` 的楼栋提供地下机房跃迁入口，将当前相机姿态与激活楼层压入 `navStack`，返回上级时毫秒级精准还原。
+5. **`gt-nodemo` 真值守门红线**：`telemetryReady === false` 或点位为空/布尔异常时，`formatNum` 严格输出 `"--"`，严禁将 `null` 隐式强转为 `0.0` 或回退伪造静态常数。
+6. **工业 6 态语义（`running/standby/fault/alarm/maint/unknown`）与工况筛选栏**：状态指示灯与底部 `#equipStatusFilterBar` 实时统计并联动高亮目标工况设备，非目标工况自动半透明退晕。
+7. **视空间法线管道半剖着色器（`vViewNormZ` Cutaway）**：`[剖面]` 模式下片元着色器依据 `vViewNormZ > 0.06` 裁剪管壁前表面，直视管内高对比度轴向流动脉冲。
+8. **多风扇逐槽局部轴心保护（`fanSlotKey`）**：按 `nodeIdx:name` 独立缓存每个风机旋转角与世界中心归零矩阵 `T(p)·Ry(θ)·T(-p)`，单机双扇与屋面双扇冷却塔均各自绕自身轮毂水平自转。
+9. **地理天文日照（5 时段）× 13 种气象粒子引擎**：后端 `geo_astronomy_service.py` 读取场站 `ASSET` `SERVER_SCOPE` 的 `latitude/longitude/city/timezone` 与 `env_sensor` 实测温光，实时解算 NOAA 太阳高度角/方位角与 `黎明/白天/黄昏/夜晚/深夜` 5 时段，联动前端 13 种天气（晴/少云/多云/阴/轻雾/浓雾/霾/浮尘/小雨/大雨/雷阵雨/小雪/大雪）雨雪沙尘 GPU 粒子、路面湿滑反射与积雪覆盖。
+10. **90 帧滑动窗口自适应降档（Auto-Tier `high -> mid -> low`）**：实时监测帧耗时，低算力终端自动降低 DPR、粒子数与周边道具密度，保障交互帧率稳定流畅。
+
+### 3. 超越 150 静态只读展示的五大平台级核心优势
+1. **WebSocket 秒级实时遥测总线**：全量绑定 ThingsBoard 标准 `ENTITY_DATA` 订阅，告别静态快照。
+2. **能力模型（`rpcMethods`）驱动的双向 Modbus 控制闭环**：设备抽屉原生支持远程启停、冷热设定点下发、水泵变频调节与故障寄存器复位。
+3. **同源单引擎跨层级无感跃迁**：园区与地下机房共享同一套 L0 WebGL2 渲染器与 LRU 显存池，无 `<iframe>` 重载黑屏与跨域通信脆弱性。
+4. **AI 场景共创双轨架构 + 22 款可复用微件库**：支持自然语言生成 L1 布局 Patch 与 L2 隔离沙箱微件。
+5. **L1 母本 `SKILL.md` 向下传承与三路 SHA-256 无损双向同步**：母本工程经验自动注入派生实例 AI 上下文，数据库与本地 Git 模板包双向无损演进。
+"""
+
 
 GOVERNANCE_BOUNDARY_SPEC_MD = """# 跨模型协作、权限边界与模板实例化开发规范 (GOVERNANCE v3.0)
 
@@ -167,7 +195,16 @@ def safe_obj_file(object_key: str) -> Path:
 
 
 def resolve_builtin_glb_path(hint: str) -> Path:
-    if any(k in (hint or "") for k in ("shanxi_5th_hospital", "sx5h-campus", "campus")):
+    h = hint or ""
+    if "sx5h_real_campus" in h or "sx5h-real-campus" in h:
+        p = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "sx5h_real_campus.glb"
+        if p.exists():
+            return p
+    if "sx5h_basement_plant" in h or "sx5h-basement" in h:
+        p = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "sx5h_basement_plant.glb"
+        if p.exists():
+            return p
+    if any(k in h for k in ("shanxi_5th_hospital", "sx5h-campus", "tianjiao-campus", "campus")):
         return CAMPUS_GLB_PATH if CAMPUS_GLB_PATH.exists() else DEFAULT_GLB_PATH
     return CHILLER_GLB_PATH
 
@@ -233,8 +270,8 @@ def build_template_prompt_spec_md(tpl_title: str, is_chiller: bool) -> str:
 ## 2. 三维视口交互与动效标准
 {interaction_block}
 
-## 3. 空间大气画布与无声游戏级过场标准
-- **空间画布主题（4 套）**：采用 WebGL2 三维透视大气天穹（`skyProg`）+ 半透明全息工程蓝图与 72 刻度方位罗盘底座（`stageProg`），内置 `🌌 星穹蓝图`、`🌅 晨曦天际`、`✨ 极光深空`、`🏛 冰川展厅` 四套主题一键切换。
+## 3. 空间大气画布、天文气象与无声游戏级过场标准
+- **空间画布主题（6 套）**：采用 WebGL2 三维透视大气天穹（`skyProg`）+ 半透明全息工程蓝图与 72 刻度方位罗盘底座（`stageProg`），内置 `🌌 星穹蓝图`、`🌅 晨曦天际`、`✨ 极光深空`、`🏛 冰川展厅`、`🌑 工业深空 (#0B1728)`、`⬜ 工业浅底 (#EEF2F7)` 六套主题一键切换；园区场景支持基于场站经纬度的 NOAA 5 时段日照 × 13 种粒子天气联动，以及逐层楼板切片（`floorSliceEnabled`）、声明式 `campusEnv`/`plantEnv`、`viewOffset` 呼吸让位与 `gt-nodemo` 真值守门。
 - **无声三维过场（6 套 · Zero Audio）**：场景跳转全程静音无声（不创建音频上下文，无任何背景音效），内置 3 套游戏级「三维城市迷雾 + 不规则弯曲激光破雾」过场（`city-cyan-rift` 青电裂空、`city-crimson-arc` 赤焰曲光、`city-emerald-vortex` 翡翠涡流）与 3 套 AIoT 智能装配过场（`quantum-assembly`、`crystal-holo`、`thermal-flux`），时长 3000ms。
 
 ## 4. 模板库与新建大屏工作流规范
@@ -264,8 +301,11 @@ def load_chiller_template_pack_files(tpl_title: str = "风冷热泵冷热机柜�
             fp = CHILLER_TEMPLATE_PACK_DIR / rel
             if fp.is_file():
                 text = fp.read_text(encoding="utf-8")
-                if rel == "SKILL.md" and "v3.0 全量特性基线" not in text:
-                    text = text.rstrip() + "\n\n" + SHARED_V3_INCREMENTAL_SPEC.strip() + "\n"
+                if rel == "SKILL.md":
+                    if "v3.0 全量特性基线" not in text:
+                        text = text.rstrip() + "\n\n" + SHARED_V3_INCREMENTAL_SPEC.strip() + "\n"
+                    if "v4.0 · 150 十大核心思想" not in text:
+                        text = text.rstrip() + "\n\n" + SHARED_V4_PARITY_AND_BEYOND_SPEC.strip() + "\n"
                 out[rel] = text
     return out
 
@@ -318,6 +358,8 @@ description: 综合医院/园区级冷热源纯 GLB 零扎点楼体直点交互�
 - **L2 隔离沙箱微件**：定制 ECharts 图表或 SVG 水力拓扑图时输出 ES Module 至 `sandbox="allow-scripts"` 隔离容器，通过 `postMessage` 只读接收标准遥测快照。
 
 {SHARED_V3_INCREMENTAL_SPEC}
+
+{SHARED_V4_PARITY_AND_BEYOND_SPEC}
 """
     readme_md = f"""# {tpl_title} · 母本说明 (README v3.0)
 
@@ -482,8 +524,10 @@ def build_runtime_contract_files(template_id: str, row: Any, cfg: Dict[str, Any]
             "skyDomeShader": True,
             "holographicCompassStage": True,
             "opaqueGroundSlab": False,
-            "canvasThemes": ["blueprint", "dawn", "aurora", "studio"],
-            "defaultCanvasTheme": "blueprint",
+            "peekGlassWithAsymmetricViewOffset": True,
+            "gtNoDemoTruthGate": True,
+            "canvasThemes": ["blueprint", "dawn", "aurora", "studio", "industrial-dark", "industrial-light"],
+            "defaultCanvasTheme": "dawn" if is_campus else "industrial-dark",
         },
         "fanDynamics": {"axis": "local-center-horizontal-Y", "faultColor": "#EF4444", "stopOnFaultOrIdle": True},
         "pipeFlow": {"mode": "axial-uv-u-chevron", "independentToggle": True},
@@ -548,4 +592,11 @@ def merged_template_text_files(template_id: str, row: Any, cfg: Dict[str, Any]) 
         if v is None or (isinstance(v, str) and not v.strip()):
             continue
         merged[k] = str(v)
+    if "SKILL.md" in merged and "v4.0 · 150 十大核心思想" not in merged["SKILL.md"]:
+        merged["SKILL.md"] = merged["SKILL.md"].rstrip() + "\n\n" + SHARED_V4_PARITY_AND_BEYOND_SPEC.strip() + "\n"
+    if "PROMPT-模板提示词.md" in merged and "industrial-dark" not in merged["PROMPT-模板提示词.md"]:
+        is_ch = "chiller" in template_id or "机柜" in (row["title"] or "")
+        merged["PROMPT-模板提示词.md"] = build_template_prompt_spec_md(row["title"], is_chiller=is_ch)
+    if "style-pack.json" in merged and "industrial-dark" not in merged["style-pack.json"]:
+        merged["style-pack.json"] = runtime_contracts["style-pack.json"]
     return merged

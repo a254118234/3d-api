@@ -166,6 +166,7 @@ class HitVolumeSpec(BaseModel):
 
 
 class Scene3DItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
     id: str
     assetId: str
     name: str
@@ -176,6 +177,10 @@ class Scene3DItem(BaseModel):
     spatialProxies: List[SpatialProxy] = Field(default_factory=list)
     hitVolumes: List[HitVolumeSpec] = Field(default_factory=list)
     overlays: List[SceneOverlay] = Field(default_factory=list)
+    viewPresets: List[Dict[str, Any]] = Field(default_factory=list)
+    floorSliceEnabled: bool = False
+    campusEnv: Optional[Dict[str, Any]] = None
+    plantEnv: Optional[Dict[str, Any]] = None
 
 
 class Scene3DConfig(BaseModel):

@@ -1,0 +1,250 @@
+{
+  "schemaVersion": "1.0.0",
+  "manifestType": "twin-asset-manifest",
+  "fileName": "sx5h_basement_plant.glb",
+  "format": "glb",
+  "gltfVersion": "2.0",
+  "fileSizeBytes": 37732024,
+  "sha256": "878f6455e483568533903b631c658a9c948c74b36a4bcd338fbec68fffb85e25",
+  "recommendedPolicy": "pure-glb",
+  "stats": {
+    "nodeCount": 8542,
+    "meshCount": 6097,
+    "materialCount": 644,
+    "animationCount": 228,
+    "interactiveCount": 33,
+    "fanCount": 22,
+    "pipeCount": 983
+  },
+  "bounds": {
+    "min": [
+      -14.3,
+      0.0,
+      -22.165
+    ],
+    "max": [
+      18.652,
+      14.091,
+      22.225
+    ],
+    "center": [
+      2.176,
+      7.045,
+      0.03
+    ],
+    "size": [
+      32.952,
+      14.091,
+      44.39
+    ]
+  },
+  "originHealth": {
+    "status": "ok",
+    "offsetMeters": 2.18
+  },
+  "recommendedCamera": {
+    "position": [
+      2.18,
+      35.81,
+      59.96
+    ],
+    "target": [
+      2.18,
+      7.05,
+      0.03
+    ],
+    "fov": 45.0
+  },
+  "interactiveNodes": [
+    {
+      "nodeName": "900冷吨",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷却塔泵",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷却塔泵_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷冻水泵",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷却塔泵_3",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷冻水泵_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷冻水泵_3",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机泵",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机泵_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机泵_3",
+      "depth": 2
+    },
+    {
+      "nodeName": "锅炉泵",
+      "depth": 2
+    },
+    {
+      "nodeName": "锅炉泵_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "锅炉泵_3",
+      "depth": 2
+    },
+    {
+      "nodeName": "软化水设备",
+      "depth": 2
+    },
+    {
+      "nodeName": "锅炉加药",
+      "depth": 2
+    },
+    {
+      "nodeName": "低氮真空锅炉",
+      "depth": 2
+    },
+    {
+      "nodeName": "低氮真空锅炉_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "定压补水装置",
+      "depth": 2
+    },
+    {
+      "nodeName": "集水器",
+      "depth": 2
+    },
+    {
+      "nodeName": "分水器",
+      "depth": 2
+    },
+    {
+      "nodeName": "磁悬浮加药",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机加药",
+      "depth": 2
+    },
+    {
+      "nodeName": "不锈钢水箱",
+      "depth": 2
+    },
+    {
+      "nodeName": "300KW",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机2",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机3",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机4",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机5",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机6",
+      "depth": 2
+    },
+    {
+      "nodeName": "模块机7",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷却塔",
+      "depth": 2
+    },
+    {
+      "nodeName": "冷却塔_2",
+      "depth": 2
+    },
+    {
+      "nodeName": "住院楼",
+      "depth": 2
+    }
+  ],
+  "fans": [
+    "900冷吨_spin_fan",
+    "900冷吨_spin_fan_2",
+    "低氮真空锅炉_spin_fan",
+    "低氮真空锅炉_2_spin_fan",
+    "300KW_spin_fan",
+    "300KW_spin_fan_2",
+    "模块机2_spin_fan",
+    "模块机2_spin_fan_2",
+    "模块机3_spin_fan",
+    "模块机3_spin_fan_2",
+    "模块机4_spin_fan",
+    "模块机4_spin_fan_2",
+    "模块机5_spin_fan",
+    "模块机5_spin_fan_2",
+    "模块机6_spin_fan",
+    "模块机6_spin_fan_2",
+    "模块机7_spin_fan",
+    "模块机7_spin_fan_2",
+    "冷却塔_spin_fan",
+    "冷却塔_spin_fan_2",
+    "冷却塔_2_spin_fan",
+    "冷却塔_2_spin_fan_2"
+  ],
+  "pipes": [
+    "900冷吨_liquid_line_pipe",
+    "900冷吨_relief_vent_pipe",
+    "900冷吨_drain_pipe",
+    "弯头",
+    "弯头_model",
+    "弯头_joint-elbow",
+    "弯头_joint-bead-ra",
+    "弯头_joint-bead-b1",
+    "弯头_joint-blind-b1",
+    "弯头_joint-boss-b1",
+    "两通",
+    "两通_model",
+    "两通_joint-run",
+    "两通_joint-bead-ra",
+    "两通_joint-blind-ra",
+    "两通_joint-boss-ra",
+    "两通_joint-bead-rb",
+    "弯头_2",
+    "弯头_2_model",
+    "弯头_2_joint-elbow",
+    "弯头_2_joint-bead-ra",
+    "弯头_2_joint-bead-b1",
+    "三通",
+    "三通_model",
+    "三通_joint-run",
+    "三通_joint-bead-ra",
+    "三通_joint-bead-rb",
+    "三通_joint-b1",
+    "三通_joint-bead-b1",
+    "三通_joint-hub",
+    "三通_2",
+    "三通_2_model"
+  ]
+}

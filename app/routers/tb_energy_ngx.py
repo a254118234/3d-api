@@ -44,7 +44,16 @@ DEFAULT_GLB_PATH = CHILLER_GLB_PATH
 
 
 def _resolve_builtin_glb_path(hint: str) -> Path:
-    if any(k in (hint or "") for k in ("shanxi_5th_hospital", "sx5h-campus", "campus")):
+    h = hint or ""
+    if "sx5h_real_campus" in h or "sx5h-real-campus" in h:
+        p = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "sx5h_real_campus.glb"
+        if p.exists():
+            return p
+    if "sx5h_basement_plant" in h or "sx5h-basement" in h:
+        p = NGX_REPO_DIR / "apps" / "web" / "public" / "models" / "sx5h_basement_plant.glb"
+        if p.exists():
+            return p
+    if any(k in h for k in ("shanxi_5th_hospital", "sx5h-campus", "tianjiao-campus", "campus")):
         return CAMPUS_GLB_PATH if CAMPUS_GLB_PATH.exists() else DEFAULT_GLB_PATH
     return CHILLER_GLB_PATH
 
@@ -1191,36 +1200,42 @@ def list_scene_template_files(template_id: str, auth: AuthContext = Depends(requ
             "size": content_bytes,
             "editable": ext in {"md", "json", "css", "js", "txt", "svg", "html"},
         })
+    def _safe_file_size(p: Path) -> Optional[int]:
+        try:
+            return p.stat().st_size if p.is_file() else None
+        except OSError:
+            return None
+
     is_campus = "campus" in template_id or "院区" in (row["title"] or "")
     if is_campus:
-        cad_p = WORKSPACE_DIR / "平面图" / "提取自空调机房改造图纸.pdf"
-        if cad_p.is_file():
+        cad_sz = _safe_file_size(WORKSPACE_DIR / "平面图" / "提取自空调机房改造图纸.pdf")
+        if cad_sz is not None:
             files.append({
                 "name": "提取自空调机房改造图纸.pdf",
                 "kind": "pdf",
                 "ext": "pdf",
-                "size": cad_p.stat().st_size,
+                "size": cad_sz,
                 "editable": False,
                 "downloadUrl": "/docs/campus-cad-plan.pdf",
             })
     else:
-        pdf_p = WORKSPACE_DIR / "设备文档" / "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf"
-        if pdf_p.is_file():
+        pdf_sz = _safe_file_size(WORKSPACE_DIR / "设备文档" / "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf")
+        if pdf_sz is not None:
             files.append({
                 "name": "30RBRQ065-750VHS 2026-04 开机运行维护手册.pdf",
                 "kind": "pdf",
                 "ext": "pdf",
-                "size": pdf_p.stat().st_size,
+                "size": pdf_sz,
                 "editable": False,
                 "downloadUrl": "/docs/30RBRQ065-750VHS-manual.pdf",
             })
-    pq_pdf = WORKSPACE_DIR / "设备文档" / "YDPQ200电能质量分析仪-雅达技术说明书.pdf"
-    if pq_pdf.is_file():
+    pq_sz = _safe_file_size(WORKSPACE_DIR / "设备文档" / "YDPQ200电能质量分析仪-雅达技术说明书.pdf")
+    if pq_sz is not None:
         files.append({
             "name": "YDPQ200电能质量分析仪-雅达技术说明书.pdf",
             "kind": "pdf",
             "ext": "pdf",
-            "size": pq_pdf.stat().st_size,
+            "size": pq_sz,
             "editable": False,
             "downloadUrl": "/docs/YDPQ200-manual.pdf",
         })
@@ -1511,7 +1526,10 @@ def list_energy_topologies(
     sceneInstance: Optional[bool] = Query(default=None),
     auth: AuthContext = Depends(get_auth_context),
 ) -> Dict[str, Any]:
+    from app.services.sx5h_hospital_seed import ensure_sx5h_seed_up_to_date
+
     with get_conn() as conn:
+        ensure_sx5h_seed_up_to_date(conn)
         if auth.role == UserRole.CUSTOMER_USER:
             eff_cid = auth.customer_id
         else:
@@ -2178,7 +2196,10 @@ def delete_custom_catalog_glb(
 
 @router.get("/energy/topologies/{topology_id}/config")
 def get_energy_topology_config(topology_id: str, auth: AuthContext = Depends(get_auth_context)) -> Dict[str, Any]:
+    from app.services.sx5h_hospital_seed import ensure_sx5h_seed_up_to_date
+
     with get_conn() as conn:
+        ensure_sx5h_seed_up_to_date(conn)
         row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?", (topology_id, auth.tenant_id)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
@@ -2372,13 +2393,15 @@ def _inspect_glb_binary_file(fp: Path, scene_entry: Dict[str, Any]) -> Dict[str,
         if is_env and nm not in env_nodes:
             env_nodes.append(nm)
 
+        is_container_group = (depth == 0 and nd.get("mesh") is None and bool(nd.get("children"))) or nm in {"设备", "管线", "地下设施与管网示意"}
+        is_fitting_group = nm.startswith(("弯头", "三通", "两通", "四通", "变径", "法兰"))
         curr_group = group_key
-        if not curr_group and not is_pipe and not is_env and not is_fan and not is_minor_fitting:
+        if not curr_group and not is_pipe and not is_env and not is_fan and not is_minor_fitting and not is_container_group and not is_fitting_group:
             if (
                 re.fullmatch(r"[1-9]", nm)
                 or nm.startswith(("Bldg_", "立式管道离心泵", "PLC控制柜"))
-                or (depth <= 1 and not nm.lower().startswith(("scene", "root", "world", "sketchfab", "gltf")))
-                or re.search(r"(Building|Tower|Chiller|Pump|模块机|热泵|水泵|住院|门诊|医技|机房)", nm, re.I)
+                or (1 <= depth <= 2 and not nm.lower().startswith(("scene", "root", "world", "sketchfab", "gltf")))
+                or re.search(r"(Building|Tower|Chiller|Pump|冷吨|锅炉|模块机|热泵|水泵|冷却塔|软化水|补水|集水器|分水器|水箱|加药|住院|门诊|医技|手术|放射|康复|机房)", nm, re.I)
             ):
                 curr_group = nm
 
@@ -2386,7 +2409,7 @@ def _inspect_glb_binary_file(fp: Path, scene_entry: Dict[str, Any]) -> Dict[str,
         if isinstance(m_idx, int) and 0 <= m_idx < len(meshes):
             prims = meshes[m_idx].get("primitives") or []
             total_prims += len(prims)
-            pick_key = curr_group or (nm if (not is_pipe and not is_env and not is_fan and not is_minor_fitting) else None)
+            pick_key = curr_group or (nm if (not is_pipe and not is_env and not is_fan and not is_minor_fitting and not is_fitting_group) else None)
             if pick_key:
                 entry = interactive_map.get(pick_key)
                 if not entry:
@@ -2405,9 +2428,12 @@ def _inspect_glb_binary_file(fp: Path, scene_entry: Dict[str, Any]) -> Dict[str,
                     acc = accessors[pos_acc_idx]
                     amin, amax = acc.get("min"), acc.get("max")
                     if isinstance(amin, list) and isinstance(amax, list) and len(amin) >= 3 and len(amax) >= 3:
-                        for x0 in (amin[0], amax[0]):
-                            for y0 in (amin[1], amax[1]):
-                                for z0 in (amin[2], amax[2]):
+                        norm_div = 1.0
+                        if acc.get("normalized"):
+                            norm_div = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(acc.get("componentType"), 1.0)
+                        for x0 in (amin[0] / norm_div, amax[0] / norm_div):
+                            for y0 in (amin[1] / norm_div, amax[1] / norm_div):
+                                for z0 in (amin[2] / norm_div, amax[2] / norm_div):
                                     wx = world_m[0] * x0 + world_m[4] * y0 + world_m[8] * z0 + world_m[12]
                                     wy = world_m[1] * x0 + world_m[5] * y0 + world_m[9] * z0 + world_m[13]
                                     wz = world_m[2] * x0 + world_m[6] * y0 + world_m[10] * z0 + world_m[14]
