@@ -230,7 +230,7 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     assert rc_hosp.status_code == 200, rc_hosp.text
     rc_data = rc_hosp.json()
     gw = rc_data["geoWeather"]
-    assert gw["city"] == "太原"
+    assert gw["city"] == "本地"
     assert gw["latitude"] == pytest.approx(37.8081, abs=0.01)
     assert gw["longitude"] == pytest.approx(112.5618, abs=0.01)
     assert ":" in gw["sunrise"] and ":" in gw["sunset"]
@@ -251,7 +251,7 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     rc_tj = client.get("/api/energy/topologies/inst-sx5h-chiller/runtime-context", headers=t_headers)
     assert rc_tj.status_code == 200, rc_tj.text
     rc_tj_data = rc_tj.json()
-    assert rc_tj_data["geoWeather"]["city"] == "太原综改区"
+    assert rc_tj_data["geoWeather"]["city"] == "综改区"
     tj_specs = [d["attributes"]["techSpec"] for d in rc_tj_data["devices"].values() if d.get("attributes", {}).get("techSpec")]
     assert len(tj_specs) >= 11
 

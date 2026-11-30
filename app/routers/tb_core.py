@@ -112,7 +112,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "customer2@126.com",
-        "display_name": "山西省第五人民医院客户 (customer2@126.com)",
+        "display_name": "某三甲医院客户 (customer2@126.com)",
     },
     "zh": {
         "user_id": "user-tenant-zh",
@@ -142,7 +142,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "kh2@sx5h.local",
-        "display_name": "山西省第五人民医院后勤客户 (kh2)",
+        "display_name": "某三甲医院后勤客户 (kh2)",
     },
     "tenant": {
         "user_id": "user-tenant-admin",
@@ -182,7 +182,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "customer-002@sx5h.local",
-        "display_name": "山西省第五人民医院后勤客户",
+        "display_name": "某三甲医院后勤客户",
     },
 }
 

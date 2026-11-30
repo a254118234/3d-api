@@ -697,7 +697,7 @@ def _single_glb_scene(scene_id: str, include_customer1_proxies: bool = True) -> 
         {
             "id": "scene-sx5h-campus",
             "assetId": "asset-park-001" if include_customer1_proxies else "template-root",
-            "name": "山西省第五人民医院 · 院区冷热源总览",
+            "name": "某三甲医院 · 院区冷热源总览",
             "modelType": "glb",
             "splatUrl": "",
             "modelUrl": "/models/shanxi_5th_hospital.glb",
@@ -820,9 +820,9 @@ def _build_baseline_dashboard_config(
         },
         "scope": {
             "siteId": "asset-park-001" if is_instance else None,
-            "siteName": "山西省第五人民医院" if is_instance else None,
+            "siteName": "某三甲医院" if is_instance else None,
             "rootAssetId": "asset-park-001" if is_instance else None,
-            "regionLabel": "山西省第五人民医院",
+            "regionLabel": "某三甲医院",
         },
         "interfaces": interfaces or STANDARD_INTERFACES,
         "runtime": {
@@ -1441,11 +1441,11 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
         (
             "customer-001",
             "tenant-001",
-            "山西省第五人民医院",
+            "某三甲医院",
             json.dumps(
                 {
                     "industry": "三甲医院集中冷热源与水力输配",
-                    "address": "山西省太原市迎泽区双塔西街29号",
+                    "address": "某市某区",
                     "defaultTopologyId": "inst-sx5h-campus",
                 },
                 ensure_ascii=False,
@@ -1479,20 +1479,20 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
     conn.executemany(
         "INSERT OR REPLACE INTO asset (id, tenant_id, customer_id, asset_profile_id, name, type, label) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
-            ("asset-park-001", "tenant-001", "customer-001", "ap-park", "山西省第五人民医院", "综合能源园区", "山西省第五人民医院"),
+            ("asset-park-001", "tenant-001", "customer-001", "ap-park", "某三甲医院", "综合能源园区", "某三甲医院"),
             ("asset-hvac-001", "tenant-001", "customer-001", "ap-hvac", "风冷热泵冷热机柜组", "风冷热泵机房", "风冷热泵冷热机柜组"),
             ("asset-ess-001", "tenant-001", "customer-001", "ap-ess", "板式换热与水力输配站", "水力模块站", "板式换热与水力输配站"),
             ("asset-pv-001", "tenant-001", "customer-001", "ap-pv", "门诊医技与住院空调区", "空调末端楼宇", "门诊医技与住院空调区"),
             # ThingsBoard 3-Layer Asset Grouping Libraries (PRODUCT-CHARTER §2.3: area / space / item)
             ("lib-area-001", "tenant-001", None, "ap-grp-lib", "用能区域·平台演示中心", "energy_area_library", "用能区域库"),
-            ("grp-site-area-001", "tenant-001", "customer-001", "ap-grp-lib", "用能区域·山西省第五人民医院", "energy_group_site", "用能区域·五院"),
+            ("grp-site-area-001", "tenant-001", "customer-001", "ap-grp-lib", "用能区域·某三甲医院", "energy_group_site", "用能区域·五院"),
             ("asset-area-inpatient", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-住院医疗区·五院", "energy_group_node", "住院医疗用能区"),
             ("asset-area-outpatient", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-门诊医技区·五院", "energy_group_node", "门诊医技用能区"),
             ("asset-area-logistics", "tenant-001", "customer-001", "ap-grp-lib", "用能区域-后勤动力区·五院", "energy_group_node", "冷热源与后勤保障区"),
             ("lib-space-001", "tenant-001", None, "ap-grp-lib", "空间位置·平台演示中心", "energy_space_library", "空间位置库"),
-            ("grp-site-space-001", "tenant-001", "customer-001", "ap-grp-lib", "空间位置·山西省第五人民医院", "energy_group_site", "空间位置·五院"),
+            ("grp-site-space-001", "tenant-001", "customer-001", "ap-grp-lib", "空间位置·某三甲医院", "energy_group_site", "空间位置·五院"),
             ("lib-item-001", "tenant-001", None, "ap-grp-lib", "用能分项·平台演示中心", "energy_item_library", "冷热与配电分项库"),
-            ("grp-site-item-001", "tenant-001", "customer-001", "ap-grp-lib", "用能分项·山西省第五人民医院", "energy_group_site", "冷热与配电分项·五院"),
+            ("grp-site-item-001", "tenant-001", "customer-001", "ap-grp-lib", "用能分项·某三甲医院", "energy_group_site", "冷热与配电分项·五院"),
             ("asset-item-heatpump", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-冷热源主机动力·五院", "energy_group_node", "冷热源主机动力分项"),
             ("asset-item-hydronic", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-二次水力输配·五院", "energy_group_node", "二次水力输配分项"),
             ("asset-item-inlet", "tenant-001", "customer-001", "ap-grp-lib", "用能分项-总进线配电计量·五院", "energy_group_node", "总进线配电计量分项"),
@@ -1575,7 +1575,7 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
     _upsert_attr(conn, "ASSET", "asset-dict-energy", "SERVER_SCOPE", "version", 17, ts)
     _upsert_attr(conn, "ASSET", "asset-dict-energy", "SERVER_SCOPE", "standardKeys", STANDARD_KEYS, ts)
     _upsert_attr(conn, "ASSET", "asset-model-vhs-hp", "SERVER_SCOPE", "faultCodes", HEAT_PUMP_FAULT_CODES, ts)
-    _upsert_attr(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "address", "山西省太原市迎泽区双塔西街29号", ts)
+    _upsert_attr(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "address", "某市某区", ts)
     _upsert_attr(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "tariff", {"peak": 1.12, "flat": 0.71, "valley": 0.34, "peakHours": [[9, 12], [18, 22]], "valleyHours": [[23, 24], [0, 7]], "currency": "¥"}, ts)
     _upsert_attr(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "ratedCoolingKw", 1170.0, ts)
     _upsert_attr(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "glycolConcentrationPct", 20.0, ts)
@@ -1611,7 +1611,7 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
 
     tpl_campus = _build_baseline_dashboard_config(
         dashboard_id="tpl-sx5h-campus",
-        name="山西省第五人民医院 · 院区冷热源可视化模板",
+        name="某三甲医院 · 院区冷热源可视化模板",
         kind="template",
         readonly=True,
         widgets=build_declarative_hydronic_antifreeze_widgets(),
@@ -1657,27 +1657,27 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
 
     inst_campus = _build_baseline_dashboard_config(
         dashboard_id="inst-sx5h-campus",
-        name="山西省第五人民医院 · 院区冷热源总览",
+        name="某三甲医院 · 院区冷热源总览",
         kind="instance",
         readonly=False,
         source_template_id="tpl-sx5h-campus",
         widgets=build_declarative_hydronic_antifreeze_widgets(),
-        description="山西省第五人民医院全院区冷热源总览与室外供回水管网监控大屏。",
+        description="某三甲医院全院区冷热源总览与室外供回水管网监控大屏。",
     )
     inst_campus["scope"] = {
         "siteId": "asset-park-001",
-        "siteName": "山西省第五人民医院",
+        "siteName": "某三甲医院",
         "rootAssetId": "asset-park-001",
-        "regionLabel": "山西省第五人民医院",
+        "regionLabel": "某三甲医院",
         "groupKind": "area",
     }
     inst_campus["ngxTopologyMeta"] = {
         "siteId": "asset-park-001",
-        "siteName": "山西省第五人民医院",
+        "siteName": "某三甲医院",
         "viewType": "area",
         "groupKind": "area",
         "roots": ["asset-park-001"],
-        "rootNames": ["山西省第五人民医院"],
+        "rootNames": ["某三甲医院"],
         "packId": "campus-daynight-v1",
         "packVersion": "1.0.0",
         "stylePack": "campus-daynight-v1@1.0.0",
@@ -1694,24 +1694,24 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
 
     inst_chiller = _build_baseline_dashboard_config(
         dashboard_id="inst-sx5h-chiller",
-        name="山西省第五人民医院 · 风冷热泵冷热机柜组",
+        name="某三甲医院 · 风冷热泵冷热机柜组",
         kind="instance",
         readonly=False,
         source_template_id="tpl-chiller-unit",
         active_scene_id="scene-chiller-unit",
         widgets=build_declarative_compressor_diag_widgets(),
-        description="山西省第五人民医院风冷热泵冷热机柜组三维孪生大屏（1#~9# 模块机、离心泵、PLC 柜、电动阀与管道水流全量绑定遥测与属性）。",
+        description="某三甲医院风冷热泵冷热机柜组三维孪生大屏（1#~9# 模块机、离心泵、PLC 柜、电动阀与管道水流全量绑定遥测与属性）。",
     )
     inst_chiller["scope"] = {
         "siteId": "asset-park-001",
-        "siteName": "山西省第五人民医院",
+        "siteName": "某三甲医院",
         "rootAssetId": "asset-hvac-001",
         "regionLabel": "风冷热泵冷热机柜组",
         "groupKind": "space",
     }
     inst_chiller["ngxTopologyMeta"] = {
         "siteId": "asset-park-001",
-        "siteName": "山西省第五人民医院",
+        "siteName": "某三甲医院",
         "viewType": "space",
         "groupKind": "space",
         "roots": ["asset-hvac-001"],
@@ -1754,10 +1754,10 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
             "jumps": [
                 {
                     "toId": "inst-sx5h-chiller",
-                    "toName": "山西省第五人民医院 · 风冷热泵冷热机柜组",
+                    "toName": "某三甲医院 · 风冷热泵冷热机柜组",
                     "targets": [
-                        {"objectId": "Bldg_HVAC_冷热源风冷热泵机房", "label": "山西省第五人民医院 · 风冷热泵冷热机柜组"},
-                        {"objectId": "Bldg_HYD_板式换热与水力输配站", "label": "山西省第五人民医院 · 风冷热泵冷热机柜组"},
+                        {"objectId": "Bldg_HVAC_冷热源风冷热泵机房", "label": "某三甲医院 · 风冷热泵冷热机柜组"},
+                        {"objectId": "Bldg_HYD_板式换热与水力输配站", "label": "某三甲医院 · 风冷热泵冷热机柜组"},
                     ],
                 }
             ]
@@ -1774,9 +1774,9 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
             "jumps": [
                 {
                     "toId": "inst-sx5h-campus",
-                    "toName": "山西省第五人民医院 · 院区冷热源总览",
+                    "toName": "某三甲医院 · 院区冷热源总览",
                     "targets": [
-                        {"objectId": "Portal_Campus_Overview", "label": "山西省第五人民医院 · 院区冷热源总览"},
+                        {"objectId": "Portal_Campus_Overview", "label": "某三甲医院 · 院区冷热源总览"},
                     ],
                 }
             ]

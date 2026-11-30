@@ -138,8 +138,8 @@ def verify_db_and_api_boundaries() -> None:
 
     with get_conn() as conn:
         custs = conn.execute("SELECT id, title FROM customer ORDER BY id").fetchall()
-        if [(r["id"], r["title"]) for r in custs] != [("customer-001", "天骄科技园"), ("customer-002", "山西省第五人民医院")]:
-            _fail(f"Expected dual baseline customers 天骄科技园 & 山西省第五人民医院, got {[(r['id'], r['title']) for r in custs]}")
+        if [(r["id"], r["title"]) for r in custs] != [("customer-001", "天骄科技园"), ("customer-002", "某三甲医院")]:
+            _fail(f"Expected dual baseline customers 天骄科技园 & 某三甲医院, got {[(r['id'], r['title']) for r in custs]}")
 
         dash_rows = conn.execute("SELECT id, kind, readonly, configuration FROM dashboard ORDER BY id").fetchall()
         by_id = {r["id"]: r for r in dash_rows}

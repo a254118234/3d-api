@@ -283,7 +283,7 @@ def compute_site_geo_weather(
     """
     lat = float(site_attrs.get("latitude") or 37.8081)
     lon = float(site_attrs.get("longitude") or 112.5618)
-    city = str(site_attrs.get("city") or "太原")
+    city = str(site_attrs.get("city") or "本地")
     tz_name = str(site_attrs.get("timezone") or "Asia/Shanghai")
 
     try:
