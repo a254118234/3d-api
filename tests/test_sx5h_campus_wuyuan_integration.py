@@ -290,3 +290,341 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     chat_ctx = client.get("/api/ai-studio/topologies/inst-sx5h-hospital/chat/context", headers=t_headers)
     assert chat_ctx.status_code == 200, chat_ctx.text
     assert chat_ctx.json()["sourceTemplate"]["id"] == "tpl-sx5h-campus"
+
+
+def test_150_remaining_five_gaps_full_l0_alignment_tokens(client: TestClient):
+    """
+    Verify all 5 remaining 150 reference gaps are natively aligned in unified L0 (`index.html`):
+    0) `campus-glow.js` 0.8m BackSide building halo shell (`shellProg` + `cullFace(gl.FRONT)`).
+    1) `campus-props.js` 450-face Sedan/SUV + v3 Broadleaf/Conifer 3-tier LOD + 2.4m road clearance.
+    2) `weather-feed.js` live weather feed poller + Beaufort windScale + 180-min fallback.
+    3) `pipe-arrow.js` cross-sectional ring centroid cumulative meter arc-length `aPipeArcAxis` + 3-chevron shader.
+    4) `share-hud.js` / `share-view.js` (`?view=share`) + `touch-stable.js` (`window.__TS` & dual-finger pinch EMA).
+    """
+    html = client.get("/").text
+    for token in (
+        "shellProg",
+        "cullFace(gl.FRONT)",
+        "propProg",
+        "propShadProg",
+        "_ensureCampusPropPrototypes",
+        "_updateCampusPropsLod",
+        "extrudeProfileZ",
+        "_enrichPipePrimitive",
+        "aPipeArcAxis",
+        "aPipeTan",
+        "uHasPipeArc",
+        "uPipeChev",
+        "parseWeatherFeedPayload",
+        "pollLiveWeatherFeed",
+        "bootPureShareView",
+        "__GT_SHARE_VIEW",
+        "initTouchStableAndPinchOrbit",
+        "window.__TS",
+        "gt-share-view",
+        "pk-touch",
+    ):
+        assert token in html, f"Missing 150-aligned L0 token in index.html: {token}"
+
+
+def test_live_weather_feed_wmo_qweather_gale_and_offline_fallback(client: TestClient):
+    """
+    Verify L0/L2 zero-hardcoding meteorological feed (`geo_astronomy_service.py` + `/api/energy/env/weather`):
+    - Maps WMO codes (e.g., 96 -> thunderstorm `303`, 0 + 14.5m/s wind -> Beaufort 7 `大风`) accurately.
+    - Gracefully falls back to `env_sensor` & NOAA solar astronomy when offline.
+    """
+    from app.db import get_conn
+    from app.services import geo_astronomy_service as gas
+
+    gas._LIVE_WEATHER_CACHE.clear()
+    site_attrs = {"city": "本地", "latitude": 37.8081, "longitude": 112.5618, "timezone": "Asia/Shanghai"}
+
+    # 1) Mock live WMO 96 (heavy thunderstorm)
+    def _mock_thunder(_url: str, _timeout: float):
+        return {
+            "current": {
+                "time": "2026-11-30T18:00",
+                "temperature_2m": 16.4,
+                "weather_code": 96,
+                "wind_speed_10m": 12.2,
+                "wind_direction_10m": 245,
+            }
+        }
+
+    with get_conn() as conn:
+        res_th = gas.compute_site_geo_weather(
+            conn, site_attrs, allow_remote_weather=True, weather_fetcher=_mock_thunder
+        )
+    assert res_th["weather"]["id"] == "thunderstorm"
+    assert res_th["now"]["code"] == "303"
+    assert res_th["now"]["temp"] == pytest.approx(16.4)
+    assert res_th["now"]["windScale"] == 6
+    assert res_th["degraded"] is False
+
+    # 2) Mock live WMO 0 (clear) with strong wind 15.2 m/s (Beaufort 7 -> word == '大风' per 150 `weatherWord`)
+    gas._LIVE_WEATHER_CACHE.clear()
+
+    def _mock_gale(_url: str, _timeout: float):
+        return {
+            "current": {
+                "time": "2026-11-30T18:05",
+                "temperature_2m": 9.8,
+                "weather_code": 0,
+                "wind_speed_10m": 15.2,
+                "wind_direction_10m": 310,
+            }
+        }
+
+    with get_conn() as conn:
+        res_gale = gas.compute_site_geo_weather(
+            conn, site_attrs, allow_remote_weather=True, weather_fetcher=_mock_gale
+        )
+    assert res_gale["weather"]["id"] == "clear"
+    assert res_gale["now"]["windScale"] == 7
+    assert res_gale["now"]["word"] == "大风"
+
+    # 3) Public read-only `/api/energy/env/weather` endpoint works without exposing device IDs
+    gas._LIVE_WEATHER_CACHE.clear()
+    resp = client.get("/api/energy/env/weather?topologyId=inst-sx5h-hospital")
+    assert resp.status_code == 200, resp.text
+    rj = resp.json()
+    assert rj["city"] == "本地"
+    assert "now" in rj and "today" in rj and len(rj["presets"]) == 13
+    assert "dev-sx5h-" not in resp.text
+
+
+def test_pure_share_links_rbac_dedup_and_sanitized_manifest(client: TestClient):
+    """
+    Verify 150-aligned `?view=share` endpoints:
+    - `CUSTOMER_USER` sees `canCreate: False` and is forbidden (`403`) from creating share links.
+    - `TENANT_ADMIN` creates `7d` share links and reuses identical `(topologyId, ttl, memo)` (`gt-share-link-1`).
+    - Public `/api/energy/public/share-manifest` strips all device IDs, scene jump targets, and widgets.
+    """
+    t_headers = _login(client, "tenant@126.com", "12345678")
+    kh2_headers = _login(client, "kh2", "123456")
+
+    # 1. Customer RBAC check
+    c_list = client.get("/api/energy/topologies/inst-sx5h-hospital/shares", headers=kh2_headers)
+    assert c_list.status_code == 200 and c_list.json()["canCreate"] is False
+    c_post = client.post(
+        "/api/energy/topologies/inst-sx5h-hospital/shares",
+        json={"ttl": "7d", "memo": "越权测试"},
+        headers=kh2_headers,
+    )
+    assert c_post.status_code == 403
+
+    # 2. Tenant Admin create + deduplication (`gt-share-link-1`)
+    s1 = client.post(
+        "/api/energy/topologies/inst-sx5h-hospital/shares",
+        json={"ttl": "7d", "memo": "院长投屏汇报"},
+        headers=t_headers,
+    )
+    assert s1.status_code == 200, s1.text
+    s1_data = s1.json()
+    assert s1_data["ok"] is True and s1_data["reused"] is False
+    tok = s1_data["token"]
+    assert s1_data["path"] == f"/?view=share&token={tok}"
+
+    s2 = client.post(
+        "/api/energy/topologies/inst-sx5h-hospital/shares",
+        json={"ttl": "7d", "memo": "院长投屏汇报"},
+        headers=t_headers,
+    )
+    assert s2.status_code == 200 and s2.json()["reused"] is True and s2.json()["token"] == tok
+
+    # 3. Public share-manifest sanitization check (zero device UUIDs, zero scene jumps, zero widgets)
+    mf_resp = client.get(f"/api/energy/public/share-manifest?token={tok}")
+    assert mf_resp.status_code == 200, mf_resp.text
+    mf = mf_resp.json()
+    assert mf["v"] == 1
+    assert mf["topologyId"] == "inst-sx5h-hospital"
+    assert mf["configuration"]["widgets"] == []
+    assert mf["runtimeContext"]["devices"] == {}
+    bindings = mf["configuration"]["objectBindings"]
+    assert len(bindings) == 20
+    assert all(b["deviceId"] is None and b["targetDashboardId"] is None for b in bindings)
+    assert "dev-sx5h-" not in mf_resp.text
+
+
+def test_150_final_six_detail_gaps_complete_alignment(client):
+    """Verify all 6 final 3D detail gaps (GT3D_PAINT_FOLLOW_V2, 4x-MSAA Bloom & #EEF2F7 light theme,
+    ?node= deep-link locator, peek-panels hover/grace & <=767px display popover, show_in_3d + swing_gauge +
+    procedural plant fallback, and precip-cover adaptive coverageBox) are cleanly wired and JSC-valid."""
+    import re
+    import subprocess
+
+    r = client.get("/")
+    assert r.status_code == 200
+    html = r.text
+
+    required_tokens = [
+        # 1. patch-loader-follow.js (GT3D_PAINT_FOLLOW_V2) + declarative pipe rules + actuator-yellow protection
+        "uUrbanGrid",
+        "isYellowActuatorRgb",
+        "fittingFollowStats",
+        "keepOriginalReason",
+        # 2. scene.js Dark (#0B1728) / Light (#EEF2F7) + 4x-MSAA Half-Res Gaussian Bloom
+        "gt-light-canvas",
+        "bloomBrightProg",
+        "bloomBlurProg",
+        "bloomCompProg",
+        "_runBloomPostPass",
+        # 3. space-node.js + floor-pick.js URL ?node= deep-link locator
+        "__GT_SPACE_NODE",
+        "readUrlEntryNode",
+        "parseSpaceNodeLevel",
+        "resolveAndFocusEntryNode",
+        # 4. peek-panels.js hover/grace + responsive-hud.js <=767px display popover
+        "window.__PK",
+        "GRACE_AFTER_SELECT",
+        "pk-display-open",
+        "btnMobileDisplay",
+        "btnGripDock",
+        # 5. device-profile.js show_in_3d + status-sync.js swing_gauge + procedural.js fallback
+        "__GT_DEVICE_DRAWER",
+        "isTelemetryKeyFlaggedFor3d",
+        "_gaugeSlotAngles",
+        "buildProceduralPlantFallback",
+        # 6. precip-cover.js adaptive coverageBox & uBoxSpan
+        "precipCover",
+        "uPrecipBoxSpan",
+        "uBoxSpan",
+    ]
+    for tok in required_tokens:
+        assert tok in html, f"Missing final 150 alignment token in index.html: {tok}"
+
+    # Verify JSC runtime behavior of pure space-node & show_in_3d helpers
+    jsc = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+    m_sn = re.search(r"(const GT_SPACE_NODE_RE[\s\S]*?function resolveAndFocusEntryNode)", html)
+    assert m_sn is not None
+    url_sp_polyfill = """
+      if (typeof URLSearchParams === "undefined") {
+        globalThis.URLSearchParams = class {
+          constructor(s) {
+            this.m = {};
+            String(s || "").replace(/^\\?/, "").split("&").forEach((kv) => {
+              if (!kv) return;
+              const idx = kv.indexOf("=");
+              const k = idx >= 0 ? decodeURIComponent(kv.slice(0, idx)) : decodeURIComponent(kv);
+              const v = idx >= 0 ? decodeURIComponent(kv.slice(idx + 1)) : "";
+              if (!(k in this.m)) this.m[k] = v;
+            });
+          }
+          get(k) { return Object.prototype.hasOwnProperty.call(this.m, k) ? this.m[k] : null; }
+        };
+      }
+      globalThis.window = { location: { search: "" } };
+    """
+    js_snippet = url_sp_polyfill + m_sn.group(1).rsplit("function resolveAndFocusEntryNode", 1)[0] + """
+      if (readUrlEntryNode("?node=B10_L3", "", "") !== "B10_L3") throw new Error("own ?node failed");
+      if (readUrlEntryNode("", "#/?scene=s1&node=B10_ROOF", "s1") !== "B10_ROOF") throw new Error("hash ?node failed");
+      if (readUrlEntryNode("", "#/?scene=s2&node=B10_ROOF", "s1") !== null) throw new Error("scene mismatch guard failed");
+      if (parseSpaceNodeLevel("B10_B1") !== -1) throw new Error("B1 failed");
+      if (parseSpaceNodeLevel("地下二层") !== -2) throw new Error("CN B2 failed");
+      if (parseSpaceNodeLevel("B10_L5") !== 5) throw new Error("L5 failed");
+      if (parseSpaceNodeLevel("五层") !== 5) throw new Error("CN 5F failed");
+      if (parseSpaceNodeLevel("B10_ROOF") !== 99 || parseSpaceNodeLevel("屋面") !== 99) throw new Error("ROOF failed");
+      print("SPACE_NODE_UNIT_OK");
+    """
+    proc = subprocess.run([jsc, "-e", js_snippet], capture_output=True, text=True)
+    assert "SPACE_NODE_UNIT_OK" in proc.stdout, (proc.stdout, proc.stderr)
+
+
+def test_campus_loader_lineart_json_flat_arrays_zero_nan(client):
+    """Regression test: ensure `uploadCampusLineArtData` unpacks 150's flat stride-4 `segs` & `verts`
+    arrays in `sx5h_campus_lines.json` with zero NaN floats and all 20 buildings' 3D floor rings & columns."""
+    import json
+    import pathlib
+    import re
+    import subprocess
+
+    r = client.get("/")
+    assert r.status_code == 200
+    html = r.text
+    m = re.search(
+        r"uploadCampusLineArtData\(sourceKey, data, focusKeys = new Set\(\)\) \{[\s\S]*?return this\.activeLineArt;\n      \}",
+        html,
+    )
+    assert m is not None
+    lines_path = pathlib.Path("/Volumes/Data/workspace/3d-ngx/apps/web/public/models/sx5h_campus_lines.json")
+    assert lines_path.exists()
+
+    jsc = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+    js_code = f"""
+      const rawData = {lines_path.read_text(encoding='utf-8')};
+      let uploadedPos = null, uploadedInfo = null;
+      const mockGl = {{
+        ARRAY_BUFFER: 1, STATIC_DRAW: 2, DYNAMIC_DRAW: 3, FLOAT: 4,
+        createVertexArray: () => ({{}}),
+        bindVertexArray: () => {{}},
+        createBuffer: () => ({{}}),
+        bindBuffer: () => {{}},
+        bufferData: (_t, arr) => {{ if (!uploadedPos) uploadedPos = arr; else uploadedInfo = arr; }},
+        enableVertexAttribArray: () => {{}},
+        vertexAttribPointer: () => {{}},
+        deleteBuffer: () => {{}},
+        deleteVertexArray: () => {{}},
+      }};
+      const obj = {{ gl: mockGl, activeLineArt: null, {m.group(0)} }};
+      const res = obj.uploadCampusLineArtData("/models/sx5h_campus_lines.json", rawData, new Set(["B10"]));
+      let nanCnt = 0, maxY = 0;
+      const kindCnt = [0, 0, 0, 0];
+      for (let i = 0; i < uploadedPos.length; i++) {{
+        if (Number.isNaN(uploadedPos[i])) nanCnt++;
+        if (i % 3 === 1 && uploadedPos[i] > maxY) maxY = uploadedPos[i];
+      }}
+      for (let v = 0; v < uploadedInfo.length; v += 4) {{
+        if (Number.isNaN(uploadedInfo[v]) || Number.isNaN(uploadedInfo[v + 1])) nanCnt++;
+        kindCnt[Math.round(uploadedInfo[v])]++;
+      }}
+      print(JSON.stringify({{ vertCount: res.vertCount, bldgs: res.bldgRanges.length, nanCnt, maxY: +maxY.toFixed(2), kindCnt }}));
+    """
+    proc = subprocess.run([jsc, "-e", js_code], capture_output=True, text=True)
+    out = json.loads(proc.stdout.strip())
+    assert out["nanCnt"] == 0, f"Found NaN vertices in campus line art: {out}"
+    assert out["bldgs"] == 20
+    assert out["maxY"] > 40.0
+    assert out["kindCnt"][2] > 200 and out["kindCnt"][3] > 1500
+
+
+def test_l0_zero_project_hardcoding_and_declarative_procedural_layout(client: TestClient):
+    """Golden Portability Test: ensure zero project-specific literals remain in L0 `index.html` `<script>`,
+    and verify `proceduralLayout`, `pipeColorRules`, and `branchUnitByPipe` live cleanly in L1/L2 contracts."""
+    import re
+
+    t_headers = _login(client, "tenant@126.com", "12345678")
+    kh2_headers = _login(client, "kh2", "123456")
+
+    html = client.get("/").text
+    scripts = "\n".join(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", html, re.I))
+    for banned in (
+        "shanxi_5th_hospital",
+        "tianjiao.glb",
+        "sx5h_real_campus",
+        "sx5h_basement_plant",
+        "sx5h_campus_lines",
+        "GT150_PIPE_HEX_BY_BASE",
+        "900冷吨",
+        "低氮真空锅炉",
+        "300KW",
+        "vec2(109.06",
+        "37.8081",
+        "112.5618",
+    ):
+        assert banned not in scripts, f"Project-specific hardcoding leaked into L0 <script>: {banned}"
+
+    base_cfg = client.get("/api/energy/topologies/inst-sx5h-basement/config", headers=kh2_headers).json()["configuration"]
+    plant_env = base_cfg["scene3d"]["scenes"][0]["plantEnv"]
+    proc_layout = plant_env["proceduralLayout"]
+    assert len(proc_layout["equipment"]) == 32
+    assert len(proc_layout["pipes"]) == 4
+    assert len(proc_layout["bounds"]) == 6
+
+    chil_cfg = client.get("/api/energy/topologies/inst-sx5h-chiller/config", headers=t_headers).json()["configuration"]
+    chil_env = chil_cfg["scene3d"]["scenes"][0]["plantEnv"]
+    assert len(chil_env["branchUnitByPipe"]) >= 18
+    assert chil_env["branchUnitByPipe"]["L-102"] == 7
+
+
+
+

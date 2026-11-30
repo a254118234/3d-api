@@ -2977,3 +2977,317 @@ def sync_topology_with_template(
         dry_run=eff_dry_run,
     )
 
+
+# =============================================================================
+# 8. Live Meteorological Feed (`/api/energy/env/weather`) &
+#    Read-Only Pure Showcase Share Links (`/api/energy/topologies/{id}/shares`,
+#    `/api/energy/public/share-manifest`)
+# =============================================================================
+
+SHARE_TTL_MS_MAP: Dict[str, Optional[int]] = {
+    "7d": 7 * 86_400_000,
+    "30d": 30 * 86_400_000,
+    "forever": None,
+}
+
+
+def _load_tenant_share_links(conn: Any, tenant_id: str = "tenant-001") -> Dict[str, Dict[str, Any]]:
+    row = conn.execute(
+        """
+        SELECT json_v, str_v FROM attribute_kv
+        WHERE entity_type = 'TENANT' AND entity_id = ?
+          AND attribute_type = 'SERVER_SCOPE' AND attribute_key = 'scada3d_share_links'
+        """,
+        (tenant_id,),
+    ).fetchone()
+    if not row:
+        return {}
+    raw = row["json_v"] or row["str_v"] or "{}"
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_tenant_share_links(conn: Any, tenant_id: str, links_map: Dict[str, Dict[str, Any]]) -> None:
+    ts = now_ms()
+    conn.execute(
+        """
+        INSERT INTO attribute_kv (entity_type, entity_id, attribute_type, attribute_key, bool_v, str_v, long_v, dbl_v, json_v, last_update_ts)
+        VALUES ('TENANT', ?, 'SERVER_SCOPE', 'scada3d_share_links', NULL, NULL, NULL, NULL, ?, ?)
+        ON CONFLICT(entity_type, entity_id, attribute_type, attribute_key) DO UPDATE SET
+          json_v = excluded.json_v,
+          last_update_ts = excluded.last_update_ts
+        """,
+        (tenant_id, json.dumps(links_map, ensure_ascii=False), ts),
+    )
+
+
+def _resolve_site_weather_inputs_for_dashboard(conn: Any, row: Any) -> Tuple[Dict[str, Any], List[str], Dict[str, Any]]:
+    cfg = json.loads(row["configuration"] or "{}")
+    sc = _resolve_instance_scope(conn, row, cfg)
+    site_id = sc.get("siteId")
+    site_attrs: Dict[str, Any] = {}
+    if site_id:
+        attr_rows = conn.execute(
+            """
+            SELECT attribute_key, bool_v, str_v, long_v, dbl_v, json_v
+            FROM attribute_kv
+            WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE'
+            """,
+            (site_id,),
+        ).fetchall()
+        for ar in attr_rows:
+            val = extract_typed_value(ar)
+            if val is not None:
+                site_attrs[ar["attribute_key"]] = val
+
+    role_bindings = ((cfg.get("dataSources") or {}).get("roleBindings")) or {}
+    env_ids = [str(x) for x in (role_bindings.get("env_sensor") or []) if x]
+    if not env_ids and row["customer_id"]:
+        d_rows = conn.execute(
+            "SELECT id FROM device WHERE customer_id = ? AND type IN ('ENV_SENSOR', 'WEATHER_STATION') ORDER BY id",
+            (row["customer_id"],),
+        ).fetchall()
+        env_ids = [str(r["id"]) for r in d_rows]
+    return site_attrs, env_ids, sc
+
+
+@router.get("/energy/env/weather")
+def get_live_site_weather_feed(
+    topologyId: Optional[str] = Query(default=None),
+    token: Optional[str] = Query(default=None),
+    lat: Optional[float] = Query(default=None),
+    lon: Optional[float] = Query(default=None),
+    city: Optional[str] = Query(default=None),
+) -> Dict[str, Any]:
+    """
+    Read-only meteorological & solar astronomy feed (platformized alignment of 150 `weather-feed.js`
+    & `gt-share-weather-1`): resolves coordinates dynamically from `topologyId` or share `token`,
+    fetches live WMO/QWeather weather code & Beaufort wind scale, and falls back to `env_sensor` +
+    NOAA solar astronomy when offline. Exposes zero device IDs or credentials.
+    """
+    from app.services.geo_astronomy_service import compute_site_geo_weather
+    from app.services.sx5h_hospital_seed import ensure_sx5h_seed_up_to_date
+
+    with get_conn() as conn:
+        ensure_sx5h_seed_up_to_date(conn)
+        eff_tid = (topologyId or "").strip()
+        if not eff_tid and token:
+            links = _load_tenant_share_links(conn, "tenant-001")
+            hit = links.get(str(token).strip())
+            if hit:
+                exp = hit.get("expiresAtMs")
+                if not exp or int(exp) > now_ms():
+                    eff_tid = str(hit.get("topologyId") or "")
+
+        site_attrs: Dict[str, Any] = {}
+        env_ids: List[str] = []
+        if eff_tid:
+            row = conn.execute("SELECT * FROM dashboard WHERE id = ?", (eff_tid,)).fetchone()
+            if row:
+                site_attrs, env_ids, _ = _resolve_site_weather_inputs_for_dashboard(conn, row)
+        if lat is not None:
+            site_attrs["latitude"] = float(lat)
+        if lon is not None:
+            site_attrs["longitude"] = float(lon)
+        if city:
+            site_attrs["city"] = str(city).strip()[:32]
+
+        return compute_site_geo_weather(conn, site_attrs, env_device_ids=env_ids)
+
+
+@router.get("/energy/topologies/{topology_id}/shares")
+def list_topology_share_links(
+    topology_id: str,
+    auth: AuthContext = Depends(get_auth_context),
+) -> Dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM dashboard WHERE id = ? AND tenant_id = ?",
+            (topology_id, auth.tenant_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+        if auth.role == UserRole.CUSTOMER_USER and row["customer_id"] != auth.customer_id:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        now = now_ms()
+        links = _load_tenant_share_links(conn, auth.tenant_id)
+        items = [
+            v
+            for v in links.values()
+            if v.get("topologyId") == topology_id and (not v.get("expiresAtMs") or int(v["expiresAtMs"]) > now)
+        ]
+        items.sort(key=lambda x: int(x.get("createdAtMs") or 0), reverse=True)
+
+    return {
+        "topologyId": topology_id,
+        "canCreate": auth.role == UserRole.TENANT_ADMIN and row["kind"] == "instance",
+        "items": items,
+    }
+
+
+@router.post("/energy/topologies/{topology_id}/shares")
+def create_topology_share_link(
+    topology_id: str,
+    payload: Dict[str, Any] = Body(default={}),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    ttl = str((payload or {}).get("ttl") or "7d").strip()
+    if ttl not in SHARE_TTL_MS_MAP:
+        raise HTTPException(status_code=422, detail="ttl 仅支持 7d / 30d / forever")
+    memo = str((payload or {}).get("memo") or "").strip()[:80]
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM dashboard WHERE id = ? AND tenant_id = ? AND kind = 'instance'",
+            (topology_id, auth.tenant_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Instance '{topology_id}' not found")
+
+        now = now_ms()
+        links = _load_tenant_share_links(conn, auth.tenant_id)
+        # Reuse existing active link with identical (topologyId, ttl, memo) per `gt-share-link-1`
+        for existing in links.values():
+            if (
+                existing.get("topologyId") == topology_id
+                and existing.get("ttl") == ttl
+                and str(existing.get("memo") or "") == memo
+                and (not existing.get("expiresAtMs") or int(existing["expiresAtMs"]) > now)
+            ):
+                return {"ok": True, "reused": True, **existing}
+
+        tok = f"sh_{uuid.uuid4().hex[:16]}"
+        dur_ms = SHARE_TTL_MS_MAP[ttl]
+        exp_ms = (now + dur_ms) if dur_ms is not None else None
+        record = {
+            "token": tok,
+            "topologyId": topology_id,
+            "sceneName": row["title"],
+            "ttl": ttl,
+            "memo": memo,
+            "createdAtMs": now,
+            "expiresAtMs": exp_ms,
+            "path": f"/?view=share&token={tok}",
+        }
+        links[tok] = record
+        _save_tenant_share_links(conn, auth.tenant_id, links)
+    return {"ok": True, "reused": False, **record}
+
+
+@router.get("/energy/public/share-manifest")
+def get_public_share_manifest(
+    token: Optional[str] = Query(default=None),
+    dash: Optional[str] = Query(default=None),
+) -> Dict[str, Any]:
+    """
+    Sanitized read-only presentation manifest for `?view=share` (`gt-share-1`):
+    Returns ONLY pure 3D geometry configuration, camera presets, display names, and meteorological
+    context. Strips all telemetry, device UUIDs, L2 code overrides, scene jump portals, and admin metadata.
+    """
+    from app.services.geo_astronomy_service import compute_site_geo_weather
+    from app.services.sx5h_hospital_seed import ensure_sx5h_seed_up_to_date
+
+    with get_conn() as conn:
+        ensure_sx5h_seed_up_to_date(conn)
+        now = now_ms()
+        target_id = (dash or "").strip()
+        memo = ""
+        ttl = "forever"
+        if token:
+            links = _load_tenant_share_links(conn, "tenant-001")
+            rec = links.get(str(token).strip())
+            if not rec:
+                raise HTTPException(status_code=404, detail="分享链接不存在或已失效")
+            if rec.get("expiresAtMs") and int(rec["expiresAtMs"]) <= now:
+                raise HTTPException(status_code=410, detail="分享链接已过期")
+            target_id = str(rec.get("topologyId") or "")
+            memo = str(rec.get("memo") or "")
+            ttl = str(rec.get("ttl") or "7d")
+
+        if target_id:
+            row = conn.execute("SELECT * FROM dashboard WHERE id = ? AND kind = 'instance'", (target_id,)).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM dashboard WHERE kind = 'instance' ORDER BY CASE WHEN id LIKE '%hospital%' THEN 0 WHEN id LIKE '%campus%' THEN 1 ELSE 2 END, updated_time DESC LIMIT 1"
+            ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="未找到可展示的三维场景实例")
+
+        cfg = json.loads(row["configuration"] or "{}")
+        site_attrs, env_ids, sc_info = _resolve_site_weather_inputs_for_dashboard(conn, row)
+        geo_weather = compute_site_geo_weather(conn, site_attrs, env_device_ids=env_ids)
+
+    raw_scene3d = copy.deepcopy(cfg.get("scene3d") or {})
+    for sc_item in raw_scene3d.get("scenes") or []:
+        sc_item["spatialProxies"] = []
+        for hv in sc_item.get("hitVolumes") or []:
+            hv["deviceId"] = None
+            hv["targetDashboardId"] = None
+            hv["hmiRole"] = None
+
+    clean_bindings: List[Dict[str, Any]] = []
+    for b in cfg.get("objectBindings") or []:
+        if not isinstance(b, dict) or not b.get("nodeName"):
+            continue
+        clean_bindings.append(
+            {
+                "nodeName": b.get("nodeName"),
+                "label": b.get("label") or b.get("nodeName"),
+                "category": b.get("category") or "building",
+                "bldgKey": b.get("bldgKey"),
+                "entryFloor": b.get("entryFloor"),
+                "isFocus": bool(b.get("isFocus")),
+                "hex": b.get("hex") or "#38bdf8",
+                "action": "campus_bldg" if b.get("bldgKey") or str(b.get("category") or "").startswith("building") else "none",
+                "deviceId": None,
+                "hmiRole": None,
+                "targetDashboardId": None,
+            }
+        )
+
+    return {
+        "v": 1,
+        "topologyId": row["id"],
+        "sceneName": row["title"],
+        "projectName": sc_info.get("siteName") or geo_weather.get("city") or "",
+        "ttl": ttl,
+        "memo": memo,
+        "configuration": {
+            "schemaVersion": cfg.get("schemaVersion", "2.0.0"),
+            "meta": {
+                "id": row["id"],
+                "name": row["title"],
+                "kind": "instance",
+                "readonly": True,
+                "shareMode": True,
+            },
+            "scope": {
+                "siteName": sc_info.get("siteName"),
+                "regionLabel": sc_info.get("rootName"),
+            },
+            "runtime": {
+                "activeSceneId": (cfg.get("runtime") or {}).get("activeSceneId") or raw_scene3d.get("activeSceneId"),
+                "dataMode": "share",
+            },
+            "scene3d": raw_scene3d,
+            "objectBindings": clean_bindings,
+            "widgets": [],
+        },
+        "runtimeContext": {
+            "siteAttrs": {
+                "city": geo_weather.get("city"),
+                "latitude": geo_weather.get("latitude"),
+                "longitude": geo_weather.get("longitude"),
+                "timezone": geo_weather.get("timezone"),
+            },
+            "geoWeather": geo_weather,
+            "devices": {},
+            "roles": {},
+        },
+    }
+
+
