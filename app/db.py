@@ -1605,6 +1605,11 @@ def _seed_focused_two_scenes(conn: sqlite3.Connection, ts: int) -> None:
         _upsert_attr(conn, "DEVICE", cid, "SERVER_SCOPE", "modelId", "asset-model-vhs-hp", ts)
         _upsert_attr(conn, "DEVICE", cid, "SERVER_SCOPE", "rpcMethods", HEAT_PUMP_RPC_METHODS, ts)
         _upsert_attr(conn, "DEVICE", cid, "SERVER_SCOPE", "measurePoints", HEAT_PUMP_MEASURE_POINTS, ts)
+        if idx == 9:
+            _upsert_attr(conn, "DEVICE", cid, "SERVER_SCOPE", "initial_status", "standby", ts)
+
+    _upsert_attr(conn, "DEVICE", "dev-meter-001", "SERVER_SCOPE", "base_building_kw", 240.0, ts)
+    _upsert_attr(conn, "DEVICE", "dev-meter-001", "SERVER_SCOPE", "initial_energy_kwh", 184230.5, ts)
 
     for pid in ("dev-inv-001", "dev-inv-002"):
         _upsert_attr(conn, "DEVICE", pid, "SERVER_SCOPE", "rated_flow_m3h", 200.0, ts)

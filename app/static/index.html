@@ -1627,7 +1627,7 @@
         <div class="console-head">
           <div>
             <h2>系统基础设置</h2>
-            <p>统一配置三维过场动画、AI 场景共创大模型网关，以及实时气象接口（对接和风天气 QWeather v7，山西省第五人民医院项目默认开放）。</p>
+            <p>统一配置三维过场动画、AI 场景共创大模型网关，以及实时气象接口（对接和风天气 QWeather v7，支持各场站按资产属性默认开启）。</p>
           </div>
           <button id="btnOpenAddTransModal" class="btn-primary" style="padding:8px 16px;font-weight:600;">＋ 新增过场动画</button>
         </div>
@@ -1673,19 +1673,19 @@
           <div class="settings-panel">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
               <div style="font-weight:700;color:#38bdf8;">🌤 实时气象接口配置（对接和风天气 QWeather v7）</div>
-              <span id="qwRuntimeStatusHint" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;">已预置 150 专属域名</span>
+              <span id="qwRuntimeStatusHint" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;">读取租户气象配置</span>
             </div>
             <div class="form-row">
               <label>气象数据源（weather_provider）</label>
               <select id="setWeatherProvider">
-                <option value="qweather">qweather · 和风天气 QWeather 专属网关（山西省第五人民医院默认开放）</option>
+                <option value="qweather">qweather · 和风天气 QWeather 网关（支持场站默认开启）</option>
                 <option value="open_meteo">open_meteo · Open-Meteo 在线气象网关（免 Key 兜底）</option>
                 <option value="sensor_only">sensor_only · 仅场站气象站传感 + 本地天文日照</option>
               </select>
             </div>
             <div class="form-row">
-              <label>接口地址 / API Host（已从 150 自动读取预置，兼容 *.qweatherapi.com / devapi）</label>
-              <input id="setQwBaseUrl" placeholder="https://nk4nmwmf8g.yun.qweatherapi.com" />
+              <label>接口地址 / API Host（自动读取系统预置专属域名，兼容 *.qweatherapi.com / devapi）</label>
+              <input id="setQwBaseUrl" placeholder="https://devapi.qweather.com 或专属 *.qweatherapi.com" />
             </div>
             <div class="form-row">
               <label>和风天气 AppKey / API Key（支持 X-QW-Api-Key 鉴权，未填时平滑兜底）</label>
@@ -1694,7 +1694,7 @@
             <div style="margin-top:6px;margin-bottom:4px;">
               <label style="font-size:12px;color:#cbd5e1;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
                 <input type="checkbox" id="setQwEnabledChk" checked />
-                启用在线实时气象同步（山西省第五人民医院场站已默认开启和风天气）
+                启用在线实时气象同步（各场站可通过资产属性 weatherProvider 独立控制默认开启）
               </label>
             </div>
             <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
@@ -1742,7 +1742,7 @@
       <div class="form-row">
         <label>三维资产策略（按模板 assetPolicy 受控治理）</label>
         <select id="newDashAssetPolicy">
-          <option value="pure-glb">pure-glb · 纯二进制 GLB 几何模型（五院院区与机房标准基线）</option>
+          <option value="pure-glb">pure-glb · 纯二进制 GLB 几何模型（园区楼宇与地下机房标准基线）</option>
           <option value="hybrid-3dgs-glb">hybrid-3dgs-glb · 3DGS 高斯泼溅 (.splat) + 透明空间碰撞盒双模态</option>
         </select>
       </div>
@@ -8325,13 +8325,13 @@
       role: "TENANT_ADMIN",
       customerId: null,
       token: null,
-      dashboardId: "inst-sx5h-campus",
+      dashboardId: "",
       navStack: [],
       dashboards: [],
       config: null,
       previewConfig: null, // Live L1 JSON Patch preview config
       runtimeCtx: null,    // Dynamic scope, siteAttrs, geoWeather, semantic roles, capabilities & telemetryDict
-      activeSceneId: "scene-sx5h-campus",
+      activeSceneId: "",
       activeModelType: "glb",
       libTrackFilter: "all",
       telemetry: {},
@@ -10489,17 +10489,22 @@
       if (!pop) return;
       const scene = getCurrentScene();
       if (scene?.campusEnv) {
+        const legendItems = Array.isArray(scene.campusEnv.legendItems) && scene.campusEnv.legendItems.length
+          ? scene.campusEnv.legendItems
+          : [
+              { color: "#34d399", text: "重点冷热源能源站楼（支持跨场景地下机房下钻与屋顶机组展示）" },
+              { color: "#38bdf8", text: "公共与医技功能楼群（点击楼体展开逐层楼板切片）" },
+              { color: "#a78bfa", text: "主体业务与病房楼宇（夜间按负荷率亮起暖色窗光）" },
+              { color: "#22d3ee", text: "园区红线脉冲光幕（可在顶栏时段天气菜单切换 关/弱/中/强）" },
+              { color: "#0ea5e9", text: "周边城市道路网 · 高架桥 · 生态公园水系" },
+            ];
         pop.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong style="font-size:13px;color:#38bdf8;">◈ 院区三维场景图例</strong>
+            <strong style="font-size:13px;color:#38bdf8;">◈ 园区三维场景图例</strong>
             <button type="button" data-close-pop="sceneLegendPopover" style="padding:2px 7px;background:#1e293b;">✕</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:#cbd5e1;">
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:#34d399;display:inline-block;"></span><span>重点冷热源机房楼（10号住院楼 B1 地下机房 + 屋顶热泵/冷却塔）</span></div>
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:#38bdf8;display:inline-block;"></span><span>门急诊医技楼群（点击楼体展开逐层楼板切片）</span></div>
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:#a78bfa;display:inline-block;"></span><span>住院与康复病房楼（夜间按入住率亮起暖色窗光）</span></div>
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:#22d3ee;display:inline-block;"></span><span>院区红线脉冲光幕（可在顶栏时段天气菜单切换 关/弱/中/强）</span></div>
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:#0ea5e9;display:inline-block;"></span><span>周边道路网 · 南中环高架 · 学府公园双湖景</span></div>
+            ${legendItems.map((it) => `<div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;border-radius:3px;background:${escapeHtml(it.color || '#38bdf8')};display:inline-block;flex-shrink:0;"></span><span>${escapeHtml(it.text || '')}</span></div>`).join("")}
           </div>`;
       } else {
         const cats = (scene?.plantEnv?.equipmentCategories || [
@@ -10516,7 +10521,7 @@
           { medium: "chw_return", label: "冷冻水回水", spec: "12°C 回水干管", hex: "#2ba8d8" },
         ];
         const loops = scene?.plantEnv?.flowLoops || [
-          "冷冻水循环：冷水主机 → 分水器 → 病房末端 → 集水器 → 冷冻泵 → 冷水主机",
+          "冷冻水循环：冷水主机 → 分水器 → 末端负荷 → 集水器 → 冷冻泵 → 冷水主机",
           "冷却水循环：冷水主机冷凝器 → 冷却水供水管 → 屋顶冷却塔 → 冷却泵 → 主机",
         ];
         pop.innerHTML = `
@@ -10556,11 +10561,13 @@
     function renderSceneGuidePopover() {
       const pop = document.getElementById("sceneGuidePopover");
       if (!pop) return;
-      const steps = [
+      const curScene = getCurrentScene();
+      const customSteps = curScene?.campusEnv?.guideSteps || curScene?.plantEnv?.guideSteps;
+      const steps = Array.isArray(customSteps) && customSteps.length ? customSteps : [
         ["1. 三维视角漫游", "左键拖拽环绕旋转 · 滚轮无级缩放 · 右键拖拽（或 Shift+左键）平移视野焦点；底部预设视角胶囊可一键直达重点机位。"],
         ["2. 左侧名录与分类检索", "左侧默认展示「楼栋名录 / 设备名录」，支持按分类胶囊筛选与关键词搜索，点击即刻平滑推镜并展开详情，亦可一键切回「监控微件」。"],
-        ["3. 逐层楼板切片与下钻", "在五院全院区点击任意楼体或悬浮铭牌，右侧展开 RF / 9F..1F / B1 逐层切片；点击 10号住院楼 B1 层即可穿越进入地下冷热源机房。"],
-        ["4. 设备铭牌参数与 6 态联控", "在地下机房点击任意主机、锅炉、水泵、冷却塔或水处理装置，底部抽屉展示完整《铭牌技术参数》、实时量程条及运行/备用/停止/故障/报警/检修 6 态指令。"],
+        ["3. 逐层楼板切片与场景下钻", "在园区场景点击任意楼体或悬浮铭牌，右侧展开 RF / 标准层 / 地下层逐层切片；点击已绑定跨场景下钻的重点机房楼层即可穿越进入冷热源机房。"],
+        ["4. 设备铭牌参数与 6 态联控", "在机房场景点击任意主机、锅炉、水泵、冷却塔或水处理装置，底部抽屉展示完整《铭牌技术参数》、实时量程条及运行/备用/停止/故障/报警/检修 6 态指令。"],
         ["5. 键盘快捷键", "R 自动旋转 · L 显隐三维标注 · F 切换管道水流 · 0 视角复位 · Enter 全屏沉浸 · Esc 退出隔离/关闭抽屉与弹窗。"],
       ];
       pop.innerHTML = `
@@ -10973,10 +10980,6 @@
             if (res.track === "l1_declarative") {
               const detail = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/config`);
               state.config = detail.configuration;
-            }
-            if (isSx5hCampusWuyuanActive() && !state.sx5hOverlayCardsVisible) {
-              state.sx5hOverlayCardsVisible = true;
-              syncSx5hCampusWuyuanMode();
             }
             showToast(`已将「${res.title}」安装到当前大屏并自动绑定语义角色`);
             await loadStudioArtifacts();
@@ -12505,10 +12508,10 @@
           btnLabel: isOverview ? "🌀 下钻机房" : "🏛 返回院区",
         };
       }
-      const fallbackId = isOverview ? "inst-sx5h-chiller" : "inst-sx5h-campus";
+      const peerInst = (state.dashboards || []).find((d) => d.kind === "instance" && d.id !== state.dashboardId);
       return {
-        targetId: fallbackId,
-        targetTitle: isOverview ? "风冷热泵冷热机柜组" : "园区冷热源总览",
+        targetId: peerInst?.id || "",
+        targetTitle: peerInst?.title || (isOverview ? "下级冷热源机房" : "园区冷热源总览"),
         btnLabel: isOverview ? "🌀 下钻机房" : "🏛 返回总览",
       };
     }
@@ -13750,7 +13753,7 @@
           hint: ov.entryFloor
             ? `● 已绑定 ${ov.entryFloor} 跨场景空间下钻 · 点击展开分层切片与机房入口 ↗`
             : "● 已绑定场景下钻 · 点击触发 3s 无声过场跳转 ↗",
-          targetDashboardId: ov.targetDashboardId || "inst-sx5h-chiller",
+          targetDashboardId: ov.targetDashboardId || ((state.dashboards || []).find((d) => d.kind === "instance" && d.id !== state.dashboardId)?.id || ""),
           entryFloor: ov.entryFloor || null,
           loadShare: ov.loadShare ?? null,
           hmiRole: null,
@@ -13803,7 +13806,7 @@
             : (act === "campus_bldg"
               ? "● 透明空间碰撞盒 · 点击查看供冷供热负荷分摊抽屉 ⚡"
               : `● 透明空间碰撞盒 (${hv.hmiRole || "heat_pump_units"} #${(hv.hmiIndex || 0) + 1}) · 点击打开设备抽屉 ⚡`),
-          targetDashboardId: act === "scene_jump" ? (hv.targetDashboardId || "inst-sx5h-chiller") : null,
+          targetDashboardId: act === "scene_jump" ? (hv.targetDashboardId || ((state.dashboards || []).find((d) => d.kind === "instance" && d.id !== state.dashboardId)?.id || "")) : null,
           hmiRole: act === "role_drawer" ? (hv.hmiRole || "heat_pump_units") : null,
           hmiIndex: Number(hv.hmiIndex || 0),
           isCampusBldg: act === "campus_bldg" || act === "scene_jump",
@@ -14613,8 +14616,8 @@
     };
 
     const DEFAULT_SCENE_CATALOG = [
-      { id: "scene-sx5h-campus", name: "山西省第五人民医院 · 院区冷热源总览 (GLB)" },
-      { id: "scene-chiller-unit", name: "风冷热泵冷热机柜组 (GLB · HMI Schema)" }
+      { id: "scene-campus-overview", name: "园区建筑群与管网冷热源总览 (GLB)" },
+      { id: "scene-chiller-unit", name: "风冷热泵与水力输配机房 (GLB · HMI Schema)" }
     ];
 
     async function safeApiOrNull(url, options = {}) {
@@ -15409,7 +15412,7 @@
         hintEl.style.color = "#94a3b8";
         hintEl.textContent = pol === "hybrid-3dgs-glb"
           ? "双模态策略已启用：支持上传经 twin_asset_cli.py 预处理的 32B .splat 高斯泼溅实景或 .glb 模型，并在 Studio 标定透明碰撞盒。"
-          : "纯 GLB 策略基线：仅允许标准二进制 .glb 几何模型（自动拦截 .splat/.ply），保持五院双场景零扎点直交互。";
+          : "纯 GLB 策略基线：仅允许标准二进制 .glb 几何模型（自动拦截 .splat/.ply），保持双场景零扎点直交互。";
       }
     }
 
@@ -15857,7 +15860,7 @@
       }
       const qwHostEl = document.getElementById("setQwBaseUrl");
       if (qwHostEl) {
-        qwHostEl.value = kv.qweather_api_host || kv.qweather_base_url || "https://nk4nmwmf8g.yun.qweatherapi.com";
+        qwHostEl.value = kv.qweather_api_host || kv.qweather_base_url || "https://devapi.qweather.com";
       }
       const qwKeyEl = document.getElementById("setQwApiKey");
       if (qwKeyEl) {
@@ -16457,7 +16460,7 @@
       if (tgtSel) {
         tgtSel.innerHTML = peerTargets.length
           ? peerTargets.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)} (${escapeHtml(t.id)})</option>`).join("")
-          : `<option value="inst-sx5h-chiller">风冷热泵冷热机柜组 (inst-sx5h-chiller)</option>`;
+          : `<option value="">-- 暂无可跳转同客户实例 --</option>`;
       }
       if (nodeItems.length) {
         const curKey = state._selectedNodeKey && nodeItems.some((n) => n.nodeName === state._selectedNodeKey) ? state._selectedNodeKey : nodeItems[0].nodeName;
@@ -16490,7 +16493,7 @@
       const label = (document.getElementById("objBindLabel")?.value || "").trim() || nodeName;
       const action = document.getElementById("objBindAction")?.value || "role_drawer";
       const [hmiRole, idxStr] = (document.getElementById("objBindRoleSelect")?.value || "heat_pump_units:0").split(":");
-      const targetDashboardId = document.getElementById("objBindTargetDash")?.value || "inst-sx5h-chiller";
+      const targetDashboardId = document.getElementById("objBindTargetDash")?.value || "";
       const existing = (getActiveConfig()?.objectBindings || []).filter((x) => x.nodeName !== nodeName);
       existing.push({
         nodeName,
@@ -16612,7 +16615,7 @@
       if (tgtSel) {
         tgtSel.innerHTML = peers.length
           ? peers.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)} (${escapeHtml(t.id)})</option>`).join("")
-          : `<option value="inst-sx5h-chiller">风冷热泵冷热机柜组 (inst-sx5h-chiller)</option>`;
+          : `<option value="">-- 暂无可跳转同客户实例 --</option>`;
       }
       try {
         const remote = await api(`/api/energy/topologies/${encodeURIComponent(state.dashboardId)}/hit-volumes`);
@@ -16641,7 +16644,7 @@
       const { min, max } = readDraftHitVolumeFromForm();
       const action = document.getElementById("hvActionSelect")?.value || "role_drawer";
       const [hmiRole, idxStr] = (document.getElementById("hvRoleSelect")?.value || "heat_pump_units:0").split(":");
-      const targetDashboardId = document.getElementById("hvTargetDash")?.value || "inst-sx5h-chiller";
+      const targetDashboardId = document.getElementById("hvTargetDash")?.value || "";
       const filtered = vols.filter((x) => x.id !== idVal);
       filtered.push({
         id: idVal,
@@ -17048,7 +17051,7 @@
       try {
         const tid = state.tenantId || "tenant-001";
         const wxProv = (document.getElementById("setWeatherProvider")?.value || "qweather").trim();
-        const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://nk4nmwmf8g.yun.qweatherapi.com").trim();
+        const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://devapi.qweather.com").trim();
         const qwKey = (document.getElementById("setQwApiKey")?.value || "").trim();
         const qwEnabled = Boolean(document.getElementById("setQwEnabledChk")?.checked);
         await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, {
@@ -17078,7 +17081,7 @@
       const btn = document.getElementById("btnTestWeatherConn");
       const box = document.getElementById("weatherConnTestResult");
       const wxProv = (document.getElementById("setWeatherProvider")?.value || "qweather").trim();
-      const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://nk4nmwmf8g.yun.qweatherapi.com").trim();
+      const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://devapi.qweather.com").trim();
       const qwKey = (document.getElementById("setQwApiKey")?.value || "").trim();
       if (btn) { btn.disabled = true; btn.textContent = "测试中..."; }
       if (box) {
@@ -17312,7 +17315,7 @@
         await openTenantConsole(initialView);
       } else {
         document.getElementById("tenantConsole").style.display = "none";
-        const targetDash = nextDashParam || session.default_dashboard_id || "inst-sx5h-campus";
+        const targetDash = nextDashParam || session.default_dashboard_id || (state.dashboards || []).find((d) => d.kind === "instance")?.id || "";
         const useLegacyPortal = state.transitionCfg.enabled !== false
           && state.transitionCfg.triggerOnInitialEnter !== false
           && state.transitionCfg.selectionMode

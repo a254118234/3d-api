@@ -1863,12 +1863,23 @@ def get_site_comprehensive_energy(
             raise HTTPException(status_code=403, detail="Forbidden")
         dev_rows = conn.execute(
             "SELECT id, name, type, label FROM device WHERE customer_id = ? ORDER BY id",
-            (cid or "customer-001",),
+            (cid or "",),
         ).fetchall()
+        s_attr_rows = conn.execute(
+            "SELECT attribute_key, bool_v, str_v, long_v, dbl_v, json_v FROM attribute_kv WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE'",
+            (siteId,),
+        ).fetchall()
+        s_attrs = {r["attribute_key"]: extract_typed_value(r) for r in s_attr_rows}
 
-    is_park2 = siteId == "asset-park-002" or cid == "customer-002"
-    base_hourly_kwh = 245.0 if is_park2 else 158.0
-    unit_price = 0.86 if is_park2 else 0.79
+    rated_cooling = float(s_attrs.get("ratedCoolingKw") or 1200.0)
+    base_hourly_kwh = round(max(65.0, min(600.0, 120.0 + rated_cooling * 0.018)), 1)
+    tariff_cfg = s_attrs.get("tariff") if isinstance(s_attrs.get("tariff"), dict) else {}
+    unit_price = round(
+        float(tariff_cfg.get("avg")) if tariff_cfg.get("avg") is not None else (
+            (float(tariff_cfg.get("peak", 1.10)) + float(tariff_cfg.get("flat", 0.75)) + float(tariff_cfg.get("valley", 0.36))) / 3.0
+        ),
+        2,
+    )
 
     step_ms = (
         3_600_000
@@ -3116,7 +3127,7 @@ def test_energy_weather_connection(
         qweather_api_host=(payload or {}).get("qweather_api_host") or (payload or {}).get("qweather_base_url") or None,
         qweather_api_key=(payload or {}).get("qweather_api_key") or (payload or {}).get("qweather_appkey") or None,
         location=(payload or {}).get("location") or (payload or {}).get("qweather_location") or None,
-        city=str((payload or {}).get("city") or "山西省第五人民医院（太原）"),
+        city=str((payload or {}).get("city") or "当前场站"),
     )
 
 

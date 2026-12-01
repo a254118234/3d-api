@@ -400,7 +400,7 @@ def test_weather_connection_endpoint(
         qweather_api_host=req.get("qweather_api_host") or req.get("qweather_base_url") or None,
         qweather_api_key=req.get("qweather_api_key") or req.get("qweather_appkey") or None,
         location=loc,
-        city=city or "山西省第五人民医院（太原）",
+        city=city or "当前场站",
     )
 
 

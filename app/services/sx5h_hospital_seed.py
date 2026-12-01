@@ -12,7 +12,7 @@ from app.services.heat_pump_dictionary import (
     PUMP_FAN_RPC_METHODS,
 )
 
-SX5H_SEED_VERSION = 12
+SX5H_SEED_VERSION = 13
 
 
 SX5H_ROOF_PLANT_SPEC: Dict[str, Any] = {
@@ -1046,10 +1046,17 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     fan_eqs = [eq for eq in SX5H_BASEMENT_32_EQUIPMENT if eq["role"] == "terminal_fans"]
     aux_plc_eqs = [eq for eq in SX5H_BASEMENT_32_EQUIPMENT if eq["role"] == "plc_controllers"]
 
+    upsert_attr_fn(conn, "DEVICE", "dev-sx5h-meter-001", "SERVER_SCOPE", "base_building_kw", 330.0, ts)
+    upsert_attr_fn(conn, "DEVICE", "dev-sx5h-meter-001", "SERVER_SCOPE", "initial_energy_kwh", 268400.0, ts)
+
     for idx, eq in enumerate(SX5H_BASEMENT_32_EQUIPMENT, start=1):
         did = eq["id"]
         upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "techSpec", eq["techSpec"], ts)
         upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "nodeName", eq["nodeName"], ts)
+        upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "initial_status", eq.get("initialStatus", "running"), ts)
+        if eq["techSpec"].get("category") == "boiler":
+            upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "initial_mode", 1, ts)
+            upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "initial_setpoint_c", 55.0, ts)
         if eq["role"] == "heat_pump_units":
             r_kw = float(eq.get("ratedCoolingKw") or 300.0)
             upsert_attr_fn(conn, "DEVICE", did, "SERVER_SCOPE", "rated_cooling_kw", r_kw, ts)
@@ -1211,6 +1218,13 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
             },
             "roofPlant": copy.deepcopy(SX5H_ROOF_PLANT_SPEC),
             "surroundingPlan": copy.deepcopy(SX5H_SURROUNDING_PLAN_SPEC),
+            "legendItems": [
+                {"color": "#34d399", "text": "重点冷热源机房楼（10号住院楼 B1 地下机房 + 屋顶热泵/冷却塔）"},
+                {"color": "#38bdf8", "text": "门急诊医技楼群（点击楼体展开逐层楼板切片）"},
+                {"color": "#a78bfa", "text": "住院与康复病房楼（夜间按入住率亮起暖色窗光）"},
+                {"color": "#22d3ee", "text": "院区红线脉冲光幕（可在顶栏时段天气菜单切换 关/弱/中/强）"},
+                {"color": "#0ea5e9", "text": "周边道路网 · 南中环高架 · 学府公园双湖景"},
+            ],
             "propsSpec": {
                 "treesEnabled": True,
                 "treeGroveRect": [-71.5, -36.0, -50.8, -16.5],

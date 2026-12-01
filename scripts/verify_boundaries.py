@@ -132,7 +132,12 @@ def verify_frontend_js_and_redlines() -> None:
         "37.8081",
         "112.5618",
         "dev-sx5h-",
-        "inst-sx5h-basement",
+        "inst-sx5h-",
+        "nk4nmwmf8g",
+        "isSx5hCampusWuyuanActive",
+        "山西省第五人民医院",
+        "学府公园",
+        "10号住院楼",
     ):
         if forbidden_l0_literal in combined:
             _fail(f"L0 index.html <script> leaked project-specific hardcoding: '{forbidden_l0_literal}'")
@@ -325,12 +330,31 @@ def verify_db_and_api_boundaries() -> None:
 def verify_layered_imports_and_seed_hygiene() -> None:
     import sqlite3
 
-    # 1. Enforce strict one-way layered architecture: `app/services/` must NEVER import `app.routers`
+    # 1. Enforce strict one-way layered architecture & zero project-specific pollution in generic services/routers
     services_dir = ROOT_DIR / "app" / "services"
     for py_file in sorted(services_dir.glob("*.py")):
         src = py_file.read_text(encoding="utf-8")
         if re.search(r"^\s*(?:from|import)\s+app\.routers\b", src, flags=re.M):
             _fail(f"Reverse layered dependency forbidden: {py_file.name} imports app.routers")
+
+    pure_backend_modules = [
+        ROOT_DIR / "app" / "services" / "geo_astronomy_service.py",
+        ROOT_DIR / "app" / "services" / "simulator_service.py",
+        ROOT_DIR / "app" / "services" / "ai_service.py",
+        ROOT_DIR / "app" / "services" / "patch_service.py",
+        ROOT_DIR / "app" / "services" / "webcoding_service.py",
+        ROOT_DIR / "app" / "routers" / "ai_studio.py",
+        ROOT_DIR / "app" / "routers" / "ws_telemetry.py",
+    ]
+    for mod_path in pure_backend_modules:
+        mod_src = mod_path.read_text(encoding="utf-8")
+        for banned_tok in ("dev-sx5h-", "asset-park-002", "customer-002", "nk4nmwmf8g", "gtems-150", "山西省第五人民医院"):
+            if banned_tok in mod_src:
+                _fail(f"Generic backend module {mod_path.name} leaked project-specific literal: '{banned_tok}'")
+
+    ngx_router_src = (ROOT_DIR / "app" / "routers" / "tb_energy_ngx.py").read_text(encoding="utf-8")
+    if "is_park2" in ngx_router_src or "asset-park-002" in ngx_router_src:
+        _fail("tb_energy_ngx.py must resolve site tariffs & load dynamically from ASSET attributes without asset-park-002 branches")
 
     # 2. Enforce zero plaintext API keys, up-to-date schema, and zero orphan overrides in tracked `tb_mock.seed.db`
     seed_db_path = ROOT_DIR / "data" / "tb_mock.seed.db"

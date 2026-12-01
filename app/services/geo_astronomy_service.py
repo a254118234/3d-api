@@ -19,12 +19,9 @@ from fastapi import HTTPException
 
 from app.db import extract_typed_value, get_conn
 
-# 150 `QWeatherProvider.java` & `EnvWeatherService.java` aligned defaults:
-# `${gtems.weather.qweather.host:${QWEATHER_HOST:nk4nmwmf8g.yun.qweatherapi.com}}`
-DEFAULT_QWEATHER_API_HOST = "https://nk4nmwmf8g.yun.qweatherapi.com"
-DEFAULT_QWEATHER_KEYCHAIN_SERVICE = "grokbot-qweather-key"
-DEFAULT_QWEATHER_KEYCHAIN_ACCOUNT = "fengguoqiang"
-DEFAULT_SX5H_QWEATHER_LOCATION = "112.56,37.81"
+# Generic QWeather v7 API fallback (tenant-specific dedicated hosts are provisioned via `TENANT` `SERVER_SCOPE`)
+DEFAULT_QWEATHER_API_HOST = "https://devapi.qweather.com"
+DEFAULT_FALLBACK_QWEATHER_LOCATION = "116.40,39.90"
 
 # Aligned with 150 `env-engine.js` `WEATHER` & `MANUAL_WEATHER` physics profiles:
 # cloud (0..1), cloudType ('cumulus'|'stratus'|'storm'), visKm (km), sunMul (direct sun multiplier),
@@ -433,9 +430,8 @@ def normalize_qweather_api_host(raw_host: Optional[str]) -> str:
 
 def _probe_150_qweather_file_config() -> Dict[str, str]:
     """
-    Non-blocking auto-discovery of QWeather credentials from local 150 workspace config files
-    (`GTEMS_150_ENV_FILE`, `gtems-150源码-20261130/etc/energy-platform/env`, `application-150.yml`, or `.env`).
-    Never spawns external OS processes or touches system keychain binaries.
+    Non-blocking auto-discovery of QWeather credentials from optional local `.env` or `WEATHER_ENV_FILE`.
+    Never spawns external OS processes or hardcodes sibling project directories.
     """
     if os.environ.get("DISABLE_SIMULATOR") == "1" or os.environ.get("DISABLE_LIVE_WEATHER_FETCH") == "1":
         return {}
@@ -445,18 +441,12 @@ def _probe_150_qweather_file_config() -> Dict[str, str]:
         return dict(cached_info) if isinstance(cached_info, dict) else {}
 
     repo_root = Path(__file__).resolve().parents[2]
-    ws_root = repo_root.parent
     candidates: List[Path] = []
-    env_fp = os.environ.get("GTEMS_150_ENV_FILE", "").strip()
-    if env_fp:
-        candidates.append(Path(env_fp))
-    candidates.extend(
-        [
-            repo_root / ".env",
-            ws_root / "gtems-150源码-20261130" / "etc" / "energy-platform" / "env",
-            ws_root / "gtems-150源码-20261130" / "opt" / "energy-platform" / "app" / "java" / "application-150.yml",
-        ]
-    )
+    for env_var in ("WEATHER_ENV_FILE", "GTEMS_ENV_FILE"):
+        env_fp = os.environ.get(env_var, "").strip()
+        if env_fp:
+            candidates.append(Path(env_fp))
+    candidates.append(repo_root / ".env")
     found: Dict[str, str] = {}
     for fp in candidates:
         try:
@@ -790,8 +780,8 @@ def fetch_qweather_observation(
         (now_url, auth_headers),
         (f"{now_url}&{urllib.parse.urlencode({'key': clean_key})}", None),
     ]
-    # If default 150 host rejected a standard/dev key, transparently probe QWeather public hosts once
-    if "nk4nmwmf8g.yun.qweatherapi.com" in norm_host:
+    # If a dedicated `*.qweatherapi.com` host rejected a standard/dev key, transparently probe QWeather public hosts once
+    if ".qweatherapi.com" in norm_host:
         for alt_host in ("https://devapi.qweather.com", "https://api.qweather.com"):
             candidate_calls.append((f"{alt_host}/v7/weather/now?{q_str}", auth_headers))
 
@@ -1054,12 +1044,12 @@ def test_qweather_connection(
     qweather_api_host: Optional[str] = None,
     qweather_api_key: Optional[str] = None,
     location: Optional[str] = None,
-    city: str = "山西省第五人民医院（太原）",
+    city: str = "当前场站",
     fetcher: Optional[Callable[..., Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Interactive connectivity test for `POST /api/ai-studio/weather/test` (mirrors `test_llm_connection`):
-    Verifies real-time QWeather v7 API Host + AppKey/API Key or Open-Meteo fallback against Shanxi 5th Hospital coordinates.
+    Verifies real-time QWeather v7 API Host + AppKey/API Key or Open-Meteo fallback against the bound site coordinates.
     """
     cfg = resolve_tenant_weather_config(
         tenant_id=tenant_id,
@@ -1069,10 +1059,10 @@ def test_qweather_connection(
         qweather_enabled=True,
     )
     prov = cfg["provider"]
-    loc = str(location or DEFAULT_SX5H_QWEATHER_LOCATION).strip()
+    loc = str(location or DEFAULT_FALLBACK_QWEATHER_LOCATION).strip()
     parts = [p.strip() for p in loc.split(",")]
-    lon = float(parts[0]) if len(parts) == 2 else 112.5618
-    lat = float(parts[1]) if len(parts) == 2 else 37.8081
+    lon = float(parts[0]) if len(parts) == 2 else 116.40
+    lat = float(parts[1]) if len(parts) == 2 else 39.90
 
     t0 = time.perf_counter()
     if prov == "sensor_only":
@@ -1116,8 +1106,8 @@ def test_qweather_connection(
         raise HTTPException(
             status_code=400,
             detail=(
-                f"尚未填写和风天气 AppKey / API Key（当前已预置 150 接口地址 {cfg['api_host']}）。"
-                "请在上方输入和风天气 API Key 后点击「测试天气连通性」或「保存气象设置」。"
+                f"尚未填写和风天气 AppKey / API Key（当前接口地址 {cfg['api_host']}）。"
+                "请在上方输入和风天气 API Key 后点击「测试和风连通性」或「保存气象设置」。"
             ),
         )
 
@@ -1186,12 +1176,12 @@ def compute_site_geo_weather(
     Zero-hardcoding geographic astronomy & meteorological context resolver:
     Reads `latitude`, `longitude`, `city`, `timezone`, `weatherProvider`, `qweatherEnabled`, `qweatherLocation`
     from `siteAttrs` (`SERVER_SCOPE` on any site `ASSET`) + system-level QWeather config on `TENANT`,
-    merges QWeather v7 live observation when configured (default open on 山西省第五人民医院), and seamlessly
-    falls back to Open-Meteo / bound `env_sensor` telemetry + NOAA solar astronomy when unconfigured or offline.
+    merges QWeather v7 live observation when configured, and seamlessly falls back to Open-Meteo /
+    bound `env_sensor` telemetry + NOAA solar astronomy when unconfigured or offline.
     """
-    lat = float(site_attrs.get("latitude") or 37.8081)
-    lon = float(site_attrs.get("longitude") or 112.5618)
-    city = str(site_attrs.get("city") or "太原")
+    lat = float(site_attrs.get("latitude") if site_attrs.get("latitude") is not None else 39.90)
+    lon = float(site_attrs.get("longitude") if site_attrs.get("longitude") is not None else 116.40)
+    city = str(site_attrs.get("city") or "园区")
     tz_name = str(site_attrs.get("timezone") or "Asia/Shanghai")
     site_wx_provider = str(site_attrs.get("weatherProvider") or "").strip().lower()
     site_qw_enabled = site_attrs.get("qweatherEnabled")
@@ -1205,7 +1195,6 @@ def compute_site_geo_weather(
         eff_cfg["provider"] = "sensor_only"
         eff_cfg["enabled"] = False
     elif site_default_qweather and eff_cfg["provider"] != "sensor_only":
-        # 山西省第五人民医院 (`asset-park-002`) explicitly opens QWeather by default
         eff_cfg["provider"] = "qweather"
         eff_cfg["enabled"] = True
 

@@ -133,37 +133,47 @@ class EnergySimulator:
         self.interval_sec = interval_sec
         self._task: Optional[asyncio.Task] = None
         self._tick_count: int = 0
-        self._energy_accum_kwh: Dict[str, float] = {
-            "dev-meter-001": 184230.5,
-            "dev-meter-002": 268400.0,
-        }
+        self._energy_accum_kwh: Dict[str, float] = {}
         self._forced_alarms: Dict[str, Optional[bool]] = {}
         self._forced_alarm_codes: Dict[str, str] = {}
-        self._device_running: Dict[str, bool] = {
-            "dev-chiller-009": False,
-            "dev-sx5h-mod-005": False,
-            "dev-sx5h-mod-007": False,
-            "dev-sx5h-boiler-002": False,
-            "dev-sx5h-mpp-002": False,
-            "dev-sx5h-bp-003": False,
-        }
-        self._runtime_status: Dict[str, str] = {
-            "dev-chiller-009": "standby",
-            "dev-sx5h-mod-005": "standby",
-            "dev-sx5h-mod-007": "idle",
-            "dev-sx5h-boiler-002": "standby",
-            "dev-sx5h-mpp-002": "standby",
-            "dev-sx5h-bp-003": "standby",
-        }
-        self._chiller_mode: Dict[str, int] = {
-            "dev-sx5h-boiler-001": 1,
-            "dev-sx5h-boiler-002": 1,
-        }
-        self._chiller_setpoint: Dict[str, float] = {
-            "dev-sx5h-boiler-001": 55.0,
-            "dev-sx5h-boiler-002": 55.0,
-        }
+        self._device_running: Dict[str, bool] = {}
+        self._runtime_status: Dict[str, str] = {}
+        self._chiller_mode: Dict[str, int] = {}
+        self._chiller_setpoint: Dict[str, float] = {}
+        self._hydrated_entities: set[str] = set()
         self._running: bool = False
+
+    def _hydrate_device_defaults(self, entity_id: str, attrs: Optional[Dict[str, Any]] = None) -> None:
+        if entity_id in self._hydrated_entities:
+            return
+        if attrs is None:
+            try:
+                with get_conn() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT attribute_key, str_v, long_v, dbl_v, bool_v, json_v
+                        FROM attribute_kv
+                        WHERE entity_type = 'DEVICE' AND entity_id = ?
+                          AND attribute_key IN ('initial_status', 'initial_mode', 'initial_setpoint_c', 'initial_energy_kwh')
+                        """,
+                        (entity_id,),
+                    ).fetchall()
+                attrs = {r["attribute_key"]: extract_typed_value(r) for r in rows}
+            except Exception:
+                attrs = {}
+        self._hydrated_entities.add(entity_id)
+        init_st = str(attrs.get("initial_status") or "").strip().lower()
+        if init_st in ("idle", "running", "fault", "alarm", "maint", "standby"):
+            if entity_id not in self._runtime_status:
+                self._runtime_status[entity_id] = init_st
+            if entity_id not in self._device_running:
+                self._device_running[entity_id] = init_st in ("running", "alarm")
+        if attrs.get("initial_mode") is not None and entity_id not in self._chiller_mode:
+            self._chiller_mode[entity_id] = 1 if int(attrs["initial_mode"]) == 1 else 0
+        if attrs.get("initial_setpoint_c") is not None and entity_id not in self._chiller_setpoint:
+            self._chiller_setpoint[entity_id] = float(attrs["initial_setpoint_c"])
+        if attrs.get("initial_energy_kwh") is not None and entity_id not in self._energy_accum_kwh:
+            self._energy_accum_kwh[entity_id] = float(attrs["initial_energy_kwh"])
 
     def set_forced_alarm(self, entity_id: str, active: Optional[bool], code: Optional[str] = None) -> None:
         if active is None:
@@ -224,6 +234,7 @@ class EnergySimulator:
             self._forced_alarm_codes.pop(entity_id, None)
 
     def get_runtime_status(self, entity_id: str) -> str:
+        self._hydrate_device_defaults(entity_id)
         forced_alarm = self._forced_alarms.get(entity_id, False)
         forced_code = self._forced_alarm_codes.get(entity_id, "")
         if forced_alarm:
@@ -234,6 +245,7 @@ class EnergySimulator:
         return "running" if self.is_device_running(entity_id) else "idle"
 
     def is_device_running(self, entity_id: str) -> bool:
+        self._hydrate_device_defaults(entity_id)
         return self._device_running.get(entity_id, True)
 
     def get_unit_run_state(self, entity_id: str) -> int:
@@ -263,13 +275,16 @@ class EnergySimulator:
                 self._runtime_status[entity_id] = "idle"
 
     def get_chiller_mode(self, entity_id: str) -> int:
+        self._hydrate_device_defaults(entity_id)
         return self._chiller_mode.get(entity_id, 0)
 
     def set_chiller_mode(self, entity_id: str, mode: int) -> None:
+        self._hydrated_entities.add(entity_id)
         self._chiller_mode[entity_id] = 1 if int(mode) == 1 else 0
         self._chiller_setpoint[entity_id] = 45.0 if self._chiller_mode[entity_id] == 1 else 7.0
 
     def set_chiller_setpoint(self, entity_id: str, setpoint_c: float) -> None:
+        self._hydrate_device_defaults(entity_id)
         mode = self._chiller_mode.get(entity_id, 0)
         if mode == 0:
             # Manual §17 40062: 50~250 -> 5.0~25.0°C
@@ -292,7 +307,7 @@ class EnergySimulator:
         with get_conn() as conn:
             if customer_id is None:
                 d_row = conn.execute("SELECT customer_id FROM device WHERE id = ?", (originator_id,)).fetchone()
-                customer_id = d_row["customer_id"] if d_row else "customer-001"
+                customer_id = d_row["customer_id"] if d_row else None
             existing = conn.execute(
                 """
                 SELECT id FROM alarm
@@ -534,9 +549,11 @@ class EnergySimulator:
             did = d["id"]
             cid = d["customer_id"] or "default"
             dtype = d["type"]
+            d_attr = dev_attrs.get(did, {})
+            self._hydrate_device_defaults(did, d_attr)
             if dtype == "HVAC_HEAT_PUMP":
-                rated_kw = float(dev_attrs.get(did, {}).get("rated_cooling_kw") or (300.0 if idx % 2 == 0 else 150.0))
-                glycol_pct = float(dev_attrs.get(did, {}).get("glycol_pct") or (20.0 if cid == "customer-002" else 10.0))
+                rated_kw = float(d_attr.get("rated_cooling_kw") or (300.0 if idx % 2 == 0 else 150.0))
+                glycol_pct = float(d_attr.get("glycol_pct") or 20.0)
                 ch_data = self._sim_chiller(did, rated_kw, wave * (0.94 - (idx % 3) * 0.05), ambient_c=ambient_now, glycol_pct=glycol_pct)
                 batch[did] = ch_data
                 customer_hvac_aux_power[cid] = customer_hvac_aux_power.get(cid, 0.0) + ch_data["system_power_kw"]
@@ -622,9 +639,12 @@ class EnergySimulator:
                 continue
             did = d["id"]
             cid = d["customer_id"] or "default"
+            m_attr = dev_attrs.get(did, {})
+            self._hydrate_device_defaults(did, m_attr)
             meter_running = self.is_device_running(did)
             equip_kw = customer_hvac_aux_power.get(cid, 120.0)
-            base_building_kw = (240.0 if cid == "customer-001" else 330.0) + 32.0 * math.sin(self._tick_count * 0.08 + idx) + random.uniform(-5.0, 5.0)
+            nominal_bldg_kw = float(m_attr.get("base_building_kw") or 240.0)
+            base_building_kw = nominal_bldg_kw + 32.0 * math.sin(self._tick_count * 0.08 + idx) + random.uniform(-5.0, 5.0)
             total_active_kw = round((base_building_kw + equip_kw) if meter_running else 0.0, 2)
             pf = round(max(0.93, min(0.99, 0.965 + random.uniform(-0.008, 0.008))), 3) if meter_running else 0.0
             apparent_kva = round(total_active_kw / max(0.1, pf), 2) if meter_running else 0.0
@@ -637,7 +657,7 @@ class EnergySimulator:
             forced_meter = self._forced_alarms.get(did, False)
             v_unbal = round(2.36 + random.uniform(0.02, 0.2) if forced_meter else 0.76 + random.uniform(-0.15, 0.2), 2)
             avg_curr = round((total_active_kw * 1000.0) / (3.0 * 220.0 * max(0.8, pf)), 1) if meter_running else 0.0
-            prev_kwh = self._energy_accum_kwh.get(did, 150000.0)
+            prev_kwh = self._energy_accum_kwh.get(did, float(m_attr.get("initial_energy_kwh") or 150000.0))
             next_kwh = round(prev_kwh + (total_active_kw * self.interval_sec / 3600.0), 2)
             self._energy_accum_kwh[did] = next_kwh
 
