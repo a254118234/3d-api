@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-某三甲医院全院区与冷热管网三维模型
+山西省第五人民医院全院区与冷热管网三维模型
 1:500 室外空调供回水管网总平面图 -> 高精度实景贴图 + 室外管网 3D GLB 生成器
 
 零外部依赖（纯 Python 标准库 struct / json / math / zlib）：
@@ -971,7 +971,7 @@ def export_glb(nodes: List[Tuple[str, MeshBuilder]], out_path: Path) -> None:
         gltf_nodes[0]["extras"] = {
             "hmi": {
                 "schema": "1.0.0",
-                "name": "某三甲医院 · 院区冷热源管网",
+                "name": "山西省第五人民医院 · 院区冷热源管网",
                 "units": "m",
                 "up": "Y",
                 "devices": hmi_devices,

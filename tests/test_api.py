@@ -37,7 +37,7 @@ def test_health_and_asset_tree_pure_baseline(client: TestClient):
     assert [r["id"] for r in roots] == ["asset-park-001", "asset-park-002"]
     park1, park2 = roots[0], roots[1]
     assert park1["customer_id"] == "customer-001" and park1["name"] == "天骄科技园"
-    assert park2["customer_id"] == "customer-002" and park2["name"] == "某三甲医院"
+    assert park2["customer_id"] == "customer-002" and park2["name"] == "山西省第五人民医院"
     assert len(park1["children"]) >= 2 and len(park2["children"]) >= 2
 
 
@@ -178,7 +178,7 @@ def test_vfs_patch_boundary_gates_and_rollback(client: TestClient):
     assert bad_script.status_code == 200 and bad_script.json()["valid"] is False
 
     # Valid L1 title update with confirmation gate + rollback stack
-    patch_ops = [{"op": "replace", "path": "/meta/name", "value": "某三甲医院·冬季供暖总览"}]
+    patch_ops = [{"op": "replace", "path": "/meta/name", "value": "山西省第五人民医院·冬季供暖总览"}]
     unconfirmed = client.post(
         f"/api/ai-studio/topologies/{inst_id}/patch/apply",
         json={"patch": patch_ops, "summary": "更新标题", "confirmed": False},

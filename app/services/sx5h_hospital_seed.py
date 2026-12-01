@@ -12,7 +12,7 @@ from app.services.heat_pump_dictionary import (
     PUMP_FAN_RPC_METHODS,
 )
 
-SX5H_SEED_VERSION = 10
+SX5H_SEED_VERSION = 12
 
 
 SX5H_ROOF_PLANT_SPEC: Dict[str, Any] = {
@@ -480,7 +480,7 @@ def _build_sx5h_basement_32_equipment_catalog() -> List[Dict[str, Any]]:
                 "categoryIcon": "🔥",
                 "shortName": f"低氮锅炉 {idx}#",
                 "modelSpec": "2.1 MW · 超低氮真空相变",
-                "desc": "负压真空腔体相变换热，本体绝无正压爆炸隐患，全预混表面燃烧技术满足本地市区 NOx ≤30 mg/m³ 严苛环保标准。",
+                "desc": "负压真空腔体相变换热，本体绝无正压爆炸隐患，全预混表面燃烧技术满足太原市区 NOx ≤30 mg/m³ 严苛环保标准。",
                 "params": [
                     ["额定产热量", "2.1 MW (180×10⁴ kcal/h)"],
                     ["采暖供 / 回水温度", "70 / 50 ℃"],
@@ -798,10 +798,10 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
 ) -> None:
     """
     1. Rename `customer-001` (`asset-park-001`, `inst-sx5h-campus`, `inst-sx5h-chiller`) to 「天骄科技园」 + add geo & `techSpec` attrs.
-    2. Provision `customer-002` 「某三甲医院」 with full 3-layer asset hierarchy, **36 site devices** (all 32 basement/roof plant
+    2. Provision `customer-002` 「山西省第五人民医院」 with full 3-layer asset hierarchy, **36 site devices** (all 32 basement/roof plant
        equipment across 7 categories + 2 PLCs + 1 inlet meter + 1 weather station), Taiyuan astronomical coordinates, and two 100% declarative pure-GLB 3D scenes:
-       - `inst-sx5h-hospital`: 某三甲医院 · 全院区总览 (`/models/sx5h_real_campus.glb` + declarative `campusEnv` & `floorSliceEnabled`)
-       - `inst-sx5h-basement`: 某三甲医院 · 10号楼地下冷热源机房 (`/models/sx5h_basement_plant.glb` + declarative `plantEnv`)
+       - `inst-sx5h-hospital`: 山西省第五人民医院 · 全院区总览 (`/models/sx5h_real_campus.glb` + declarative `campusEnv` & `floorSliceEnabled`)
+       - `inst-sx5h-basement`: 山西省第五人民医院 · 10号楼地下冷热源机房 (`/models/sx5h_basement_plant.glb` + declarative `plantEnv`)
     """
     # ==========================================================================
     # Part 1: Rename Customer-001 & its Site/Scenes to 「天骄科技园」 + Geo & TechSpec
@@ -839,7 +839,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "address", "山西转型综改示范区天骄科技园", ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "latitude", 37.7625, ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "longitude", 112.5830, ts)
-    upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "city", "综改区", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "city", "太原综改区", ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-001", "SERVER_SCOPE", "timezone", "Asia/Shanghai", ts)
     _seed_tianjiao_device_tech_specs(conn, ts, upsert_attr_fn)
 
@@ -862,7 +862,8 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         if r0:
             cfg0 = json.loads(r0["configuration"] or "{}")
             cur_site_nm = str((cfg0.get("scope") or {}).get("siteName") or "")
-            if "某三甲医院" in (r0["title"] or "") or "某三甲医院" in cur_site_nm:
+            legacy_alias = "\u67d0\u4e09\u7532\u533b\u9662"
+            if any(k in (r0["title"] or "") or k in cur_site_nm for k in ("山西省第五人民医院", legacy_alias)):
                 cfg0.setdefault("meta", {})["name"] = new_title
                 cfg0["meta"]["description"] = new_desc
                 if isinstance(cfg0.get("scope"), dict):
@@ -920,17 +921,17 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     )
 
     # ==========================================================================
-    # Part 2: Provision Customer-002 「某三甲医院」 (Hospital + Basement)
+    # Part 2: Provision Customer-002 「山西省第五人民医院」 (Hospital + Basement)
     # ==========================================================================
     conn.execute(
         "INSERT OR REPLACE INTO customer (id, tenant_id, title, additional_info) VALUES (?, 'tenant-001', ?, ?)",
         (
             "customer-002",
-            "某三甲医院",
+            "山西省第五人民医院",
             json.dumps(
                 {
                     "industry": "三甲综合医院全院区与地下冷热源能源站",
-                    "address": "某市某区",
+                    "address": "山西省太原市迎泽区双塔西街29号",
                     "defaultTopologyId": "inst-sx5h-hospital",
                 },
                 ensure_ascii=False,
@@ -941,16 +942,16 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     conn.executemany(
         "INSERT OR REPLACE INTO asset (id, tenant_id, customer_id, asset_profile_id, name, type, label) VALUES (?, 'tenant-001', 'customer-002', ?, ?, ?, ?)",
         [
-            ("asset-park-002", "ap-park", "某三甲医院", "综合能源园区", "某三甲医院"),
+            ("asset-park-002", "ap-park", "山西省第五人民医院", "综合能源园区", "山西省第五人民医院"),
             ("asset-hvac-002", "ap-hvac", "10号楼地下冷热源机房", "风冷热泵机房", "10号楼地下冷热源机房"),
             ("asset-ess-002", "ap-ess", "地下板换与水处理输配区", "水力模块站", "地下板换与水处理输配区"),
             ("asset-pv-002", "ap-pv", "10号住院楼与门诊医技空调区", "空调末端楼宇", "10号住院楼与门诊医技空调区"),
-            ("grp-site-area-002", "ap-grp-lib", "用能区域·某三甲医院", "energy_group_site", "用能区域·五院"),
+            ("grp-site-area-002", "ap-grp-lib", "用能区域·山西省第五人民医院", "energy_group_site", "用能区域·五院"),
             ("asset-area-sx5h-inpatient", "ap-grp-lib", "用能区域-住院医疗区·五院", "energy_group_node", "10号与3号住院医疗区"),
             ("asset-area-sx5h-medtech", "ap-grp-lib", "用能区域-门诊手术医技区·五院", "energy_group_node", "门诊手术与放射医技区"),
             ("asset-area-sx5h-basement", "ap-grp-lib", "用能区域-地下冷热源动力区·五院", "energy_group_node", "10号楼地下冷热源动力区"),
-            ("grp-site-space-002", "ap-grp-lib", "空间位置·某三甲医院", "energy_group_site", "空间位置·五院"),
-            ("grp-site-item-002", "ap-grp-lib", "用能分项·某三甲医院", "energy_group_site", "冷热与配电分项·五院"),
+            ("grp-site-space-002", "ap-grp-lib", "空间位置·山西省第五人民医院", "energy_group_site", "空间位置·五院"),
+            ("grp-site-item-002", "ap-grp-lib", "用能分项·山西省第五人民医院", "energy_group_site", "冷热与配电分项·五院"),
             ("asset-item-sx5h-chiller", "ap-grp-lib", "用能分项-离心机与热泵锅炉动力·五院", "energy_group_node", "冷热源主机与锅炉动力分项"),
             ("asset-item-sx5h-pumps", "ap-grp-lib", "用能分项-冷冻冷却与锅炉泵组·五院", "energy_group_node", "地下多环路水泵输配分项"),
             ("asset-item-sx5h-inlet", "ap-grp-lib", "用能分项-1号开闭所总进线计量·五院", "energy_group_node", "1号开闭所总进线计量分项"),
@@ -1017,11 +1018,15 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         upsert_attr_fn(conn, "ASSET", gs_id, "SERVER_SCOPE", "siteId", "asset-park-002", ts)
         upsert_attr_fn(conn, "ASSET", gs_id, "SERVER_SCOPE", "groupKind", gk, ts)
 
-    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "address", "某市某区", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "address", "山西省太原市迎泽区双塔西街29号", ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "latitude", 37.8081, ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "longitude", 112.5618, ts)
-    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "city", "本地", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "city", "太原", ts)
     upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "timezone", "Asia/Shanghai", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "weatherSite", "sxwy", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "weatherProvider", "qweather", ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "qweatherEnabled", True, ts)
+    upsert_attr_fn(conn, "ASSET", "asset-park-002", "SERVER_SCOPE", "qweatherLocation", "112.56,37.81", ts)
     upsert_attr_fn(
         conn,
         "ASSET",
@@ -1183,7 +1188,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     campus_scene_spec: Dict[str, Any] = {
         "id": "scene-sx5h-real-campus",
         "assetId": "asset-park-002",
-        "name": "某三甲医院 · 全院区总览",
+        "name": "山西省第五人民医院 · 全院区总览",
         "modelType": "glb",
         "splatUrl": "",
         "modelUrl": "/models/sx5h_real_campus.glb",
@@ -1195,6 +1200,9 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         "viewPresets": copy.deepcopy(SX5H_CAMPUS_VIEW_PRESETS),
         "campusEnv": {
             "geoSkyEnabled": True,
+            "weatherSite": "sxwy",
+            "weatherProvider": "qweather",
+            "qweatherEnabled": True,
             "loaderSpec": {
                 "style": "campus-lineart",
                 "linesUrl": "/models/sx5h_campus_lines.json",
@@ -1219,20 +1227,20 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         "schemaVersion": "2.0.0",
         "meta": {
             "id": "inst-sx5h-hospital",
-            "name": "某三甲医院 · 全院区总览",
+            "name": "山西省第五人民医院 · 全院区总览",
             "kind": "instance",
             "assetPolicy": "pure-glb",
             "readonly": False,
             "revision": 1,
             "sourceTemplateId": "tpl-sx5h-campus",
-            "description": "统一L0引擎声明式五院全院区数字孪生（sx5h_real_campus.glb · 20栋建筑名录与3D投影铭牌、逐层楼板切片及侧边楼层牌、院区边界光幕、10号楼屋面7台热泵与双扇冷却塔、学府街高架与学府公园双湖景、实例化树车路灯及夜景窗灯、本地天文日照24h连续滑块与13种天气系统）。",
+            "description": "统一L0引擎声明式五院全院区数字孪生（sx5h_real_campus.glb · 20栋建筑名录与3D投影铭牌、逐层楼板切片及侧边楼层牌、院区边界光幕、10号楼屋面7台热泵与双扇冷却塔、学府街高架与学府公园双湖景、实例化树车路灯及夜景窗灯、太原天文日照24h连续滑块与13种天气系统）。",
             "tags": ["sx5h", "hospital-campus", "declarative-campus-env"],
         },
         "scope": {
             "siteId": "asset-park-002",
-            "siteName": "某三甲医院",
+            "siteName": "山西省第五人民医院",
             "rootAssetId": "asset-park-002",
-            "regionLabel": "某三甲医院",
+            "regionLabel": "山西省第五人民医院",
             "groupKind": "area",
         },
         "interfaces": copy.deepcopy(standard_interfaces),
@@ -1258,12 +1266,12 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         "objectBindings": hospital_object_bindings,
         "ngxTopologyMeta": {
             "siteId": "asset-park-002",
-            "siteName": "某三甲医院",
+            "siteName": "山西省第五人民医院",
             "viewType": "area",
             "groupKind": "area",
             "assetPolicy": "pure-glb",
             "roots": ["asset-park-002"],
-            "rootNames": ["某三甲医院"],
+            "rootNames": ["山西省第五人民医院"],
             "packId": "campus-daynight-v1",
             "packVersion": "1.0.0",
             "stylePack": "campus-daynight-v1@1.0.0",
@@ -1310,7 +1318,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
     basement_scene_spec: Dict[str, Any] = {
         "id": "scene-sx5h-basement",
         "assetId": "asset-hvac-002",
-        "name": "某三甲医院 · 10号楼地下冷热源机房",
+        "name": "山西省第五人民医院 · 10号楼地下冷热源机房",
         "modelType": "glb",
         "splatUrl": "",
         "modelUrl": "/models/sx5h_basement_plant.glb",
@@ -1326,7 +1334,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         "schemaVersion": "2.0.0",
         "meta": {
             "id": "inst-sx5h-basement",
-            "name": "某三甲医院 · 10号楼地下冷热源机房",
+            "name": "山西省第五人民医院 · 10号楼地下冷热源机房",
             "kind": "instance",
             "assetPolicy": "pure-glb",
             "readonly": False,
@@ -1337,7 +1345,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         },
         "scope": {
             "siteId": "asset-park-002",
-            "siteName": "某三甲医院",
+            "siteName": "山西省第五人民医院",
             "rootAssetId": "asset-hvac-002",
             "regionLabel": "10号楼地下冷热源机房",
             "groupKind": "space",
@@ -1365,7 +1373,7 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
         "objectBindings": basement_object_bindings,
         "ngxTopologyMeta": {
             "siteId": "asset-park-002",
-            "siteName": "某三甲医院",
+            "siteName": "山西省第五人民医院",
             "viewType": "space",
             "groupKind": "space",
             "assetPolicy": "pure-glb",
@@ -1400,18 +1408,39 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
 
     # Idempotently upgrade existing `inst-sx5h-hospital` & `inst-sx5h-basement` with v5 declarative specs + 32-equipment bindings
     # while preserving user-customized `widgets` or `learnedSkills`
-    for target_id, target_scene, target_bindings, target_ds, target_desc in (
-        ("inst-sx5h-hospital", campus_scene_spec, hospital_object_bindings, inst_sx5h_hospital["dataSources"], inst_sx5h_hospital["meta"]["description"]),
-        ("inst-sx5h-basement", basement_scene_spec, basement_object_bindings, inst_sx5h_basement["dataSources"], inst_sx5h_basement["meta"]["description"]),
+    legacy_alias = "\u67d0\u4e09\u7532\u533b\u9662"
+    legacy_city_alias = "\u67d0\u5e02\u67d0\u533a"
+    for d_row in conn.execute("SELECT id, title, configuration FROM dashboard").fetchall():
+        raw_t = d_row["title"] or ""
+        raw_c = d_row["configuration"] or ""
+        if legacy_alias in raw_t or legacy_alias in raw_c or legacy_city_alias in raw_c:
+            clean_t = raw_t.replace(legacy_alias, "山西省第五人民医院")
+            clean_c = raw_c.replace(legacy_alias, "山西省第五人民医院").replace(legacy_city_alias, "山西省太原市迎泽区")
+            conn.execute("UPDATE dashboard SET title = ?, configuration = ? WHERE id = ?", (clean_t, clean_c, d_row["id"]))
+    for s_row in conn.execute("SELECT id, payload FROM dashboard_snapshot").fetchall():
+        raw_p = s_row["payload"] or ""
+        if legacy_alias in raw_p or legacy_city_alias in raw_p:
+            clean_p = raw_p.replace(legacy_alias, "山西省第五人民医院").replace(legacy_city_alias, "山西省太原市迎泽区")
+            conn.execute("UPDATE dashboard_snapshot SET payload = ? WHERE id = ?", (clean_p, s_row["id"]))
+
+    for target_id, target_doc, target_scene, target_bindings, target_ds in (
+        ("inst-sx5h-hospital", inst_sx5h_hospital, campus_scene_spec, hospital_object_bindings, inst_sx5h_hospital["dataSources"]),
+        ("inst-sx5h-basement", inst_sx5h_basement, basement_scene_spec, basement_object_bindings, inst_sx5h_basement["dataSources"]),
     ):
         existing_row = conn.execute("SELECT configuration FROM dashboard WHERE id = ?", (target_id,)).fetchone()
         if existing_row:
-            ex_cfg = json.loads(existing_row["configuration"] or "{}")
-            ex_cfg.setdefault("meta", {})["description"] = target_desc
+            ex_cfg = json.loads((existing_row["configuration"] or "{}").replace(legacy_alias, "山西省第五人民医院"))
+            ex_cfg.setdefault("meta", {})["name"] = target_doc["meta"]["name"]
+            ex_cfg["meta"]["description"] = target_doc["meta"]["description"]
+            ex_cfg["scope"] = copy.deepcopy(target_doc["scope"])
+            ex_tmeta = ex_cfg.setdefault("ngxTopologyMeta", {})
+            ex_tmeta["siteName"] = target_doc["ngxTopologyMeta"]["siteName"]
+            ex_tmeta["rootNames"] = copy.deepcopy(target_doc["ngxTopologyMeta"]["rootNames"])
             ex_scenes = (ex_cfg.get("scene3d") or {}).get("scenes") or []
             if not ex_scenes:
                 ex_cfg.setdefault("scene3d", {})["scenes"] = [copy.deepcopy(target_scene)]
             else:
+                ex_scenes[0]["name"] = target_scene["name"]
                 for k_sc in ("floorSliceEnabled", "viewPresets", "campusEnv", "plantEnv", "camera"):
                     if k_sc in target_scene:
                         ex_scenes[0][k_sc] = copy.deepcopy(target_scene[k_sc])
@@ -1423,8 +1452,8 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
                 by_node[nb["nodeName"]] = copy.deepcopy(nb)
             ex_cfg["objectBindings"] = list(by_node.values())
             conn.execute(
-                "UPDATE dashboard SET configuration = ? WHERE id = ?",
-                (json.dumps(ex_cfg, ensure_ascii=False), target_id),
+                "UPDATE dashboard SET title = ?, configuration = ? WHERE id = ?",
+                (target_doc["meta"]["name"], json.dumps(ex_cfg, ensure_ascii=False), target_id),
             )
 
     ch_row = conn.execute("SELECT configuration FROM dashboard WHERE id = 'inst-sx5h-chiller'").fetchone()
@@ -1454,13 +1483,13 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
             "jumps": [
                 {
                     "toId": "inst-sx5h-basement",
-                    "toName": "某三甲医院 · 10号楼地下冷热源机房",
+                    "toName": "山西省第五人民医院 · 10号楼地下冷热源机房",
                     "targets": [
                         {
                             "objectId": "10号住院楼",
                             "entryFloor": "B1",
                             "entryNodeId": "B10_B1",
-                            "label": "某三甲医院 · 10号楼地下冷热源机房",
+                            "label": "山西省第五人民医院 · 10号楼地下冷热源机房",
                         }
                     ],
                 }
@@ -1478,8 +1507,8 @@ def seed_tianjiao_rename_and_sx5h_hospital_scenes(
             "jumps": [
                 {
                     "toId": "inst-sx5h-hospital",
-                    "toName": "某三甲医院 · 全院区总览",
-                    "targets": [{"objectId": "住院楼", "label": "某三甲医院 · 全院区总览"}],
+                    "toName": "山西省第五人民医院 · 全院区总览",
+                    "targets": [{"objectId": "住院楼", "label": "山西省第五人民医院 · 全院区总览"}],
                 }
             ]
         },

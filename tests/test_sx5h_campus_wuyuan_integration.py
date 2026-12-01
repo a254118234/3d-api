@@ -230,7 +230,7 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     assert rc_hosp.status_code == 200, rc_hosp.text
     rc_data = rc_hosp.json()
     gw = rc_data["geoWeather"]
-    assert gw["city"] == "本地"
+    assert gw["city"] == "太原"
     assert gw["latitude"] == pytest.approx(37.8081, abs=0.01)
     assert gw["longitude"] == pytest.approx(112.5618, abs=0.01)
     assert ":" in gw["sunrise"] and ":" in gw["sunset"]
@@ -251,7 +251,7 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     rc_tj = client.get("/api/energy/topologies/inst-sx5h-chiller/runtime-context", headers=t_headers)
     assert rc_tj.status_code == 200, rc_tj.text
     rc_tj_data = rc_tj.json()
-    assert rc_tj_data["geoWeather"]["city"] == "综改区"
+    assert rc_tj_data["geoWeather"]["city"] == "太原综改区"
     tj_specs = [d["attributes"]["techSpec"] for d in rc_tj_data["devices"].values() if d.get("attributes", {}).get("techSpec")]
     assert len(tj_specs) >= 11
 
@@ -290,6 +290,40 @@ def test_tb_aligned_geo_astronomy_full_32_techspecs_and_6_state_rpc(client: Test
     chat_ctx = client.get("/api/ai-studio/topologies/inst-sx5h-hospital/chat/context", headers=t_headers)
     assert chat_ctx.status_code == 200, chat_ctx.text
     assert chat_ctx.json()["sourceTemplate"]["id"] == "tpl-sx5h-campus"
+
+    # 5. Verify zero placeholder hospital alias, 150 QWeather host pre-populated, & SX5H default QWeather open
+    forbidden_alias = "\u67d0\u4e09\u7532\u533b\u9662"
+    custs = client.get("/api/customers?pageSize=50&page=0", headers=t_headers).json()["data"]
+    c2 = next(c for c in custs if c["id"]["id"] == "customer-002")
+    assert c2["title"] == "山西省第五人民医院"
+    assert forbidden_alias not in str(custs)
+
+    park_attrs = client.get(
+        "/api/plugins/telemetry/ASSET/asset-park-002/values/attributes/SERVER_SCOPE",
+        headers=t_headers,
+    ).json()
+    park_kv = {a["key"]: a["value"] for a in park_attrs}
+    assert park_kv["city"] == "太原"
+    assert park_kv["weatherSite"] == "sxwy"
+    assert park_kv["weatherProvider"] == "qweather"
+    assert park_kv["qweatherEnabled"] is True
+    assert park_kv["qweatherLocation"] == "112.56,37.81"
+
+    tenant_attrs = client.get(
+        "/api/plugins/telemetry/TENANT/tenant-001/values/attributes/SERVER_SCOPE?keys=weather_provider,qweather_enabled,qweather_api_host,qweather_runtime_status",
+        headers=t_headers,
+    ).json()
+    tkv = {a["key"]: a["value"] for a in tenant_attrs}
+    assert tkv["weather_provider"] == "qweather"
+    assert tkv["qweather_enabled"] is True
+    assert tkv["qweather_api_host"] == "https://nk4nmwmf8g.yun.qweatherapi.com"
+
+    wx_test = client.post(
+        "/api/ai-studio/weather/test",
+        headers=t_headers,
+        json={"weather_provider": "sensor_only", "topologyId": "inst-sx5h-hospital"},
+    )
+    assert wx_test.status_code == 200 and wx_test.json()["location"] == "112.56,37.81"
 
 
 def test_150_remaining_five_gaps_full_l0_alignment_tokens(client: TestClient):
@@ -388,9 +422,55 @@ def test_live_weather_feed_wmo_qweather_gale_and_offline_fallback(client: TestCl
     resp = client.get("/api/energy/env/weather?topologyId=inst-sx5h-hospital")
     assert resp.status_code == 200, resp.text
     rj = resp.json()
-    assert rj["city"] == "本地"
+    assert rj["city"] == "太原"
+    assert rj["weatherConfig"]["siteDefaultQweather"] is True
     assert "now" in rj and "today" in rj and len(rj["presets"]) == 13
     assert "dev-sx5h-" not in resp.text
+
+    # 4) QWeather v7 `/v7/weather/now` + `/v7/weather/3d` parsing & share-manifest sanitization
+    seen_qw_urls = []
+
+    def _mock_qw_v7(url: str, timeout: float = 3.0, headers=None):
+        seen_qw_urls.append(url)
+        if "/v7/weather/3d" in url:
+            return {
+                "code": "200",
+                "daily": [{"fxDate": "2026-11-30", "sunrise": "07:21", "sunset": "17:12", "tempMax": "9", "tempMin": "-2"}],
+            }
+        return {
+            "code": "200",
+            "now": {
+                "obsTime": "2026-11-30T13:55+08:00",
+                "temp": "7",
+                "feelsLike": "4",
+                "icon": "305",
+                "text": "小雨",
+                "wind360": "315",
+                "windDir": "西北风",
+                "windScale": "3",
+                "windSpeed": "14",
+                "humidity": "68",
+            },
+        }
+
+    gas.clear_live_weather_cache()
+    qw_obs = gas.fetch_qweather_observation(
+        lat=37.8081,
+        lon=112.5618,
+        api_host="nk4nmwmf8g.yun.qweatherapi.com",
+        api_key="unit_stub_qw",
+        qweather_location="112.56,37.81",
+        fetcher=_mock_qw_v7,
+        include_today=True,
+    )
+    assert qw_obs["source"] == "qweather_live"
+    assert qw_obs["code"] == "305" and qw_obs["presetId"] == "light_rain"
+    assert qw_obs["today"]["sunrise"] == "07:21"
+    assert len(seen_qw_urls) == 2
+
+    share_mf = client.get("/api/energy/public/share-manifest?dash=inst-sx5h-hospital")
+    assert share_mf.status_code == 200
+    assert "weatherConfig" not in share_mf.json()["runtimeContext"]["geoWeather"]
 
 
 def test_pure_share_links_rbac_dedup_and_sanitized_manifest(client: TestClient):
@@ -650,11 +730,14 @@ def test_l0_zero_project_hardcoding_and_declarative_procedural_layout(client: Te
         "uPrecipNearY",
         "uBloomCpFlash",
         "_boltVao",
+        "color-scheme: dark",
+        "scrollbar-width: thin",
+        "*::-webkit-scrollbar-thumb",
+        "setWeatherProvider",
+        "setQwBaseUrl",
+        "setQwApiKey",
+        "btnSaveWeatherSettings",
+        "btnTestWeatherConn",
     ):
-        assert sheen_and_canvas_token in html, f"Missing PBR sheen / selection / canvas / header / weather token: {sheen_and_canvas_token}"
-
-
-
-
-
+        assert sheen_and_canvas_token in html, f"Missing PBR sheen / selection / canvas / header / weather / scrollbar token: {sheen_and_canvas_token}"
 

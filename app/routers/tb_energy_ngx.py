@@ -186,7 +186,7 @@ SHARED_V3_INCREMENTAL_SPEC = """
 ## 增量演进规范汇总（v3.0 全量特性基线）
 
 ### 1. 纯 GLB 零扎点直交互体系（Zero Floating Pins）
-- **全面移除 3D 悬浮扎点**：院区总览（`shanxi_5th_hospital.glb`）与冷热机柜组（`tianjiao.glb`）的 `spatialProxies` 均固定为空数组 `[]`，三维视口内不渲染任何悬浮气泡标牌（已移除立式管道离心泵、模块机 1#/2# 及某三甲医院院区全部悬浮扎点）。
+- **全面移除 3D 悬浮扎点**：院区总览（`shanxi_5th_hospital.glb`）与冷热机柜组（`tianjiao.glb`）的 `spatialProxies` 均固定为空数组 `[]`，三维视口内不渲染任何悬浮气泡标牌（已移除立式管道离心泵、模块机 1#/2# 及第五人民医院院区全部悬浮扎点）。
 - **院区楼体指向高亮与点击联动**：基于子网格 8 角点世界坐标包围盒（`subBoxes`）窄相射线检测，院区全部 8 栋建筑单体（`Bldg_*`）支持鼠标悬停整栋脉冲发光高亮、地面三维投影虚线选框、楼顶轻量化悬浮铭牌及直接点击：
   - 点击 `Bldg_HVAC_冷热源风冷热泵机房`：触发 **3000ms 无声 WebGL2 过场动画**下钻进入二级冷热机柜组场景。
   - 点击 `Bldg_HYD_板式换热与水力输配站`：相机平滑聚焦并展开循环水泵组运行遥测与控制抽屉。
@@ -235,7 +235,7 @@ def _build_template_prompt_spec_md(tpl_title: str, is_chiller: bool) -> str:
   - 管道采用轴向 `uv.u` V 型流动着色器与 `[⇢ 水流]` 独立开关，支持 `[实体 | 透明 | 剖面]` 渲染模式。"""
         if is_chiller
         else """- **三维交互方式（零悬浮扎点 + 楼体直点）**：
-  - `spatialProxies: []`，删除某三甲医院三维场景内全部悬浮扎点，视口保持干净通透。
+  - `spatialProxies: []`，删除第五人民医院三维场景内全部悬浮扎点，视口保持干净通透。
   - 院区全部 8 栋 `Bldg_*` 楼体支持子网格 `subBoxes` 精准射线拾取：鼠标指向楼体时整栋建筑脉冲高亮、地面绘制三维透视虚线底座框并浮现楼宇铭牌；直接点击楼体执行业务动作：
     - 点击 `Bldg_HVAC_冷热源风冷热泵机房` → 触发 **3000ms 无声过场动画**下钻至「风冷热泵冷热机柜组」。
     - 点击 `Bldg_HYD_板式换热与水力输配站` → 聚焦水力站并打开循环水泵组运行抽屉。
@@ -384,7 +384,7 @@ description: 综合医院/园区级冷热源纯 GLB 零扎点楼体直点交互�
 - `references/layout-spec.md`：左右悬浮毛玻璃栏 + 中央三维大气罗盘画布 + 4 字紧凑按钮规范
 - `references/pipeline-pitfalls.md`：1:500 CAD 建筑白模归零、子网格 `subBoxes` 窄相射线拾取与轴向水流着色器避坑指南
 - `references/bootstrap-checklist.md`：新医院实例派生、直传 GLB 模型、零扎点核验与无声过场验收清单
-- `models/某三甲医院院区.md`：`shanxi_5th_hospital.glb` 全部 10 个真实命名节点与点击交互映射表
+- `models/山西省第五人民医院院区.md`：`shanxi_5th_hospital.glb` 全部 10 个真实命名节点与点击交互映射表
 - `template.json` / `scada3d-seed.json` / `binding-plan.json` / `object-binding.json` / `scene-jumps.json` / `style-pack.json`：完整声明式骨架与三维交互契约
 - `dictionaries/core-dictionaries.json` & `dictionaries/fault-codes.json`：双工况诊断阈值字典与手册 §18 故障码映射
 """
@@ -411,7 +411,7 @@ description: 综合医院/园区级冷热源纯 GLB 零扎点楼体直点交互�
 - [ ] 5. 切换 4 套三维空间大气画布主题（星穹蓝图/晨曦天际/极光深空/冰川展厅）及 `[⇢ 水流]` 独立开关验证渲染效果
 - [ ] 6. 点击 `Bldg_HVAC_冷热源风冷热泵机房` 或右下角 `🎬 过场`，验证 6 套 3000ms 过场（含 3 套三维城市迷雾曲率激光破雾）画面流畅且 100% 静音无声
 """
-    campus_model_md = """# 某三甲医院院区 · 1:500 CAD 重建纯 GLB 模型规范
+    campus_model_md = """# 山西省第五人民医院院区 · 1:500 CAD 重建纯 GLB 模型规范
 
 - **模型文件**：`/models/shanxi_5th_hospital.glb`（纯 GLB 几何与建筑立面材质，零高斯泼溅，零悬浮扎点）
 - **原始图纸依据**：`提取自空调机房改造图纸.pdf`（1:500 总平面及室外空调冷热水管网改造图）
@@ -435,7 +435,7 @@ description: 综合医院/园区级冷热源纯 GLB 零扎点楼体直点交互�
         "references/layout-spec.md": layout_spec_md,
         "references/pipeline-pitfalls.md": pitfalls_md,
         "references/bootstrap-checklist.md": checklist_md,
-        "models/某三甲医院院区.md": campus_model_md,
+        "models/山西省第五人民医院院区.md": campus_model_md,
         "requirements.md": req_md,
     }
 
@@ -3095,7 +3095,29 @@ def get_live_site_weather_feed(
         if city:
             site_attrs["city"] = str(city).strip()[:32]
 
-        return compute_site_geo_weather(conn, site_attrs, env_device_ids=env_ids)
+        return compute_site_geo_weather(
+            conn,
+            site_attrs,
+            env_device_ids=env_ids,
+            include_admin_meta=not bool(token),
+        )
+
+
+@router.post("/energy/weather/test")
+def test_energy_weather_connection(
+    payload: Dict[str, Any] = Body(default={}),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.services.geo_astronomy_service import test_qweather_connection
+
+    return test_qweather_connection(
+        tenant_id=auth.tenant_id,
+        weather_provider=(payload or {}).get("weather_provider") or (payload or {}).get("provider") or None,
+        qweather_api_host=(payload or {}).get("qweather_api_host") or (payload or {}).get("qweather_base_url") or None,
+        qweather_api_key=(payload or {}).get("qweather_api_key") or (payload or {}).get("qweather_appkey") or None,
+        location=(payload or {}).get("location") or (payload or {}).get("qweather_location") or None,
+        city=str((payload or {}).get("city") or "山西省第五人民医院（太原）"),
+    )
 
 
 @router.get("/energy/topologies/{topology_id}/shares")
@@ -3219,7 +3241,12 @@ def get_public_share_manifest(
 
         cfg = json.loads(row["configuration"] or "{}")
         site_attrs, env_ids, sc_info = _resolve_site_weather_inputs_for_dashboard(conn, row)
-        geo_weather = compute_site_geo_weather(conn, site_attrs, env_device_ids=env_ids)
+        geo_weather = compute_site_geo_weather(
+            conn,
+            site_attrs,
+            env_device_ids=env_ids,
+            include_admin_meta=False,
+        )
 
     raw_scene3d = copy.deepcopy(cfg.get("scene3d") or {})
     for sc_item in raw_scene3d.get("scenes") or []:

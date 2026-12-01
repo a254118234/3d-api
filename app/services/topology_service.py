@@ -439,7 +439,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
     builtin = [
         {
             "id": "scene-sx5h-campus",
-            "name": "天骄科技园 · 园区冷热源总览 (GLB)",
+            "name": "天骄科技园 · 园区冷热源总览 (shanxi_5th_hospital.glb)",
             "fileName": "shanxi_5th_hospital.glb",
             "builtin": True,
             "modelType": "glb",
@@ -449,7 +449,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         },
         {
             "id": "scene-chiller-unit",
-            "name": "天骄科技园 · 风冷热泵冷热机柜组 (GLB)",
+            "name": "天骄科技园 · 风冷热泵冷热机柜组 (tianjiao.glb)",
             "fileName": "tianjiao.glb",
             "builtin": True,
             "modelType": "glb",
@@ -459,7 +459,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         },
         {
             "id": "scene-sx5h-real-campus",
-            "name": "某三甲医院 · 全院区实景导航模型 (GLB)",
+            "name": "山西省第五人民医院 · 全院区实景导航模型 (sx5h_real_campus.glb)",
             "fileName": "sx5h_real_campus.glb",
             "builtin": True,
             "modelType": "glb",
@@ -469,7 +469,7 @@ def get_scene_catalog() -> List[Dict[str, Any]]:
         },
         {
             "id": "scene-sx5h-basement",
-            "name": "某三甲医院 · 10号楼地下冷热源机房 (GLB)",
+            "name": "山西省第五人民医院 · 10号楼地下冷热源机房 (sx5h_basement_plant.glb)",
             "fileName": "sx5h_basement_plant.glb",
             "builtin": True,
             "modelType": "glb",

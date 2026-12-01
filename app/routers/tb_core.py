@@ -112,7 +112,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "customer2@126.com",
-        "display_name": "某三甲医院客户 (customer2@126.com)",
+        "display_name": "山西省第五人民医院客户 (customer2@126.com)",
     },
     "zh": {
         "user_id": "user-tenant-zh",
@@ -142,7 +142,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "kh2@sx5h.local",
-        "display_name": "某三甲医院后勤客户 (kh2)",
+        "display_name": "山西省第五人民医院后勤客户 (kh2)",
     },
     "tenant": {
         "user_id": "user-tenant-admin",
@@ -182,7 +182,7 @@ DEMO_ACCOUNTS: Dict[str, Dict[str, Any]] = {
         "tenant_id": "tenant-001",
         "customer_id": "customer-002",
         "actor": "customer-002@sx5h.local",
-        "display_name": "某三甲医院后勤客户",
+        "display_name": "山西省第五人民医院后勤客户",
     },
 }
 
@@ -1004,6 +1004,9 @@ def get_attributes(
     if tenant_row:
         t_info = json.loads(tenant_row["additional_info"] or "{}")
         t_settings = t_info.get("settings") or {}
+        from app.services.geo_astronomy_service import DEFAULT_QWEATHER_API_HOST, resolve_tenant_weather_config
+
+        wx_cfg = resolve_tenant_weather_config(tenant_id=entity_id)
         defaults = {
             "llm_provider": t_settings.get("llm_provider", t_settings.get("provider", "deepseek")),
             "provider": t_settings.get("provider", t_settings.get("llm_provider", "deepseek")),
@@ -1011,6 +1014,20 @@ def get_attributes(
             "llm_base_url": t_settings.get("llm_base_url", "https://api.deepseek.com/v1"),
             "llm_api_key": t_settings.get("llm_api_key", ""),
             "llm_model": t_settings.get("llm_model", t_settings.get("default_text_model", "deepseek-flash")),
+            "weather_provider": wx_cfg["provider"],
+            "qweather_enabled": wx_cfg["enabled"],
+            "qweather_api_host": wx_cfg["api_host"],
+            "qweather_base_url": wx_cfg["api_host"],
+            "qweather_api_key": t_settings.get("qweather_api_key", ""),
+            "qweather_runtime_status": {
+                "provider": wx_cfg["provider"],
+                "enabled": wx_cfg["enabled"],
+                "apiHost": wx_cfg["api_host"],
+                "configured": wx_cfg["configured"],
+                "keySource": wx_cfg["key_source"],
+                "maskedKey": wx_cfg["masked_key"],
+                "defaultHostFrom150": DEFAULT_QWEATHER_API_HOST,
+            },
         }
         for k, v in defaults.items():
             if k not in seen_keys and (not wanted or k in wanted):
@@ -1029,6 +1046,7 @@ def save_attributes(
 ) -> Dict[str, Any]:
     ts = now_ms()
     expanded_payload = dict(payload)
+    weather_touched = False
     if entity_type == EntityType.TENANT and scope == AttributeScope.SERVER_SCOPE:
         prov_val = expanded_payload.get("llm_provider") or expanded_payload.get("provider")
         if prov_val is not None:
@@ -1040,6 +1058,30 @@ def save_attributes(
             expanded_payload["llm_model"] = str(model_val).strip()
         if "api_key" in expanded_payload and "llm_api_key" not in expanded_payload and expanded_payload["api_key"] is not None:
             expanded_payload["llm_api_key"] = str(expanded_payload["api_key"]).strip()
+
+        from app.services.geo_astronomy_service import clear_live_weather_cache, normalize_qweather_api_host
+
+        if "weather_provider" in expanded_payload and expanded_payload["weather_provider"] is not None:
+            wp = str(expanded_payload["weather_provider"]).strip().lower()
+            expanded_payload["weather_provider"] = wp if wp in {"qweather", "open_meteo", "sensor_only"} else "qweather"
+            weather_touched = True
+        if "qweather_enabled" in expanded_payload and expanded_payload["qweather_enabled"] is not None:
+            expanded_payload["qweather_enabled"] = bool(expanded_payload["qweather_enabled"])
+            weather_touched = True
+        raw_qw_host = expanded_payload.get("qweather_api_host") or expanded_payload.get("qweather_base_url")
+        if raw_qw_host is not None or "qweather_api_host" in expanded_payload or "qweather_base_url" in expanded_payload:
+            norm_host = normalize_qweather_api_host(str(raw_qw_host or ""))
+            expanded_payload["qweather_api_host"] = norm_host
+            expanded_payload["qweather_base_url"] = norm_host
+            weather_touched = True
+        if "qweather_appkey" in expanded_payload and "qweather_api_key" not in expanded_payload:
+            expanded_payload["qweather_api_key"] = str(expanded_payload.get("qweather_appkey") or "").strip()
+            weather_touched = True
+        if "qweather_api_key" in expanded_payload and expanded_payload["qweather_api_key"] is not None:
+            clean_qw_key = str(expanded_payload["qweather_api_key"]).strip()
+            expanded_payload["qweather_api_key"] = clean_qw_key
+            expanded_payload["qweather_appkey"] = clean_qw_key
+            weather_touched = True
 
     with get_conn() as conn:
         for key, val in expanded_payload.items():
@@ -1057,13 +1099,22 @@ def save_attributes(
             if t_row:
                 t_info = json.loads(t_row["additional_info"] or "{}")
                 t_settings = t_info.get("settings") or {}
-                for k in ("llm_provider", "provider", "default_text_model", "llm_base_url", "llm_api_key", "llm_model"):
+                for k in (
+                    "llm_provider", "provider", "default_text_model", "llm_base_url", "llm_api_key", "llm_model",
+                    "weather_provider", "qweather_api_host", "qweather_base_url", "qweather_api_key",
+                ):
                     if k in expanded_payload and expanded_payload[k] is not None:
                         t_settings[k] = str(expanded_payload[k]).strip()
+                if "qweather_enabled" in expanded_payload and expanded_payload["qweather_enabled"] is not None:
+                    t_settings["qweather_enabled"] = bool(expanded_payload["qweather_enabled"])
                 if "sceneTransitionConfig" in expanded_payload and expanded_payload["sceneTransitionConfig"] is not None:
                     t_settings["sceneTransitionConfig"] = expanded_payload["sceneTransitionConfig"]
                 t_info["settings"] = t_settings
                 conn.execute("UPDATE tenant SET additional_info = ? WHERE id = ?", (json.dumps(t_info, ensure_ascii=False), entity_id))
+    if weather_touched:
+        from app.services.geo_astronomy_service import clear_live_weather_cache
+
+        clear_live_weather_cache()
     return {"status": "ok", "entityType": entity_type.value, "entityId": entity_id, "updatedKeys": list(expanded_payload.keys()), "ts": ts}
 
 

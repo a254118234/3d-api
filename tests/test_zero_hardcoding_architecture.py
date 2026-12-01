@@ -316,7 +316,7 @@ def test_asset_group_reverse_scene_index_and_peer_navigation(client: TestClient)
         json={
             "customerId": "customer-001",
             "templateId": "tpl-chiller-unit",
-            "name": "某三甲医院 · 板换与二次水力泵站",
+            "name": "山西省第五人民医院 · 板换与二次水力泵站",
             "siteId": "asset-park-001",
             "groupKind": "space",
             "viewType": "space",
@@ -334,7 +334,7 @@ def test_asset_group_reverse_scene_index_and_peer_navigation(client: TestClient)
         json={
             "customerId": "customer-001",
             "templateId": "tpl-chiller-unit",
-            "name": "某三甲医院 · 主机动力分项监控",
+            "name": "山西省第五人民医院 · 主机动力分项监控",
             "siteId": "asset-park-001",
             "groupKind": "item",
             "viewType": "item",

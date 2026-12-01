@@ -156,8 +156,8 @@ def verify_db_and_api_boundaries() -> None:
 
     with get_conn() as conn:
         custs = conn.execute("SELECT id, title FROM customer ORDER BY id").fetchall()
-        if [(r["id"], r["title"]) for r in custs] != [("customer-001", "天骄科技园"), ("customer-002", "某三甲医院")]:
-            _fail(f"Expected dual baseline customers 天骄科技园 & 某三甲医院, got {[(r['id'], r['title']) for r in custs]}")
+        if [(r["id"], r["title"]) for r in custs] != [("customer-001", "天骄科技园"), ("customer-002", "山西省第五人民医院")]:
+            _fail(f"Expected dual baseline customers 天骄科技园 & 山西省第五人民医院, got {[(r['id'], r['title']) for r in custs]}")
 
         dash_rows = conn.execute("SELECT id, kind, readonly, configuration FROM dashboard ORDER BY id").fetchall()
         by_id = {r["id"]: r for r in dash_rows}
@@ -349,11 +349,23 @@ def verify_layered_imports_and_seed_hygiene() -> None:
                 if (parsed_info.get("settings") or {}).get("llm_api_key"):
                     _fail(f"Non-empty llm_api_key in tb_mock.seed.db tenant '{trow['id']}'")
             secret_attrs = sconn.execute(
-                "SELECT entity_id, attribute_key, str_v, json_v FROM attribute_kv WHERE attribute_key IN ('llm_api_key', 'api_key') OR coalesce(str_v, '') LIKE '%sk-%'"
+                """
+                SELECT entity_id, attribute_key, str_v, json_v
+                FROM attribute_kv
+                WHERE attribute_key IN ('llm_api_key', 'api_key', 'qweather_api_key', 'qweather_appkey')
+                   OR coalesce(str_v, '') LIKE '%sk-%'
+                """
             ).fetchall()
             for srow in secret_attrs:
                 if (srow["str_v"] or "").strip() or "sk-" in (srow["json_v"] or ""):
                     _fail(f"Secret leak in tb_mock.seed.db attribute_kv: {dict(srow)}")
+            legacy_alias = "\u67d0\u4e09\u7532\u533b\u9662"
+            bad_titles = sconn.execute(
+                "SELECT id, title FROM dashboard WHERE title LIKE ? OR configuration LIKE ?",
+                (f"%{legacy_alias}%", f"%{legacy_alias}%"),
+            ).fetchall()
+            if bad_titles:
+                _fail(f"Forbidden placeholder hospital alias found in tb_mock.seed.db: {[dict(r) for r in bad_titles]}")
             orphan_ovs = sconn.execute(
                 "SELECT id, dashboard_id FROM dashboard_code_override WHERE dashboard_id NOT IN (SELECT id FROM dashboard)"
             ).fetchall()

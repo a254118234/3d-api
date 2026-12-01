@@ -18,7 +18,58 @@
       --amber: #f59e0b;
       --purple: #8b5cf6;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      color-scheme: dark;
+    }
+    html.gt-light-canvas {
+      color-scheme: light;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(34, 211, 238, 0.46) rgba(8, 15, 30, 0.36);
+    }
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-track {
+      background: rgba(8, 15, 30, 0.36);
+      border-radius: 99px;
+    }
+    *::-webkit-scrollbar-thumb {
+      border-radius: 99px;
+      border: 1px solid rgba(15, 23, 42, 0.45);
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.56), rgba(56, 189, 248, 0.42) 55%, rgba(129, 140, 248, 0.44));
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.84), rgba(56, 189, 248, 0.68) 55%, rgba(129, 140, 248, 0.66));
+    }
+    *::-webkit-scrollbar-thumb:active {
+      background: linear-gradient(180deg, rgba(103, 232, 249, 0.94), rgba(56, 189, 248, 0.82));
+    }
+    *::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .glass-col::-webkit-scrollbar,
+    #studioRightCol::-webkit-scrollbar,
+    .modal-box::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    html.gt-light-canvas,
+    html.gt-light-canvas * {
+      scrollbar-color: rgba(14, 116, 144, 0.42) rgba(226, 232, 240, 0.55);
+    }
+    html.gt-light-canvas *::-webkit-scrollbar-track {
+      background: rgba(226, 232, 240, 0.52);
+    }
+    html.gt-light-canvas *::-webkit-scrollbar-thumb {
+      border-color: rgba(241, 245, 249, 0.6);
+      background: linear-gradient(180deg, rgba(14, 165, 233, 0.52), rgba(100, 116, 139, 0.42));
+    }
     body {
       background: var(--bg);
       color: var(--text);
@@ -1073,8 +1124,14 @@
     }
     .entity-card.clickable { cursor: pointer; }
     .entity-card.clickable:hover { border-color: #38bdf8; transform: translateY(-2px); }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(430px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
     .settings-panel {
-      max-width: 560px;
+      max-width: none;
       background: #0f172a;
       border: 1px solid #1e293b;
       border-radius: 12px;
@@ -1489,7 +1546,7 @@
           <button class="quick-acct" data-u="tenant@126.com" data-p="12345678">
             <div>
               <div style="font-weight:600;color:#4ade80;">租户管理员（双客户四实景 GLB 大屏 · 模板 Skills 对话共创）</div>
-              <div style="font-size:11px;color:#94a3b8;">天骄科技园 &amp; 某三甲医院（全院区 + B1 地下冷热源机房 · 亦支持 zh / 123456）</div>
+              <div style="font-size:11px;color:#94a3b8;">天骄科技园 &amp; 山西省第五人民医院（全院区 + B1 地下冷热源机房 · 亦支持 zh / 123456）</div>
             </div>
             <span class="badge">tenant@126.com</span>
           </button>
@@ -1502,7 +1559,7 @@
           </button>
           <button class="quick-acct" data-u="kh2" data-p="123456">
             <div>
-              <div style="font-weight:600;color:#c084fc;">客户二：某三甲医院（全院区总览 + 10号楼地下冷热源机房）</div>
+              <div style="font-weight:600;color:#c084fc;">客户二：山西省第五人民医院（全院区总览 + 10号楼地下冷热源机房）</div>
               <div style="font-size:11px;color:#94a3b8;">静态资源实景院区 20 栋楼体 + B1 地下离心机/真空锅炉/水泵机房</div>
             </div>
             <span class="badge">kh2 / 123456</span>
@@ -1570,7 +1627,7 @@
         <div class="console-head">
           <div>
             <h2>系统基础设置</h2>
-            <p>统一配置游戏级「三维城市迷雾 · 不规则曲率激光破雾」（3 套）与「AIoT 智能装配」（3 套）共 6 套内置 WebGL2 过场动画，支持全屏预览、视口快捷切换与自定义新增。</p>
+            <p>统一配置三维过场动画、AI 场景共创大模型网关，以及实时气象接口（对接和风天气 QWeather v7，山西省第五人民医院项目默认开放）。</p>
           </div>
           <button id="btnOpenAddTransModal" class="btn-primary" style="padding:8px 16px;font-weight:600;">＋ 新增过场动画</button>
         </div>
@@ -1592,25 +1649,60 @@
           </div>
           <div id="transAnimGrid" class="card-grid"></div>
         </div>
-        <div class="settings-panel">
-          <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">AI 场景共创与构建大模型配置（兼容 DeepSeek / OpenAI 接口）</div>
-          <div class="form-row">
-            <label>服务商（provider）</label>
-            <select id="setLlmProvider">
-              <option value="deepseek">deepseek · DeepSeek 官方网关 (api.deepseek.com)</option>
-              <option value="qwen">qwen · 阿里百炼 DashScope 兼容网关</option>
-              <option value="openai">openai · OpenAI 官方兼容网关</option>
-              <option value="custom">custom · 自定义 OpenAI 兼容网关</option>
-            </select>
+        <div class="settings-grid">
+          <div class="settings-panel">
+            <div style="font-weight:700;color:#c084fc;margin-bottom:10px;">🤖 AI 场景共创与构建大模型配置（兼容 DeepSeek / OpenAI 接口）</div>
+            <div class="form-row">
+              <label>服务商（provider）</label>
+              <select id="setLlmProvider">
+                <option value="deepseek">deepseek · DeepSeek 官方网关 (api.deepseek.com)</option>
+                <option value="qwen">qwen · 阿里百炼 DashScope 兼容网关</option>
+                <option value="openai">openai · OpenAI 官方兼容网关</option>
+                <option value="custom">custom · 自定义 OpenAI 兼容网关</option>
+              </select>
+            </div>
+            <div class="form-row"><label>默认文本模型（default_text_model / Model）</label><input id="setLlmModel" placeholder="deepseek-flash / deepseek-chat / qwen-coder-plus" /></div>
+            <div class="form-row"><label>API Base URL（未填 Key 时自动回退内置零硬编码引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
+            <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+              <button id="btnSaveSettings" class="btn-green" style="padding:8px 18px;font-weight:600;">💾 保存大模型设置</button>
+              <button id="btnTestLlmConn" type="button" class="btn-primary" style="padding:8px 16px;font-weight:600;">🔌 测试模型连通性</button>
+            </div>
+            <div id="llmConnTestResult" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;background:rgba(2,6,23,0.82);border:1px solid #334155;"></div>
           </div>
-          <div class="form-row"><label>默认文本模型（default_text_model / Model）</label><input id="setLlmModel" placeholder="deepseek-flash / deepseek-chat / qwen-coder-plus" /></div>
-          <div class="form-row"><label>API Base URL（未填 Key 时自动回退内置零硬编码引擎）</label><input id="setLlmBaseUrl" placeholder="https://api.deepseek.com/v1" /></div>
-          <div class="form-row"><label>API Key</label><input id="setLlmApiKey" type="password" placeholder="sk-..." /></div>
-          <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
-            <button id="btnSaveSettings" class="btn-green" style="padding:8px 18px;font-weight:600;">💾 保存大模型设置</button>
-            <button id="btnTestLlmConn" type="button" class="btn-primary" style="padding:8px 16px;font-weight:600;">🔌 测试模型连通性</button>
+          <div class="settings-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div style="font-weight:700;color:#38bdf8;">🌤 实时气象接口配置（对接和风天气 QWeather v7）</div>
+              <span id="qwRuntimeStatusHint" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;">已预置 150 专属域名</span>
+            </div>
+            <div class="form-row">
+              <label>气象数据源（weather_provider）</label>
+              <select id="setWeatherProvider">
+                <option value="qweather">qweather · 和风天气 QWeather 专属网关（山西省第五人民医院默认开放）</option>
+                <option value="open_meteo">open_meteo · Open-Meteo 在线气象网关（免 Key 兜底）</option>
+                <option value="sensor_only">sensor_only · 仅场站气象站传感 + 本地天文日照</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label>接口地址 / API Host（已从 150 自动读取预置，兼容 *.qweatherapi.com / devapi）</label>
+              <input id="setQwBaseUrl" placeholder="https://nk4nmwmf8g.yun.qweatherapi.com" />
+            </div>
+            <div class="form-row">
+              <label>和风天气 AppKey / API Key（支持 X-QW-Api-Key 鉴权，未填时平滑兜底）</label>
+              <input id="setQwApiKey" type="password" placeholder="输入和风天气 API Key / AppKey..." />
+            </div>
+            <div style="margin-top:6px;margin-bottom:4px;">
+              <label style="font-size:12px;color:#cbd5e1;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" id="setQwEnabledChk" checked />
+                启用在线实时气象同步（山西省第五人民医院场站已默认开启和风天气）
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+              <button id="btnSaveWeatherSettings" type="button" class="btn-green" style="padding:8px 18px;font-weight:600;">💾 保存气象设置</button>
+              <button id="btnTestWeatherConn" type="button" class="btn-primary" style="padding:8px 16px;font-weight:600;">🔌 测试和风连通性</button>
+            </div>
+            <div id="weatherConnTestResult" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;background:rgba(2,6,23,0.82);border:1px solid #334155;"></div>
           </div>
-          <div id="llmConnTestResult" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;background:rgba(2,6,23,0.82);border:1px solid #334155;"></div>
         </div>
       </section>
     </main>
@@ -8491,7 +8583,13 @@
 <head>
 <meta charset="utf-8" />
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; }
+  html { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: #f8fafc; scrollbar-width: thin; scrollbar-color: rgba(34, 211, 238, 0.46) rgba(8, 15, 30, 0.32); }
+  *::-webkit-scrollbar { width: 5px; height: 5px; }
+  *::-webkit-scrollbar-track { background: rgba(8, 15, 30, 0.32); border-radius: 99px; }
+  *::-webkit-scrollbar-thumb { border-radius: 99px; background: linear-gradient(180deg, rgba(34, 211, 238, 0.56), rgba(129, 140, 248, 0.42)); }
+  *::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, rgba(34, 211, 238, 0.84), rgba(129, 140, 248, 0.65)); }
+  *::-webkit-scrollbar-corner { background: transparent; }
   body { background: transparent; overflow: hidden; }
   #root { width: 100%; }
 </style>
@@ -9853,6 +9951,7 @@
         stale: Boolean(j.stale),
         degraded: Boolean(j.degraded),
         source: String(j.source || nowBlk.source || "astronomy_fallback"),
+        weatherConfig: j.weatherConfig || null,
       };
     }
     let _wxFeedTimer = 0;
@@ -9927,17 +10026,28 @@
       const glowOpts = [["off", "关闭"], ["weak", "弱"], ["mid", "中"], ["strong", "强"]];
       const autoWord = feed?.word || gw.weather?.word || gw.weather?.label || "晴";
       const wsVal = feed?.weather?.windScale ?? gw.weather?.windScale ?? 2;
-      const srcTag = (feed?.source || gw.source || "").includes("live") || (feed?.source || gw.source || "").includes("meteo") || (feed?.source || gw.source || "").includes("upstream")
-        ? `🛰 在线实况 · ${wsVal}级风`
-        : `📡 传感/天文 · ${wsVal}级风`;
+      const rawSrc = String(feed?.source || gw.source || "");
+      const wxCfg = feed?.weatherConfig || gw.weatherConfig || {};
+      let srcTag = `📡 传感/天文 · ${wsVal}级风`;
+      if (rawSrc === "qweather_live") {
+        srcTag = `🌤 和风天气实况 · ${wsVal}级风`;
+      } else if (wxCfg.siteDefaultQweather && !wxCfg.qweatherConfigured) {
+        srcTag = `🌤 和风默认开启(待配Key) · ${wsVal}级风`;
+      } else if (rawSrc.includes("live") || rawSrc.includes("meteo") || rawSrc.includes("upstream")) {
+        srcTag = `🛰 在线气象兜底 · ${wsVal}级风`;
+      }
+      const showCfgQwBtn = state.role === "TENANT_ADMIN" && !state.shareView && (!wxCfg.qweatherConfigured || wxCfg.provider === "qweather");
       menu.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;margin-bottom:4px;">
           <span>📍 ${escapeHtml(city)} (${Number(gw.latitude || 37.81).toFixed(2)}°N, ${Number(gw.longitude || 112.56).toFixed(2)}°E)</span>
           <span>日出 ${escapeHtml(gw.sunrise || "06:10")} / 日落 ${escapeHtml(gw.sunset || "18:45")}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#7dd3fc;margin-bottom:5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10.5px;color:#7dd3fc;margin-bottom:5px;">
           <span>${escapeHtml(srcTag)}</span>
-          <button type="button" class="wx-chip" id="btnRefreshLiveWx" style="padding:1px 7px;font-size:10.5px;">↻ 立即同步</button>
+          <span style="display:inline-flex;gap:4px;align-items:center;">
+            ${showCfgQwBtn ? '<button type="button" class="wx-chip" id="btnOpenWeatherSettings" style="padding:1px 7px;font-size:10.5px;">⚙ 配置和风</button>' : ''}
+            <button type="button" class="wx-chip" id="btnRefreshLiveWx" style="padding:1px 7px;font-size:10.5px;">↻ 立即同步</button>
+          </span>
         </div>
         <div style="padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.78);border:1px solid rgba(56,189,248,0.25);">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:4px;">
@@ -9960,6 +10070,12 @@
           <span style="font-size:11px;color:#cbd5e1;font-weight:600;">✨ 院区红线光幕与周边压暗</span>
           <div style="display:flex;gap:4px;">${glowOpts.map(([gk, gl]) => `<button type="button" class="wx-chip ${(state.boundaryGlowLevel || 'strong') === gk ? 'active' : ''}" data-glow-lvl="${gk}">${gl}</button>`).join("")}</div>
         </div>`;
+      menu.querySelector("#btnOpenWeatherSettings")?.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        menu.classList.remove("open");
+        await openTenantConsole("settings");
+        document.getElementById("setQwApiKey")?.focus();
+      });
       menu.querySelector("#btnRefreshLiveWx")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
         state.manualWeatherId = null;
@@ -14497,7 +14613,7 @@
     };
 
     const DEFAULT_SCENE_CATALOG = [
-      { id: "scene-sx5h-campus", name: "某三甲医院 · 院区冷热源总览 (GLB)" },
+      { id: "scene-sx5h-campus", name: "山西省第五人民医院 · 院区冷热源总览 (GLB)" },
       { id: "scene-chiller-unit", name: "风冷热泵冷热机柜组 (GLB · HMI Schema)" }
     ];
 
@@ -15702,9 +15818,28 @@
       syncQuickTransMenuUi();
       showToast("过场动画配置已统一保存至平台服务端属性");
     }
+    function updateQwRuntimeStatusBadge(rt, savedKey) {
+      const hintEl = document.getElementById("qwRuntimeStatusHint");
+      if (!hintEl) return;
+      const hasSaved = Boolean((savedKey || "").trim());
+      const cfgOk = hasSaved || Boolean(rt && rt.configured);
+      const src = (rt && rt.keySource) || (hasSaved ? "tenant_settings" : "none");
+      if (cfgOk) {
+        const srcLbl = src === "150_config" ? "已从 150 自动读取配置" : (src === "env" ? "已读取环境变量 Key" : "已配置和风 AppKey");
+        hintEl.textContent = `✓ ${srcLbl}${rt?.maskedKey ? ' (' + rt.maskedKey + ')' : ''}`;
+        hintEl.style.color = "#6ee7b7";
+        hintEl.style.borderColor = "rgba(16,185,129,0.45)";
+        hintEl.style.background = "rgba(16,185,129,0.14)";
+      } else {
+        hintEl.textContent = "已预置 150 域名 · 待填 AppKey";
+        hintEl.style.color = "#fcd34d";
+        hintEl.style.borderColor = "rgba(245,158,11,0.45)";
+        hintEl.style.background = "rgba(245,158,11,0.12)";
+      }
+    }
     async function loadAndRenderSettings() {
       const tid = state.tenantId || "tenant-001";
-      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_provider,provider,default_text_model,llm_base_url,llm_api_key,llm_model,sceneTransitionConfig`);
+      const attrs = await safeApiOrNull(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/values/attributes/SERVER_SCOPE?keys=llm_provider,provider,default_text_model,llm_base_url,llm_api_key,llm_model,weather_provider,qweather_enabled,qweather_api_host,qweather_base_url,qweather_api_key,qweather_runtime_status,sceneTransitionConfig`);
       const kv = Object.fromEntries((attrs || []).map((a) => [a.key, a.value]));
       const provEl = document.getElementById("setLlmProvider");
       const resolvedProv = kv.llm_provider || kv.provider || "deepseek";
@@ -15714,6 +15849,26 @@
       document.getElementById("setLlmBaseUrl").value = kv.llm_base_url || "https://api.deepseek.com/v1";
       document.getElementById("setLlmApiKey").value = kv.llm_api_key || "";
       document.getElementById("setLlmModel").value = kv.default_text_model || kv.llm_model || "deepseek-flash";
+
+      const wxProvEl = document.getElementById("setWeatherProvider");
+      const resolvedWxProv = kv.weather_provider || "qweather";
+      if (wxProvEl) {
+        wxProvEl.value = ["qweather", "open_meteo", "sensor_only"].includes(resolvedWxProv) ? resolvedWxProv : "qweather";
+      }
+      const qwHostEl = document.getElementById("setQwBaseUrl");
+      if (qwHostEl) {
+        qwHostEl.value = kv.qweather_api_host || kv.qweather_base_url || "https://nk4nmwmf8g.yun.qweatherapi.com";
+      }
+      const qwKeyEl = document.getElementById("setQwApiKey");
+      if (qwKeyEl) {
+        qwKeyEl.value = kv.qweather_api_key || "";
+      }
+      const qwChkEl = document.getElementById("setQwEnabledChk");
+      if (qwChkEl) {
+        qwChkEl.checked = kv.qweather_enabled !== undefined ? Boolean(kv.qweather_enabled) : true;
+      }
+      updateQwRuntimeStatusBadge(kv.qweather_runtime_status, kv.qweather_api_key);
+
       if (kv.sceneTransitionConfig && typeof kv.sceneTransitionConfig === "object") {
         normalizeLoadedTransitionCfg(kv.sceneTransitionConfig);
       }
@@ -16886,6 +17041,79 @@
         }
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = "🔌 测试模型连通性"; }
+      }
+    });
+
+    document.getElementById("btnSaveWeatherSettings")?.addEventListener("click", async () => {
+      try {
+        const tid = state.tenantId || "tenant-001";
+        const wxProv = (document.getElementById("setWeatherProvider")?.value || "qweather").trim();
+        const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://nk4nmwmf8g.yun.qweatherapi.com").trim();
+        const qwKey = (document.getElementById("setQwApiKey")?.value || "").trim();
+        const qwEnabled = Boolean(document.getElementById("setQwEnabledChk")?.checked);
+        await api(`/api/plugins/telemetry/TENANT/${encodeURIComponent(tid)}/attributes/SERVER_SCOPE`, {
+          method: "POST",
+          body: JSON.stringify({
+            weather_provider: wxProv,
+            qweather_enabled: qwEnabled,
+            qweather_api_host: qwHost,
+            qweather_base_url: qwHost,
+            qweather_api_key: qwKey,
+          }),
+        });
+        updateQwRuntimeStatusBadge(
+          { configured: Boolean(qwKey), keySource: qwKey ? "tenant_settings" : "none", maskedKey: qwKey ? (qwKey.length > 8 ? `${qwKey.slice(0, 4)}****${qwKey.slice(-4)}` : "****") : "" },
+          qwKey
+        );
+        if (state.dashboardId) {
+          pollLiveWeatherFeed(true);
+        }
+        showToast(`已保存实时气象配置：${wxProv} (${qwHost})`);
+      } catch (err) {
+        showToast(`保存气象配置失败：${err.message}`, true);
+      }
+    });
+
+    document.getElementById("btnTestWeatherConn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("btnTestWeatherConn");
+      const box = document.getElementById("weatherConnTestResult");
+      const wxProv = (document.getElementById("setWeatherProvider")?.value || "qweather").trim();
+      const qwHost = (document.getElementById("setQwBaseUrl")?.value || "https://nk4nmwmf8g.yun.qweatherapi.com").trim();
+      const qwKey = (document.getElementById("setQwApiKey")?.value || "").trim();
+      if (btn) { btn.disabled = true; btn.textContent = "测试中..."; }
+      if (box) {
+        box.style.display = "block";
+        box.style.borderColor = "#38bdf8";
+        box.style.color = "#bae6fd";
+        box.textContent = `正在测试 ${wxProv} (${qwHost}) 实时气象网关...`;
+      }
+      try {
+        const res = await api("/api/ai-studio/weather/test", {
+          method: "POST",
+          body: JSON.stringify({
+            weather_provider: wxProv,
+            qweather_api_host: qwHost,
+            qweather_api_key: qwKey,
+            topologyId: state.dashboardId || "",
+          }),
+        });
+        if (box) {
+          box.style.borderColor = "#10b981";
+          box.style.color = "#a7f3d0";
+          box.innerHTML = `✓ <strong>连通成功</strong> · <code>${escapeHtml(res.provider)} @ ${escapeHtml(res.apiHost || '')}</code> · 耗时 <strong>${(Number(res.latencyMs || 0) / 1000).toFixed(2)}s</strong><br/><span style="color:#cbd5e1;">${escapeHtml(res.reply || '')}</span>`;
+        }
+        if (state.dashboardId) {
+          pollLiveWeatherFeed(true);
+        }
+        showToast(`气象接口连通成功 (${(Number(res.latencyMs || 0) / 1000).toFixed(2)}s)`);
+      } catch (err) {
+        if (box) {
+          box.style.borderColor = "#ef4444";
+          box.style.color = "#fca5a5";
+          box.textContent = `✗ 连通失败：${err.message}`;
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔌 测试和风连通性"; }
       }
     });
 

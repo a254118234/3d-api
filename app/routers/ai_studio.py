@@ -363,6 +363,48 @@ async def test_llm_connection_endpoint(
     )
 
 
+@router.post("/weather/test")
+def test_weather_connection_endpoint(
+    req: Dict[str, Any] = Body(default={}),
+    auth: AuthContext = Depends(require_tenant_admin),
+) -> Dict[str, Any]:
+    from app.db import extract_typed_value, get_conn
+    from app.services.geo_astronomy_service import test_qweather_connection
+
+    loc = req.get("location") or req.get("qweather_location") or None
+    city = str(req.get("city") or "").strip() or None
+    topo_id = str(req.get("topologyId") or req.get("topology_id") or "").strip()
+    if topo_id and not loc:
+        with get_conn() as conn:
+            drow = conn.execute("SELECT configuration FROM dashboard WHERE id = ?", (topo_id,)).fetchone()
+            if drow:
+                import json as _json
+
+                dcfg = _json.loads(drow["configuration"] or "{}")
+                site_id = ((dcfg.get("scope") or {}).get("siteId")) or ((dcfg.get("ngxTopologyMeta") or {}).get("siteId"))
+                if site_id:
+                    arows = conn.execute(
+                        "SELECT attribute_key, bool_v, str_v, long_v, dbl_v, json_v FROM attribute_kv WHERE entity_type = 'ASSET' AND entity_id = ? AND attribute_type = 'SERVER_SCOPE'",
+                        (site_id,),
+                    ).fetchall()
+                    amap = {r["attribute_key"]: extract_typed_value(r) for r in arows}
+                    if amap.get("qweatherLocation"):
+                        loc = str(amap["qweatherLocation"])
+                    elif amap.get("longitude") is not None and amap.get("latitude") is not None:
+                        loc = f"{round(float(amap['longitude']), 2):.2f},{round(float(amap['latitude']), 2):.2f}"
+                    if not city and amap.get("city"):
+                        city = str(amap["city"])
+    return test_qweather_connection(
+        tenant_id=auth.tenant_id,
+        weather_provider=req.get("weather_provider") or req.get("provider") or None,
+        qweather_api_host=req.get("qweather_api_host") or req.get("qweather_base_url") or None,
+        qweather_api_key=req.get("qweather_api_key") or req.get("qweather_appkey") or None,
+        location=loc,
+        city=city or "山西省第五人民医院（太原）",
+    )
+
+
+
 @router.post("/topologies/{dashboard_id}/chat/turn")
 async def run_scene_chat_turn_endpoint(
     dashboard_id: str,
